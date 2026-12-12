@@ -18,7 +18,7 @@ function otifCaja(titulo,o,h){
 const chip=(estado,h)=>{const [t,c]=ESTADO_PASO[estado]||[estado,'neutral'];return h.badge(t,c);};
 
 export function sinPedido(h,mensaje){
-  return `<div class="card empty rc-vacio">${h.esc(mensaje||'Todavía no hay un pedido confirmado para este cliente.')}<br/><small>Confirma un pedido en el chat o, en el modo «Caso PC4 · 360 cajas», usa el botón «Iniciar caso PC4».</small></div>`;
+  return `<div class="card empty rc-vacio">${h.esc(mensaje||'Todavía no hay un pedido confirmado para este cliente.')}<br/><small>Confirma un pedido desde Atención Comercial para comenzar su seguimiento.</small></div>`;
 }
 
 // Panel del chat: indicadores OTIF y línea de tiempo con responsable de cada paso.
@@ -39,7 +39,7 @@ export function mensajeCambioEntrega(rec,h,n){
   const fechas=[...new Set(lineas.map(l=>l.fecha))].sort();
   const porFecha=fechas.map(f=>`${total(lineas.filter(l=>l.fecha===f))} cajas el ${h.fechaLarga(f)}`).join(' y ');
   const detalleFalta=falta.map(l=>`${l.pedido-l.preparado} cajas de ${nom(n,l.id_producto)}`).join(' y ');
-  const faltaTxt='Necesitamos ajustar la programación de su pedido. ';
+  const faltaTxt='Necesitamos ajustar la programación de su pedido: '+rec.cifras.preparado+' de las '+rec.cifras.pedido+' cajas están preparadas. ';
   let estado='';
   if(s.aceptada_cliente&&s.estado==='PENDIENTE_JEFATURA')estado='Usted ya aceptó. Falta la aprobación de Jefatura Comercial.';
   else if(s.estado==='APROBADA_JEFATURA')estado='Jefatura Comercial ya aprobó el cambio. Falta su aceptación.';
@@ -110,7 +110,7 @@ export function vistaTransporte(rec,h,n){
 // ---------- Agente de Mantenimiento ----------
 export function vistaMantenimiento(datos,rec,h,n){
   const e=datos?.escenario_pc3,m=e?.mantenimiento?.[0];
-  if(!e)return `${h.head('🛠','Agente de Mantenimiento','Impacto de paradas en la producción.')}<div class="notice">Este agente trabaja con el caso de la parada de la cerradora. Abre el modo «Caso PC4 · 360 cajas» (o el caso PC3) para ver su impacto.</div>`;
+  if(!e)return `${h.head('🛠','Agente de Mantenimiento','Impacto de paradas en la producción.')}<div class="notice">No hay una incidencia de mantenimiento registrada en esta sesión. Consulta el plan de producción y sus fechas.</div>`;
   const max=Math.max(e.capacidad_nominal,e.capacidad_ajustada,e.demanda_linea);
   const barra=(t,v,c)=>`<div class="rc-barra"><span>${h.esc(t)}</span><div><i class="${c}" style="width:${Math.round(v/max*100)}%"></i></div><b>${Number(v).toLocaleString('es-PE')} cajas</b></div>`;
   const prod=rec?.produccion?.[0];

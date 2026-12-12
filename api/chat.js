@@ -1,3 +1,4 @@
+import {mensajeClienteNatural} from '../lib/mensaje-cliente.js';
 import {revisarTrasCambio} from '../lib/revisar-cambio.js';
 import {randomUUID} from 'node:crypto';
 import {pideNuevaCotizacion,preguntaLimiteDescuento} from '../lib/ciclo-cotizacion.js';
@@ -17,7 +18,7 @@ import {explicarStockDeCotizacion} from '../lib/respuesta-stock.js';
 import {confirmacionFlexible} from '../lib/flexibilidad.js';
 import {normalizar,recuperarContexto,leerTurno,estadoAnterior,esAfirmacion,esNegacion,productoExplicito,esConfirmacionCorta,confirmaReduccion,esAceptacionDescuento,ultimaRespuestaPidePedido,ultimaRespuestaPideDescuento,esAceptacionEntrega,esAceptacionEntregaIA,esAceptacionDireccion,coincideFechaPropuesta,esConsultaStock,esTodoStock,esPreguntaFaltanteEntrega,mencionaRepartoConAceptacion,aceptaRepartoPropuesto,detectarProducto,pideAgregarProducto,direccionCompleta} from '../lib/dialogo.js';
 import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
-import {repartoSugerido,fechaLimaHoy,sumarDias,fechaCobertura,MAX_DESCUENTO_AGENTE,MAX_DESCUENTO_JEFATURA} from '../lib/rules.js';
+import {repartoSugerido,fechaLimaHoy,sumarDias,fechaCobertura,esDiaLaborable,siguienteLaborable,MAX_DESCUENTO_AGENTE,MAX_DESCUENTO_JEFATURA} from '../lib/rules.js';
 import {interpretarAnticipo,porcentajeAnticipo} from '../lib/pago-anticipado.js';
 import {interpretarVentana,mencionaHorario,validarVentana,ventanaPendiente} from '../lib/ventana-recepcion.js';
 import {preguntaVentana,siguientePaso,estadoComercial,pendientesDescuento,resumenHabilitado,firmaCondiciones,confirmacionVigente,creditoInsuficiente} from '../lib/negociacion.js';
@@ -563,7 +564,10 @@ async function atender(req,res){
    } else if(d.accion==='CATALOGO'){
      mensaje='Tenemos leche UHT entera 1 L, evaporada 400 g y fresca 1 L. También puedo consultar stock y precios sin que tengas que crear un pedido. ¿Cuál te interesa?';
    } else if(d.accion==='ENTREGA' || d.accion==='FECHA' || d.accion==='FECHA_RELATIVA'){
-     if(!q&&estado.producto&&estado.cantidad_pendiente){
+     if(q&&!d.partes&&d.fecha&&d.fecha>=estado.hoy&&!esDiaLaborable(d.fecha)){
+       estado.esperando='PEDIR_FECHA_EXACTA';estado.fechas_sugeridas=[siguienteLaborable(d.fecha)];estado.fecha_deseada=null;
+       mensaje='No realizamos entregas el '+fecha(d.fecha)+'. ¿Te conviene el '+fecha(siguienteLaborable(d.fecha))+' u otro día laborable?';
+     } else if(!q&&estado.producto&&estado.cantidad_pendiente){
        // Ya había dicho qué leche y cuántas cajas: se registra y se responde la fecha, sin volver a preguntar.
        const cantidad=estado.cantidad_pendiente;
        q=await nuevaCotizacion(estado.producto,cantidad);
@@ -587,12 +591,12 @@ async function atender(req,res){
          const r=await proponerEntrega(q.id_cotizacion,{modo:'DOS_PARTES'});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;
        }else if(d.modo==='TODO_DESPUES'){
          const target=d.fecha||estado.fecha_deseada||(s.faltante?s.fecha2:s.fecha1);
-         if(s.faltante&&target<s.fecha2){mensaje=`No puedo ofrecer las ${q.cantidad} juntas el ${target}; las ${s.futuro} previstas estarían disponibles desde el ${s.fecha2} tras Calidad. ¿Quieres las ${q.cantidad} juntas desde el ${s.fecha2}, o en dos entregas?`;estado.esperando='ELEGIR_ENTREGA';}
+         if(s.faltante&&target<s.fecha2){mensaje=`Para el ${fecha(target)} aún no tendremos todas las cajas. Prevemos disponer de las ${s.futuro} restantes desde el ${fecha(s.fecha2)}. ¿Prefieres recibir todo desde esa fecha o en dos entregas?`;estado.esperando='ELEGIR_ENTREGA';}
          else {const r=await proponerEntrega(q.id_cotizacion,{modo:'TODO_DESPUES',fecha:target});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;}
        }else if(d.fecha){
          estado.fecha_deseada=d.fecha;
          if(s.faltante&&s.fecha2&&d.fecha<s.fecha2){
-           estado.esperando='ELEGIR_ENTREGA';mensaje=`Para el ${d.fecha} solo puedo respaldar ${s.inmediato} cajas liberadas. ${s.futuro} están previstas desde el ${s.fecha2}, sujetas a Calidad. ¿Prefieres dos entregas o todo junto desde el ${s.fecha2}?`;
+           estado.esperando='ELEGIR_ENTREGA';mensaje=`Para el ${fecha(d.fecha)} podemos ofrecerte ${s.inmediato} cajas. Prevemos disponer de las ${s.futuro} restantes el ${fecha(s.fecha2)}. ¿Prefieres recibirlas en dos entregas o todas juntas desde el ${fecha(s.fecha2)}?`;
          }else{
            const r=await proponerEntrega(q.id_cotizacion,{modo:'TODO_DESPUES',fecha:d.fecha});q=r.cotizacion;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;
          }
@@ -696,6 +700,7 @@ async function atender(req,res){
     mensaje=`No pude registrar esa operación: ${err.message}. ${q?siguienteNatural(q,estado):'Dime qué leche deseas.'}`;
   }
   if(q?.id_cotizacion)q=await detalleCotizacion(q.id_cotizacion);
+  if(!esEscenarioPC3())mensaje=mensajeClienteNatural(mensaje);
   const ahora=()=>new Date().toISOString();
   const mensajes=[...(Array.isArray(sesion.mensajes)?sesion.mensajes:[]),
    {rol:'cliente',texto:textoCliente,fecha:ahora()},
