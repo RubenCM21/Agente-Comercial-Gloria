@@ -70,12 +70,15 @@ export function vistaAlmacen(rec,h,n){
 
 // Producción asignada al pedido: solo cuenta para preparar y despachar cuando Calidad (QM) la libera, y nunca antes de su fecha.
 export function produccionCalidad(rec,h,n){
-  if(!rec.produccion?.length)return '';
+  if(!rec.produccion?.length&&!rec.liberaciones?.length)return '';
+  const historial=rec.liberaciones||[];
   const pendientes=rec.produccion.filter(p=>p.estado!=='LIBERADA');
   const fechas=pendientes.map(p=>p.fecha_disponibilidad).sort(),desde=fechas[0],hasta=fechas.at(-1);
   return `<section class="card rc-bloque"><h2>Producción asignada · liberación de Calidad</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Cajas</th><th>Disponible desde</th><th>Estado</th></tr></thead><tbody>
   ${rec.produccion.map(p=>`<tr><td>${h.esc(nom(n,p.id_producto))}</td><td>${p.cajas}</td><td>${h.day(p.fecha_disponibilidad)}</td><td>${p.estado==='LIBERADA'?h.badge('Liberada por Calidad','success'):h.badge('Pendiente de Calidad','warn')}</td></tr>`).join('')}</tbody></table></div>
   ${pendientes.length?`<div class="rc-acciones"><label class="field">Fecha de liberación <input class="rc-num" style="width:150px" type="date" data-calidad-fecha value="${h.esc(hasta<rec.hoy?rec.hoy:hasta)}" min="${h.esc(desde<rec.hoy?rec.hoy:desde)}" aria-label="Fecha de liberación de Calidad"/></label>${h.button('Registrar liberación de Calidad','data-rec="liberar_calidad"','secondary')}</div>`:''}
+  ${rec.incorporacion_pendiente?h.button('Incorporar cajas liberadas al almacén','data-rec="liberar_calidad"','primary'):''}
+  ${historial.length?`<h3>Historial de liberaciones</h3>${historial.map(x=>`<p>${h.esc(x.id_plan)} · ${x.cajas} cajas · ${h.day(x.fecha)} · ${h.esc(x.responsable||'Calidad')}</p>`).join('')}`:''}
   <small class="rc-nota">Calidad (QM) es quien libera la producción. Sin liberación esas cajas no cuentan para preparar ni se pueden despachar, y no salen antes de su fecha de disponibilidad.</small></section>`;
 }
 
