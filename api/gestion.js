@@ -1,10 +1,15 @@
 import { enSimulacion } from '../lib/db.js';
 import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
 import {listarAprobaciones,decidirCredito,decidirDescuento} from '../lib/service.js';
+import {prepararCompras,listarCompras,operarCompra} from '../lib/compras.js';
 async function atender(req,res){
   try{
     metodo(req,['GET','POST']);
     const rol=req.method==='GET'?req.query?.rol:req.body?.rol;
+    if(rol==='compras'){
+      await prepararCompras(req.headers['x-demo-session']);
+      return respuesta(res,200,{ok:true,compras:req.method==='GET'?await listarCompras():await operarCompra(req.body||{})});
+    }
     if(!['finanzas','jefatura'].includes(rol))falla('Selecciona Finanzas o Jefatura.');
     if(req.method==='GET')return respuesta(res,200,{ok:true,solicitudes:await listarAprobaciones(rol)});
     const x=req.body||{};
