@@ -3,7 +3,7 @@ const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef13';
-import {vistaAlmacenChat} from './almacen-ui.js?v=ef11';
+import {vistaAlmacenChat} from './almacen-ui.js?v=ef14';
 import {produccionCalidad} from './recorrido-ui.js?v=ef11';
 const chatsAlmacen=new Map();
 import {vistaOrquestador,panelCEO} from './orquestador-ui.js?v=ef12';
