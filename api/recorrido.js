@@ -27,7 +27,7 @@ const acciones={
   decidir_cambio_entrega:x=>({...comunes(x),id_solicitud:id(x.id_solicitud,'Solicitud'),decision:x.decision,comentario:x.comentario}),
   despachar:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía')}),
   confirmar_recepcion:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía'),lineas:x.lineas,fecha:x.fecha,recibido_por:x.recibido_por,hora:x.hora}),
-  facturar:x=>({...comunes(x),fecha:x.fecha}),
+  facturar:x=>({...comunes(x),fecha:x.fecha,autoriza:x.autoriza===true}),
   registrar_cobro:x=>({...comunes(x),id_cxc:id(x.id_cxc,'Cuenta por cobrar'),monto:x.monto,fecha:x.fecha,referencia:x.referencia}),
   conciliar:x=>comunes(x)
 };
@@ -48,7 +48,7 @@ async function atender(req,res){
     await consulta('SELECT public.demo_pc4_configurar($1::uuid)',[req.headers['x-demo-session']]);
     if(req.method==='GET'){
       if(req.query?.listar==='1'){
-        const pedidos=await consulta('SELECT p.id_pedido,p.estado,p.total,p.creado_en,c.razon_social FROM pedidos p JOIN clientes c ON c.id_cliente=p.id_cliente ORDER BY p.creado_en DESC,p.id_pedido');
+        const pedidos=await consulta('SELECT p.id_pedido,p.id_cliente,p.estado,p.total,p.creado_en,c.razon_social FROM pedidos p JOIN clientes c ON c.id_cliente=p.id_cliente ORDER BY p.creado_en DESC,p.id_pedido');
         return respuesta(res,200,{ok:true,pedidos});
       }
       const pedido=id(req.query?.id_pedido,'Pedido');
@@ -67,6 +67,8 @@ async function atender(req,res){
     }
     if(!Object.hasOwn(acciones,accion))falla('Acción no reconocida.');
     const args=acciones[accion](req.body||{});
+    // Venta normal exige autorización de Finanzas; las rutas históricas conservan sus pruebas.
+    args.requiere_autorizacion=!['pc3','pc4','s15-normal','s15-excepcion'].includes(req.headers['x-demo-scenario']);
     // Consulta al proveedor fuera de la transacción de escritura; se revalidan todos los datos al ejecutar.
     let motor=null;
     if(accion==='chat_almacen'||accion==='chat_transporte'){
