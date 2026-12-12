@@ -6,11 +6,11 @@ const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef19';
-import {vistaAlmacenChat} from './almacen-ui.js?v=ef19';
+import {vistaAlmacenChat} from './almacen-ui.js?v=ef20';
 import {produccionCalidad} from './recorrido-ui.js?v=ef19';
 const chatsAlmacen=new Map();
 import {vistaOrquestador,panelCEO} from './orquestador-ui.js?v=ef18';
-import {responderCEO,areaCEO} from './ceo-consultas.js?v=3';
+import {responderCEO,areaCEO} from './ceo-consultas.js?v=4';
 // Portal único de venta normal. Se conservan las rutas de pruebas históricas solo en backend.
 const ESCENARIO=null;
 const ES_CASO_PC4=ESCENARIO==='pc4';
@@ -115,12 +115,12 @@ async function consultarCEO(texto){
   const m=String(texto||'').trim();if(!m)return;
   if(!ceo.seleccion){ceo.mensajes.push({rol:'usuario',texto:m},{rol:'agente',texto:'Selecciona el pedido que quieres consultar. Hay varios pedidos posibles o aún no existe uno.'});render();return;}
   const id=ceo.seleccion;ceo.mensajes.push({rol:'usuario',texto:m});render();
-  try{const d=await api('/api/recorrido?id_pedido='+encodeURIComponent(id));ceo.mensajes.push({rol:'agente',texto:responderCEO(m,d.seguimiento,app.datos.productos),area:areaCEO(m),id_pedido:id});}
+  try{const d=await api('/api/recorrido?id_pedido='+encodeURIComponent(id));ceo.mensajes.push({rol:'agente',texto:responderCEO(m,d.seguimiento,app.datos.productos),area:areaCEO(m,d.seguimiento),id_pedido:id});}
   catch(e){ceo.mensajes.push({rol:'agente',texto:'No pude consultar el pedido: '+e.message});}render();
 }
 function recorridoView(v){
   const n=nombresProducto(app.datos.productos),t=TITULOS_REC[v];
-  if(v==='ag_orquestador')return panelCEO(ceo,hUI)+(app.recorrido?vistaOrquestador(app.recorrido,hUI):head('↔','Centro de orquestación','Consulta los pedidos registrados en esta sesión.'));
+  if(v==='ag_orquestador')return panelCEO(ceo,hUI)+(app.recorrido?.pedido.id_pedido===ceo.seleccion&&ceo.seleccion?vistaOrquestador(app.recorrido,hUI):head('↔','Centro de orquestación','Consulta los pedidos registrados en esta sesión.'));
   if(v==='ag_mantenimiento')return vistaMantenimiento(app.datos,app.recorrido,hUI,n);
   if(!pedidoActual())return head(...t)+sinPedido(hUI);
   if(!app.recorrido)return head(...t)+avisoRecorrido();
@@ -191,7 +191,7 @@ async function cargar({silencioso=false,recorridoListo=false}={}){
     if(!app.cotizacionId && d.cotizacion?.id_cotizacion)app.cotizacionId=d.cotizacion.id_cotizacion;
     if(!d.cliente && d.clientes.length)app.clienteId=d.clientes[0].id_cliente;
     if(!recorridoListo)await cargarRecorrido();
-    if(app.view==='ag_orquestador')await cargarPedidosCEO();
+    if(app.view==='ag_orquestador'){await cargarPedidosCEO();if(ceo.seleccion&&app.recorrido?.pedido.id_pedido!==ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}}
     if(['compras','cxp'].includes(app.view))await cargarCompras();
     render();
   }catch(err){
@@ -219,7 +219,7 @@ async function elegirVista(view){
   if(['finanzas','jefatura'].includes(view))cargarStaff(view);
   if(['compras','cxp'].includes(view))await cargarCompras();
   if(necesitaRecorrido()){await cargarRecorrido();render();}
-  if(view==='ag_orquestador'){await cargarPedidosCEO();render();}
+  if(view==='ag_orquestador'){await cargarPedidosCEO();if(ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}render();}
 }
 function cambiarCliente(id){app.pedidoOperativo=null;app.clienteId=id;app.cotizacionId=null;app.conversacionId=null;app.mensajes=[];app.view=vistaInicial();cargar();}
 function menu(){
@@ -417,7 +417,7 @@ async function run(fn){if(app.busy)return;app.busy=true;try{await fn();}catch(er
 function enviarDatos(form){return Object.fromEntries(new FormData(form).entries());}
 document.addEventListener('change',ev=>{
  if(ev.target.id==='selectCliente')cambiarCliente(ev.target.value);
- if(ev.target.id==='ceoPedido'){ceo.seleccion=ev.target.value;ceo.mensajes=[];render();}
+ if(ev.target.id==='ceoPedido'){ceo.seleccion=ev.target.value;ceo.mensajes=[];app.pedidoOperativo=ceo.seleccion||null;app.recorrido=null;render();if(ceo.seleccion)run(async()=>{await cargarRecorrido();render();});}
  if(ev.target.matches('[data-veh]')&&app.recorrido?.carga_pendiente){
   const f=app.recorrido.flota.find(v=>v.id===ev.target.value),c=app.recorrido.carga_pendiente;
   if(!f)return;

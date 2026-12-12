@@ -235,7 +235,7 @@ test('Recorridos manuales completos: normal, PC3 y aprobación de Jefatura',{ski
   await paso('Sin descuento',/direcci[oó]n/i);
   await paso('Confirmo la dirección',/Confirmas el pedido/i);
   const normal=await paso('Confirmar pedido',/CONFIRMADA/);
-  assert.equal(normal.cotizacion.total,7080);assert.match(normal.respuesta,/7,080\.00/);assert.match(normal.respuesta,/150 cajas/);
+  assert.equal(normal.cotizacion.total,7080);assert.match(normal.respuesta,/7,080\.00/);assert.match(normal.respuesta,/100 cajas/);assert.equal(m.stock['PRD-001'],150);assert.doesNotMatch(normal.respuesta,/Stock liberado|lotes liberados/);
   // Caso 2 y 3 comparten cotización y mismo contexto de la sesión PC3.
   m.reiniciar(true);
   await paso('Quiero preparar el caso PC3 del informe',/360 cajas.*340/i);

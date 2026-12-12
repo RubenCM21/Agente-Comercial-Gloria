@@ -1,7 +1,7 @@
 import {posicionDemo} from './seguimiento-demo.js?v=1';
 // Lectura exclusiva de datos obtenidos de /api/recorrido; no ejecuta operaciones ni inventa información.
 const norm=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-export function areaCEO(pregunta){const m=norm(pregunta);if(/factur|cobro|cobrar|pago|saldo|credito|finanza|concili/.test(m))return 'ag_finanzas';if(/transport|despach|camion|conductor|ubicacion|ruta|eta|guia|entreg/.test(m))return 'ag_transporte';if(/picking|almacen|prepara|embala|lote|stock|calidad|produccion/.test(m))return 'ag_almacen';return 'ag_comercial';}
+export function areaCEO(pregunta,r){const m=norm(pregunta);if(/factur|cobro|cobrar|pago|saldo|credito|finanza|concili/.test(m))return 'ag_finanzas';if(/transport|despach|camion|conductor|ubicacion|ruta|eta|guia|entreg/.test(m))return 'ag_transporte';if(/picking|almacen|prepara|embala|lote|stock|calidad|produccion/.test(m))return 'ag_almacen';return ({Finanzas:'ag_finanzas',Transporte:'ag_transporte',Almacén:'ag_almacen',Calidad:'ag_almacen',Comercial:'ag_comercial'})[r?.orquestacion?.agente]||'ag_comercial';}
 const money=x=>new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(Number(x||0));
 const qty=x=>Number(x||0);
 const fmt=x=>x?String(x).slice(0,10).split('-').reverse().join('/'):'sin fecha registrada';
