@@ -1,3 +1,4 @@
+import {proyectarCobro} from '../lib/recorrido.js';
 import {interpretarOperativo} from '../lib/ia-operativa.js';
 import {enSimulacion,consulta} from '../lib/db.js';
 import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
@@ -11,6 +12,7 @@ const id=(v,nombre)=>{if(typeof v!=='string'||!UUID.test(v))falla(`${nombre} inv
 // Solo se aceptan datos de negocio. El actor y el reloj los fija el servidor, no el navegador.
 const comunes=x=>({id_pedido:id(x.id_pedido,'Pedido')});
 const acciones={
+  proyectar_cobro:x=>({...comunes(x),id_cxc:id(x.id_cxc,'Cuenta por cobrar'),fecha:x.fecha}),
   registrar_anticipo:x=>({...comunes(x),monto:x.monto,referencia:x.referencia}),
   revisar_incidencia:x=>({...comunes(x),id_incidencia:id(x.id_incidencia,'Incidencia'),comentario:x.comentario}),
   finalizar_almacen:x=>comunes(x),
@@ -32,6 +34,7 @@ const acciones={
   conciliar:x=>comunes(x)
 };
 const funciones={
+  proyectar_cobro:proyectarCobro,
   registrar_anticipo:registrarAnticipo,
   revisar_incidencia:revisarIncidenciaPicking,
   finalizar_almacen:finalizarAlmacen,

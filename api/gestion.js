@@ -6,7 +6,8 @@ async function atender(req,res){
   try{
     metodo(req,['GET','POST']);
     const rol=req.method==='GET'?req.query?.rol:req.body?.rol;
-    if(rol==='compras'){
+    if(['compras','cxp'].includes(rol)){
+      if(req.method==='POST'&&((rol==='cxp'&&req.body?.accion!=='pagar')||(rol==='compras'&&!['recibir','facturar'].includes(req.body?.accion))))falla('Operación no corresponde al módulo.');
       await prepararCompras(req.headers['x-demo-session']);
       return respuesta(res,200,{ok:true,compras:req.method==='GET'?await listarCompras():await operarCompra(req.body||{})});
     }

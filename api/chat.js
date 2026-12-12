@@ -1,3 +1,4 @@
+import {entregasCliente} from '../public/entregas-cliente.js';
 import {mensajeClienteNatural} from '../lib/mensaje-cliente.js';
 import {revisarTrasCambio} from '../lib/revisar-cambio.js';
 import {randomUUID} from 'node:crypto';
@@ -33,17 +34,17 @@ function resumenStock(prod,d){
   else m+=' Por ahora no hay producción adicional programada.';
   return m;
 }
-function resumenPedidoConversado(q){
+function resumenPedidoConversado(q,vistaCliente=false){
   if(!q||q.estado!=='CONFIRMADA')return '';
   const cajas=(q.items||[]).reduce((n,x)=>n+Number(x.cantidad||0),0);
   const lineas=(q.items||[]).map(x=>`${x.cantidad} cajas de ${x.producto_nombre}`).join(', ');
   const pagos={CONTADO:'al contado',CREDITO:'con crédito aprobado',ANTICIPO:'con adelanto del '+Number(q.porcentaje_anticipo??40)+' %'};
-  const entregas=(q.entregas||[]).map(x=>`${x.cajas} de ${nombres[x.id_producto]||'leche'} para el ${fecha(x.fecha)}${x.origen==='PRODUCCION'?' (sujetas a producción y a la liberación de Calidad)':''}`).join('; ');
+  const entregas=(vistaCliente?entregasCliente(q.entregas||[]):q.entregas||[]).map(x=>`${x.cajas} de ${nombres[x.id_producto]||'leche'} para el ${fecha(x.fecha)}${x.origen==='PRODUCCION'?' (sujetas a producción y a la liberación de Calidad)':''}`).join('; ');
   const dinero=n=>new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(Number(n||0));
   const total=dinero(q.calculo?.total??q.total);
   const reservadas=(q.entregas||[]).filter(x=>x.origen==='STOCK').reduce((n,x)=>n+Number(x.cajas||0),0);
-  const libre=(q.items||[]).length===1?` Stock liberado restante del producto: ${q.items[0].disponibilidad.disponibles} cajas.`:'';
-  return `${respuestaTotalCotizacion('total',q)||''}\nResumen final · CONFIRMADA: ${cajas} cajas (${lineas}). Entregas propuestas: ${entregas}. Pago ${pagos[q.forma_pago]||q.forma_pago}, descuento ${Number(q.descuento_pct||0)} %, total ${total} incluido IGV. Se reservaron ${reservadas} cajas de lotes liberados.${libre} El despacho está por confirmar.${(q.entregas||[]).some(x=>x.origen==='PRODUCCION')?' Las cajas que vienen de producción aún esperan la liberación de Calidad.':''}`;
+  const libre=!vistaCliente&&(q.items||[]).length===1?` Stock liberado restante del producto: ${q.items[0].disponibilidad.disponibles} cajas.`:'';
+  return `${respuestaTotalCotizacion('total',q)||''}\nResumen final · CONFIRMADA: ${cajas} cajas (${lineas}). Entregas propuestas: ${entregas}. Pago ${pagos[q.forma_pago]||q.forma_pago}, descuento ${Number(q.descuento_pct||0)} %, total ${total} incluido IGV. ${vistaCliente?'Tu pedido está registrado para las fechas acordadas.':`Se reservaron ${reservadas} cajas de lotes liberados.${libre}`} El despacho está por confirmar.${!vistaCliente&&(q.entregas||[]).some(x=>x.origen==='PRODUCCION')?' Las cajas que vienen de producción aún esperan la liberación de Calidad.':''}`;
 }
 function cobertura(q){
   const d=q.disponibilidad;const faltante=Math.max(0,q.cantidad-d.disponibles);
@@ -93,7 +94,7 @@ function siguienteNatural(q,estado){
   const aprobacion=pendientesDescuento(q);
   if(aprobacion){estado.esperando=aprobacion.estado==='OFERTADO'?'ACEPTAR_DESCUENTO':'ESPERAR_JEFATURA';return siguientePaso(q);}
   if(!q.entregas?.length){estado.esperando='ELEGIR_ENTREGA';return propuesta(q,estado);}
-  if(!q.entrega_aceptada){estado.esperando='ACEPTAR_ENTREGA';return `La entrega propuesta es ${q.entregas.map(x=>`${x.cajas} cajas de ${nombres[x.id_producto]||'leche'} el ${fecha(x.fecha)}`).join(' y ')}; quedará sujeta a la confirmación del despacho y, en lo que viene de producción, a la liberación de Calidad. ¿Aceptas estas fechas?`;}
+  if(!q.entrega_aceptada){estado.esperando='ACEPTAR_ENTREGA';return `La entrega propuesta es ${entregasCliente(q.entregas).map(x=>`${x.cajas} cajas de ${nombres[x.id_producto]||'leche'} el ${fecha(x.fecha)}`).join(' y ')}; ¿aceptas la programación?`;}
   if(q.forma_pago==='SIN_DEFINIR'){estado.esperando='ELEGIR_PAGO';return '¿Cómo prefieres pagar: al contado, con tu línea de crédito o con un adelanto del porcentaje que acordemos y el resto contra entrega?';}
   if(!estado.descuento_consultado&&!q.aprobaciones?.some(x=>x.estado!=='INVALIDADA')){estado.esperando='DESCUENTO_OPCIONAL';return '¿Quieres pedir algún descuento? Dime el porcentaje o escribe «sin descuento». Hasta 5 % lo puedo aplicar yo; si es más, lo consulto con Jefatura Comercial.';}
   if(!q.direccion_confirmada){
@@ -255,7 +256,7 @@ async function atender(req,res){
        mensaje=`Perfecto: aceptaste el reparto de ${q.entregas.reduce((n,p)=>n+Number(p.cajas),0)} cajas en las fechas propuestas, sujeto a Calidad y logística.\n${siguienteNatural(q,estado)}`;
      } else {
        estado.esperando='ACEPTAR_ENTREGA';
-       mensaje=`Antes de registrar tu aceptación, necesito confirmar las cantidades y fechas: ${q.entregas.map(x=>`${x.cajas} cajas de ${nombres[x.id_producto]||'leche'} para el ${fecha(x.fecha)}`).join('; ')}. ¿Aceptas este esquema o prefieres modificarlo?`;
+       mensaje=`Antes de registrar tu aceptación, necesito confirmar las cantidades y fechas: ${entregasCliente(q.entregas).map(x=>`${x.cajas} cajas de ${nombres[x.id_producto]||'leche'} para el ${fecha(x.fecha)}`).join('; ')}. ¿Aceptas este esquema o prefieres modificarlo?`;
      }
    } else if(consultaFecha){
      if(q.entregas?.length)mensaje=estadoComercial({q,contexto,tema:'entrega'});
@@ -608,7 +609,7 @@ async function atender(req,res){
      else if(!q.entrega_aceptada && q.entregas?.length && d.descuentoPct!==null){
        estado.descuento_por_renovar=d.descuentoPct;
        estado.esperando='ACEPTAR_ENTREGA';
-       mensaje=`Anoté tu solicitud de ${d.descuentoPct}%. Primero confirma el nuevo reparto: ${q.entregas.map(x=>`${x.cajas} cajas de ${nombres[x.id_producto]} el ${fecha(x.fecha)}`).join('; ')}. Después evaluaré ese porcentaje para las cantidades actuales. ¿Aceptas estas fechas?`;
+       mensaje=`Anoté tu solicitud de ${d.descuentoPct}%. Primero confirma el nuevo reparto: ${entregasCliente(q.entregas).map(x=>`${x.cajas} cajas de ${nombres[x.id_producto]} el ${fecha(x.fecha)}`).join('; ')}. Después evaluaré ese porcentaje para las cantidades actuales. ¿Aceptas estas fechas?`;
      }
      else if(pendientesDescuento(q)){
        const ap=pendientesDescuento(q);
@@ -657,7 +658,7 @@ async function atender(req,res){
      if(estado.esperando==='CONFIRMAR_PEDIDO' && esConfirmacionCorta(texto)){
        if(confirmacionVigente(q,estado) && ultimaRespuestaPidePedido(ultimoAgente)){
          const r=await confirmarPedido(q.id_cotizacion);q=await detalleCotizacion(q.id_cotizacion);
-         estado.esperando='PEDIDO_CONFIRMADO';estado.confirmacion_final=null;mensaje=`${r.mensaje}\n${resumenPedidoConversado(q)}`;
+         estado.esperando='PEDIDO_CONFIRMADO';estado.confirmacion_final=null;mensaje=`${r.mensaje}\n${resumenPedidoConversado(q,!esEscenarioPC3())}`;
        }else mensaje=`Las condiciones cambiaron o falta alguna validación. ${siguienteNatural(q,estado)} Revisa el resumen actualizado antes de confirmar.`;
      }
      else if(estado.esperando==='ACEPTAR_DESCUENTO' && ap?.estado==='OFERTADO' && esConfirmacionCorta(texto) && ultimaRespuestaPideDescuento(ultimoAgente)){
@@ -688,7 +689,7 @@ async function atender(req,res){
        mensaje=`Antes de registrar el pedido, revisa la cotización final y las fechas: ${siguienteNatural(q,estado)} Responde «sí» después de revisar el resumen.`;
      }
      else if(!/\b(?:confirmar|registrar) (?:el |mi )?pedido\b/.test(d.textoNormalizado)){mensaje='Para registrar el pedido, confirma expresamente después de revisar el resumen.';}
-     else{const r=await confirmarPedido(q.id_cotizacion);q=await detalleCotizacion(q.id_cotizacion);estado.esperando='PEDIDO_CONFIRMADO';estado.confirmacion_final=null;mensaje=`${r.mensaje}\n${resumenPedidoConversado(q)}`;}
+     else{const r=await confirmarPedido(q.id_cotizacion);q=await detalleCotizacion(q.id_cotizacion);estado.esperando='PEDIDO_CONFIRMADO';estado.confirmacion_final=null;mensaje=`${r.mensaje}\n${resumenPedidoConversado(q,!esEscenarioPC3())}`;}
    } else {
      const ap=pendientesDescuento(q);
      if(q&&ap){mensaje=estadoComercial({q,contexto,tema:'descuento'});}
