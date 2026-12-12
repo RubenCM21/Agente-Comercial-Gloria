@@ -6,8 +6,10 @@ import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlm
 import {vistaAlmacenChat} from './almacen-ui.js?v=ef11';
 import {produccionCalidad} from './recorrido-ui.js?v=ef11';
 const chatsAlmacen=new Map();
-import {vistaOrquestador} from './orquestador-ui.js?v=ef1';
-const ESCENARIO=new URLSearchParams(location.search).get('escenario');
+import {vistaOrquestador,panelCEO} from './orquestador-ui.js?v=ef12';
+import {responderCEO} from './ceo-consultas.js?v=1';
+// Portal único de venta normal. Se conservan las rutas de pruebas históricas solo en backend.
+const ESCENARIO=null;
 const ES_CASO_PC4=ESCENARIO==='pc4';
 const ES_S15=['s15-normal','s15-excepcion'].includes(ESCENARIO);
 // El caso PC4 usa los mismos datos y fechas del caso PC3 (escenario del servidor) y le suma el pedido ya confirmado.
@@ -33,6 +35,7 @@ let fechaDemo=!ES_CASO_PC3&&guardada&&guardada>=fechaReal()?guardada:null;
 const ROL_KEY='gloria_rol_v1';
 const rolInicial=(()=>{try{const r=new URLSearchParams(location.search).get('vista')||sessionStorage.getItem(ROL_KEY);return r==='personal'?'personal':'cliente';}catch{return 'cliente';}})();
 const app={sesionId:sesionActual,view:rolInicial==='personal'?'ag_orquestador':'chat',rol:rolInicial,clienteId:'CLI-LA-001',cotizacionId:null,conversacionId:null,mensajes:[],datos:null,staff:{finanzas:[],jefatura:[]},ultimoMotor:null,ultimoProveedor:null,diagnosticoGroq:null,busy:false,recorrido:null,recorridoError:null};
+const ceo={pedidos:[],seleccion:'',mensajes:[],cargando:false,error:null};
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=x=>new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(Number(x||0));
 const day=x=>!x?'—':new Date(String(x).slice(0,10)+'T12:00:00Z').toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'});
@@ -96,8 +99,22 @@ function avisoRecorrido(){
   if(app.recorridoError)return `<div class="notice error"><strong>No se pudo cargar el recorrido del pedido.</strong> ${esc(app.recorridoError)}<br/><small>Si es la primera vez, comprueba que el administrador ejecutó <code>sql/06_recorrido_postpedido.sql</code> en Supabase.</small></div>`;
   return '<div class="loader"><div class="spin"></div><p>Cargando el recorrido del pedido...</p></div>';
 }
+async function cargarPedidosCEO(){
+  if(app.rol!=='personal'||ceo.cargando)return;
+  ceo.cargando=true;ceo.error=null;
+  try{const d=await api('/api/recorrido?listar=1');ceo.pedidos=d.pedidos||[];if(!ceo.pedidos.some(p=>p.id_pedido===ceo.seleccion))ceo.seleccion=ceo.pedidos[0]?.id_pedido||'';}
+  catch(e){ceo.error=e.message;}finally{ceo.cargando=false;}
+}
+async function consultarCEO(texto){
+  if(app.rol!=='personal'||!ceo.seleccion)return;
+  const m=String(texto||'').trim();if(!m)return;
+  const id=ceo.seleccion;ceo.mensajes.push({rol:'usuario',texto:m});render();
+  try{const d=await api('/api/recorrido?id_pedido='+encodeURIComponent(id));ceo.mensajes.push({rol:'agente',texto:responderCEO(m,d.seguimiento,app.datos.productos)});}
+  catch(e){ceo.mensajes.push({rol:'agente',texto:'No pude consultar el pedido: '+e.message});}render();
+}
 function recorridoView(v){
   const n=nombresProducto(app.datos.productos),t=TITULOS_REC[v];
+  if(v==='ag_orquestador')return panelCEO(ceo,hUI)+(app.recorrido?vistaOrquestador(app.recorrido,hUI):head('↔','Centro de orquestación','Consulta los pedidos registrados en esta sesión.'));
   if(v==='ag_mantenimiento')return vistaMantenimiento(app.datos,app.recorrido,hUI,n);
   if(!pedidoActual())return head(...t)+sinPedido(hUI);
   if(!app.recorrido)return head(...t)+avisoRecorrido();
@@ -167,6 +184,7 @@ async function cargar({silencioso=false,recorridoListo=false}={}){
     if(!app.cotizacionId && d.cotizacion?.id_cotizacion)app.cotizacionId=d.cotizacion.id_cotizacion;
     if(!d.cliente && d.clientes.length)app.clienteId=d.clientes[0].id_cliente;
     if(!recorridoListo)await cargarRecorrido();
+    if(app.view==='ag_orquestador')await cargarPedidosCEO();
     render();
   }catch(err){
     if(silencioso)toast(err.message,true);
@@ -192,6 +210,7 @@ async function elegirVista(view){
   app.view=view;render();
   if(['finanzas','jefatura'].includes(view))cargarStaff(view);
   if(necesitaRecorrido()){await cargarRecorrido();render();}
+  if(view==='ag_orquestador'){await cargarPedidosCEO();render();}
 }
 function cambiarCliente(id){app.clienteId=id;app.cotizacionId=null;app.conversacionId=null;app.mensajes=[];app.view=vistaInicial();cargar();}
 function menu(){
@@ -288,11 +307,7 @@ function panelCasoPC3(){
 const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 function fechaLarga(iso){const p=String(iso||'').slice(0,10).split('-').map(Number);return p.length===3&&p[1]?`${p[2]} de ${MESES[p[1]-1]}`:'';}
 function selectorEscenario(){
-  const normal=ES_CASO_PC3||ES_S15?'':' selected';
-  const pc3=ES_CASO_PC3&&!ES_CASO_PC4?' selected':'';const pc4=ES_CASO_PC4?' selected':'';
-  // Controles de quien presenta la demostración (no forman parte de lo que ve el cliente).
-  const acciones=`<span class="scenario-actions">${ES_S15&&app.datos&&!pedidoActual()?'<button type="button" class="quick-btn" data-iniciar-s15>▶ Preparar caso S15 · 100 cajas</button>':''}${ES_CASO_PC4&&app.datos&&!pedidoActual()?'<button type="button" class="quick-btn" data-iniciar-pc4>▶ Iniciar caso PC4 · 360 cajas</button>':''}<button class="btn outline sm" type="button" data-nueva-simulacion title="Nueva sesión independiente con los mismos datos originales">↻ Nueva simulación</button></span>`;
-  return `<div class="scenario-nav" aria-label="Elegir modo de demostración"><span>Modo de demostración:</span><a class="scenario-link${normal}" href="/" ${!ES_CASO_PC3&&!ES_S15?'aria-current="page"':''}>Venta normal</a><a class="scenario-link${pc3}" href="/?escenario=pc3" ${ES_CASO_PC3&&!ES_CASO_PC4?'aria-current="page"':''}>Caso PC3 · 360 cajas</a><a class="scenario-link${pc4}" href="/?escenario=pc4" ${ES_CASO_PC4?'aria-current="page"':''}>Caso PC4 · 360 cajas</a><a class="scenario-link${ESCENARIO==='s15-normal'?' selected':''}" href="/?escenario=s15-normal&vista=personal">S15 · Normal</a><a class="scenario-link${ESCENARIO==='s15-excepcion'?' selected':''}" href="/?escenario=s15-excepcion&vista=personal">S15 · Sin aceptación</a>${acciones}</div>${ES_S15?'<div class="notice warn"><b>S15 · '+(ESCENARIO==='s15-normal'?'Caso normal':'Excepción de aceptación')+'</b> · Sesión independiente. Pedido de 100 cajas: S/ 6,000 sin IGV, S/ 7,080 con IGV. '+(pedidoActual()?'Registra la constancia en Transporte; en la excepción deja vacío el nombre y prueba el bloqueo.':'Pulsa Preparar caso S15 para iniciar con guía ya despachada.')+'</div>':''}`;
+  return `<div class="scenario-nav" aria-label="Entorno de operación"><span>Venta normal</span><span class="scenario-actions"><button class="btn outline sm" type="button" data-nueva-simulacion title="Iniciar una sesión independiente">↻ Nueva simulación</button></span></div>`;
 }
 // En el caso PC4 el chat va a la izquierda y el seguimiento del pedido a la derecha.
 function chatView(){
@@ -306,7 +321,7 @@ function chatBase(){
   const q=quote();
   const qactions=sugerenciasDelMomento(q);
   return `${head('🤖','Atención Comercial con IA','Conversa, cotiza, negocia y gestiona pedidos.')}
-  ${barCliente()}${ES_CASO_PC4?'':panelCasoPC3()}
+  ${barCliente()}
   <section class="card chat-card" aria-label="Conversación"><div class="chat-messages" id="chatHistory">${mensajes.map(m=>`<div class="chat-row ${m.rol==='cliente'?'client':'agente'}">${m.rol==='cliente'?'':'<div class="avatar">🤖</div>'}<div class="bubble">${esc(m.texto)}<div class="msg-meta">${m.fecha?new Date(m.fecha).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',timeZone:'America/Lima'}):''}</div></div></div>`).join('')}${app.recorrido?mensajeCambioEntrega(app.recorrido,hUI,nombresProducto(app.datos.productos)):''}</div></section>
   <div class="chat-actions">${qactions.map(([label,mensaje])=>`<button class="quick-btn" data-chat-suggest="${esc(mensaje)}">${esc(label)}</button>`).join('')}</div>
   <form id="chatForm" class="composer"><textarea id="chatMessage" placeholder="Escribe tu mensaje al Agente Comercial Gloria..." aria-label="Mensaje" rows="1" maxlength="1200" required></textarea><button title="Enviar" aria-label="Enviar mensaje" type="submit" ${app.busy?'disabled':''}>➤</button></form>
@@ -384,13 +399,6 @@ function formCliente(){modal('Registrar cliente nuevo',`<p>Solo mayoristas o dis
 async function cargarStaff(rol){try{const a=await api('/api/gestion?rol='+rol);app.staff[rol]=a.solicitudes;render();}catch(err){toast(err.message,true);app.staff[rol]=[];render();}}
 async function action(accion,rest={},notify=true){const d=await api('/api/action',{method:'POST',body:{accion,...rest}});const r=d.resultado;if(notify)toast(r.mensaje||'Operación realizada.');if(r.cotizacion?.id_cotizacion)app.cotizacionId=r.cotizacion.id_cotizacion; if(r.id_cotizacion)app.cotizacionId=r.id_cotizacion;await cargar({silencioso:true});return r;}
 async function sendChat(){const textarea=$('#chatMessage');const msg=textarea?.value.trim();if(!msg||app.busy)return;
-  if(!ES_CASO_PC3 && solicitaCasoPC3(msg)){
-    // Mantener la sesión normal y abrir una copia independiente de los datos PC3.
-    sessionStorage.setItem('gloria_demo_session_pc3_informe',crypto.randomUUID());
-    sessionStorage.setItem(PENDIENTE_MENSAJE_PC3,msg);
-    location.assign('/?escenario=pc3');
-    return;
-  }
   app.busy=true;const history=$('.chat-messages');if(history)history.insertAdjacentHTML('beforeend',`<div class="chat-row client"><div class="bubble">${esc(msg)}</div></div>`);textarea.value='';try{
   const d=await api('/api/chat',{method:'POST',body:{mensaje:msg,id_cliente:app.clienteId,id_conversacion:app.conversacionId,id_cotizacion:app.cotizacionId}});
   app.mensajes=d.mensajes;app.ultimoMotor=d.motor;app.ultimoProveedor=d.proveedor_ia||null;app.diagnosticoGroq=d.diagnostico_groq||null;app.conversacionId=d.id_conversacion;app.cotizacionId=d.cotizacion?.id_cotizacion||null;await cargar({silencioso:true});
@@ -400,6 +408,7 @@ async function run(fn){if(app.busy)return;app.busy=true;try{await fn();}catch(er
 function enviarDatos(form){return Object.fromEntries(new FormData(form).entries());}
 document.addEventListener('change',ev=>{
  if(ev.target.id==='selectCliente')cambiarCliente(ev.target.value);
+ if(ev.target.id==='ceoPedido'){ceo.seleccion=ev.target.value;ceo.mensajes=[];render();}
  if(ev.target.matches('[data-veh]')&&app.recorrido?.carga_pendiente){
   const f=app.recorrido.flota.find(v=>v.id===ev.target.value),c=app.recorrido.carga_pendiente;
   if(!f)return;
@@ -414,6 +423,7 @@ document.addEventListener('change',ev=>{
 });
 document.addEventListener('submit',e=>{const form=e.target;e.preventDefault();
   if(form.id==='chatForm'){sendChat();return;}
+  if(form.id==='ceoChatForm'){const m=form.elements.mensaje.value;return run(()=>consultarCEO(m));}
   if(form.id==='transporteChatForm'){return run(()=>enviarTransporte(form.elements.mensaje.value));}
   if(form.id==='almacenChatForm'){const m=form.elements.mensaje.value;return run(()=>enviarAlmacen(m));}
   run(async()=>{
@@ -437,9 +447,10 @@ document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el
     sessionStorage.setItem(fechaKey(app.sesionId),nueva);
     await cargar({silencioso:true});toast('Fecha de simulación: '+day(nueva)+'. Se conservan los pedidos y las promesas.');
   });
+  if(el.dataset.ceoActualizar!==undefined)return run(async()=>{await cargarPedidosCEO();render();});
   if(el.dataset.nuevaSimulacion!==undefined){
     if(!confirm('¿Iniciar otra simulación limpia? Se conservarán los datos originales de Gloria.'))return;
-    app.sesionId=nuevaSesionId();fechaDemo=null;chatsAlmacen.clear();chatsTransporte.clear();
+    app.sesionId=nuevaSesionId();fechaDemo=null;chatsAlmacen.clear();chatsTransporte.clear();ceo.pedidos=[];ceo.seleccion='';ceo.mensajes=[];ceo.error=null;
     app.view=vistaInicial();app.clienteId='CLI-LA-001';app.cotizacionId=null;app.conversacionId=null;
     app.mensajes=[];app.datos=null;app.staff={finanzas:[],jefatura:[]};app.ultimoMotor=null;app.ultimoProveedor=null;app.diagnosticoGroq=null;
     return cargar();

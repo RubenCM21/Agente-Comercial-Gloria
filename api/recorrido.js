@@ -47,6 +47,10 @@ async function atender(req,res){
     // Las tablas del recorrido se crean la primera vez que la simulación las usa (también en simulaciones ya abiertas).
     await consulta('SELECT public.demo_pc4_configurar($1::uuid)',[req.headers['x-demo-session']]);
     if(req.method==='GET'){
+      if(req.query?.listar==='1'){
+        const pedidos=await consulta('SELECT p.id_pedido,p.estado,p.total,p.creado_en,c.razon_social FROM pedidos p JOIN clientes c ON c.id_cliente=p.id_cliente ORDER BY p.creado_en DESC,p.id_pedido');
+        return respuesta(res,200,{ok:true,pedidos});
+      }
       const pedido=id(req.query?.id_pedido,'Pedido');
       return respuesta(res,200,{ok:true,seguimiento:await conRepo(repo=>seguimiento(repo,pedido),{lectura:true})});
     }
