@@ -1,5 +1,6 @@
+import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=1';
 import {vistaCompras} from './compras-ui.js?v=1';
-import {vistaTransporteEF} from './transporte-ui.js?v=ef11';
+import {vistaTransporteEF} from './transporte-ui.js?v=ef16';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
@@ -503,3 +504,6 @@ async function iniciarAplicacion(){
   }
 }
 iniciarAplicacion();
+
+// Actualiza la maqueta localmente, sin llamadas continuas ni escrituras automáticas.
+setInterval(()=>{if(app.view!=='ag_transporte'||!app.recorrido)return;const r=app.recorrido,g=r.guia_pendiente||r.guias?.findLast(x=>x.estado==='DESPACHADA')||r.guias?.at(-1),p=posicionDemo(g),pt=puntoDemo(p.porcentaje);const marcador=document.querySelector('[data-posicion-demo]'),estado=document.querySelector('[data-estado-demo]');if(marcador)marcador.setAttribute('transform','translate('+pt.join(' ')+')');if(estado)estado.textContent=p.estado+(p.porcentaje===null?'':' · '+p.porcentaje+' %');},1000);
