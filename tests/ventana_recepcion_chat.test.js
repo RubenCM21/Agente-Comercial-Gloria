@@ -75,8 +75,8 @@ test('Horario de recepción: pregunta inicial abierta y, después, solo confirma
  }};
  m.reiniciar(false);globalThis.__casosChat=m;
  const dbCode="export const enSimulacion=(...a)=>globalThis.__casosChat.enSimulacion(...a);export const uno=(...a)=>globalThis.__casosChat.uno(...a);export const consulta=(...a)=>globalThis.__casosChat.consulta(...a);";
- const names=['contextoCliente','crearCotizacion','crearCotizacionLineas','modificarCotizacion','detalleCotizacion','solicitarDescuento','proponerEntrega','confirmarDireccion','confirmarVentana','definirPago','confirmarPedido','clienteRespondeDescuento','clienteRespondeCredito','aceptarEntrega','disponibilidad','cambiarLinea','cambiarLineas','listarAprobaciones','decidirCredito','decidirDescuento'];
- const code=names.map(n=>`export const ${n}=(...a)=>globalThis.__casosChat.${n}(...a);`).join('\n');
+ const names=['contextoCliente','crearCotizacion','crearCotizacionLineas','modificarCotizacion','detalleCotizacion','solicitarDescuento','proponerEntrega','ofertaEntrega','confirmarDireccion','confirmarVentana','definirPago','confirmarPedido','clienteRespondeDescuento','clienteRespondeCredito','aceptarEntrega','disponibilidad','cambiarLinea','cambiarLineas','listarAprobaciones','decidirCredito','decidirDescuento'];
+ const code=names.map(n=>n==='ofertaEntrega'?`export const ofertaEntrega=async(id,F)=>{const g=globalThis.__casosChat;if(g.ofertaEntrega)return g.ofertaEntrega(id,F);const r=await g.proponerEntrega(id,{modo:'TODO_DESPUES',fecha:F});return {...r,escalera:{completo:true}};};`:`export const ${n}=(...a)=>globalThis.__casosChat.${n}(...a);`).join('\n');
  const url=x=>'data:text/javascript,'+encodeURIComponent(x);
  const hook=nodeModule.registerHooks({resolve(specifier,ctx,next){
   if((ctx.parentURL?.includes('/api/chat.js')||ctx.parentURL?.includes('/api/gestion.js'))&&specifier==='../lib/db.js')return {url:url(dbCode),shortCircuit:true};
@@ -93,8 +93,8 @@ test('Horario de recepción: pregunta inicial abierta y, después, solo confirma
    await paso('quiero 50 cajas de leche UHT',/50 cajas/i);
    await paso('el 27 de noviembre',/2026-11-27/);
    await paso('sí, acepto la propuesta',/pagar|cr[eé]dito|contado/i);
-   await paso('al contado',/descuento/i);
-   await paso('sin descuento',/direcci[oó]n|enviamos/i);
+   // Sin oferta de descuento: después del pago se pregunta la dirección.
+   await paso('al contado',/direcci[oó]n|enviamos/i);
   };
   // 1) Primera vez: el agente pregunta el horario de forma abierta; el cliente lo dice una vez.
   await hastaDireccion();

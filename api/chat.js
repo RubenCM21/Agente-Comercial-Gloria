@@ -17,8 +17,9 @@ import {interpretarPedidoNuevo,hayLineaNoReconocida} from '../lib/interpretacion
 import {pidePrecio,preferenciasPrecio,respuestaPrecios,respuestaTotalCotizacion} from '../lib/precios-conversacion.js';
 import {explicarStockDeCotizacion} from '../lib/respuesta-stock.js';
 import {confirmacionFlexible} from '../lib/flexibilidad.js';
+import {fuentesProducto,asignarPorPrioridad} from '../lib/planificacion.js';
 import {normalizar,recuperarContexto,leerTurno,estadoAnterior,esAfirmacion,esNegacion,productoExplicito,esConfirmacionCorta,confirmaReduccion,esAceptacionDescuento,ultimaRespuestaPidePedido,ultimaRespuestaPideDescuento,esAceptacionEntrega,esAceptacionEntregaIA,esAceptacionDireccion,coincideFechaPropuesta,esConsultaStock,esTodoStock,esPreguntaFaltanteEntrega,mencionaRepartoConAceptacion,aceptaRepartoPropuesto,detectarProducto,pideAgregarProducto,direccionCompleta} from '../lib/dialogo.js';
-import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
+import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,ofertaEntrega,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
 import {repartoSugerido,fechaLimaHoy,sumarDias,fechaCobertura,esDiaLaborable,siguienteLaborable,MAX_DESCUENTO_AGENTE,MAX_DESCUENTO_JEFATURA} from '../lib/rules.js';
 import {interpretarAnticipo,porcentajeAnticipo} from '../lib/pago-anticipado.js';
 import {interpretarVentana,mencionaHorario,validarVentana,ventanaPendiente} from '../lib/ventana-recepcion.js';
@@ -27,6 +28,9 @@ import {preguntaVentana,siguientePaso,estadoComercial,pendientesDescuento,resume
 let hoyRef=null;
 const fecha=x=>!x?null:fechaLarga(typeof x==='string'?x.slice(0,10):new Date(x).toISOString().slice(0,10),hoyRef);
 const nombres={'PRD-001':'leche UHT entera','PRD-002':'leche evaporada','PRD-003':'leche fresca'};
+const pideSoloDisponible=t=>/\b(?:solo|solamente|nomas|nada mas)\b.*\b(?:lo que|las que|disponible|tengan|tienes|listas?|hay)\b|\bsolo\s+(?:el|la)\s+primer/.test(t);
+const pideTodoJunto=t=>/\b(?:tod[oa]s?\s+junt[oa]s?|todo\s+el\s+pedido\s+junto|en\s+una\s+sola\s+entrega|un\s+solo\s+viaje|todo\s+completo|complet[oa]\s+(?:el|para))\b/.test(t);
+const pideAntes=t=>/\b(?:antes|mas\s+pronto|lo\s+antes|mas\s+rapido|no\s+me\s+sirve|no\s+me\s+conviene|muy\s+tarde|es\s+tarde|necesito\s+(?:lo|las)\s+antes|otra\s+opcion|otras\s+opciones|alguna\s+otra)\b/.test(t);
 function resumenStock(prod,d){
   const planes=(d.planes||[]).filter(x=>Number(x.libres)>0).sort((a,b)=>String(a.fecha_disponibilidad).localeCompare(String(b.fecha_disponibilidad)));
   let m=`De ${nombres[prod]||'este producto'} tenemos ${d.disponibles} cajas listas para entregar.`;
@@ -67,7 +71,24 @@ function aclararDireccion(b){
  if(/,\s*(?:calle|avenida|avenina|av\.?|jir[oó]n|jr\.?)\s*\d+\b/i.test(b.direccion))return `Anoté ${b.direccion}, ${b.distrito}, pero «calle 16» puede ser el nombre de otra vía. Escríbeme el nombre de la calle o avenida y el número del inmueble.`;
  return `Anoté ${b.direccion}, ${b.distrito}. ¿Cuál es el número del inmueble?`;
 }
+// Venta normal: después de anotar el pedido, el agente revisa la disponibilidad (stock, cuarentena, OP y OP nueva) y pregunta la fecha.
+function disponibilidadTexto(q,hoy){
+  const partes=[];
+  for(const x of q.items||[]){
+    const {piezas}=asignarPorPrioridad(fuentesProducto(x.id_producto,Number(x.cantidad),x.disponibilidad,hoy),Number(x.cantidad));
+    const ult=piezas.map(p=>p.entrega).sort().at(-1),prim=piezas.map(p=>p.entrega).sort()[0];
+    if(!piezas.length)continue;
+    partes.push(ult===prim?`las ${x.cantidad} cajas de ${x.producto_nombre} podemos entregarlas desde el ${fecha(prim)}`
+      :`de ${x.producto_nombre}, ${piezas.filter(p=>p.entrega===prim).reduce((a,p)=>a+p.cajas,0)} cajas están listas para entregar desde el ${fecha(prim)} y el total completo desde el ${fecha(ult)}`);
+  }
+  return partes.join('; ');
+}
 function propuesta(q,estado){
+  if(q&&!esEscenarioPC3()){
+    estado.esperando='ELEGIR_FECHA';estado.cantidad_pendiente=null;estado.escalera=null;
+    const disp=disponibilidadTexto(q,estado.hoy||fechaLimaHoy());
+    return `Perfecto, anoté ${resumenLineas(q)}. ${disp?`Revisé la disponibilidad: ${disp}. `:''}¿Para qué fecha lo necesitas?`;
+  }
   if(q?.items?.length>1){
     const faltan=q.items.map(x=>({nombre:x.producto_nombre,cajas:x.cantidad,
       sinCobertura:Math.max(0,x.cantidad-x.disponibilidad.disponibles-x.disponibilidad.planificadas)}))
@@ -96,7 +117,7 @@ function siguienteNatural(q,estado){
   if(!q.entregas?.length){estado.esperando='ELEGIR_ENTREGA';return propuesta(q,estado);}
   if(!q.entrega_aceptada){estado.esperando='ACEPTAR_ENTREGA';return `La entrega propuesta es ${entregasCliente(q.entregas).map(x=>`${x.cajas} cajas de ${nombres[x.id_producto]||'leche'} el ${fecha(x.fecha)}`).join(' y ')}; ¿aceptas la programación?`;}
   if(q.forma_pago==='SIN_DEFINIR'){estado.esperando='ELEGIR_PAGO';return '¿Cómo prefieres pagar: al contado, con tu línea de crédito o con un adelanto del porcentaje que acordemos y el resto contra entrega?';}
-  if(!estado.descuento_consultado&&!q.aprobaciones?.some(x=>x.estado!=='INVALIDADA')){estado.esperando='DESCUENTO_OPCIONAL';return '¿Quieres pedir algún descuento? Dime el porcentaje o escribe «sin descuento». Hasta 5 % lo puedo aplicar yo; si es más, lo consulto con Jefatura Comercial.';}
+  if(esEscenarioPC3()&&!estado.descuento_consultado&&!q.aprobaciones?.some(x=>x.estado!=='INVALIDADA')){estado.esperando='DESCUENTO_OPCIONAL';return '¿Quieres pedir algún descuento? Dime el porcentaje o escribe «sin descuento». Hasta 5 % lo puedo aplicar yo; si es más, lo consulto con Jefatura Comercial.';}
   if(!q.direccion_confirmada){
     if(estado.direccion_borrador?.direccion && estado.direccion_borrador?.distrito){
       estado.esperando='ACEPTAR_DIRECCION_NUEVA';
@@ -157,6 +178,7 @@ async function atender(req,res){
   const consultaEstado=d.accion==='CONSULTAR';
   const preguntaMantenimiento=esEscenarioPC3() && /\b(?:cerradora|mantenimiento|parada\s+de\s+2|por\s+que\s+falta\s+evaporada)\b/.test(d.textoNormalizado);
   const cerrado=q?.estado==='CONFIRMADA';
+  const escalonando=!esEscenarioPC3()&&!!q&&!cerrado&&!!estado.escalera&&estado.esperando==='ACEPTAR_ENTREGA'&&!q.entrega_aceptada;
   const precioIA=['deepseek','groq'].includes(interpretacion.proveedor_ia)&&interpretacion.accion==='precio'
     &&(/[¿?]/.test(texto)||/\b(?:dime|me dices|puedes decir|informame|cuanto|tarifa|precio|costo)\b/.test(d.textoNormalizado))
     &&!/\b(?:descuento|rebaja|credito|fecha|entrega|stock|inventario|disponib\w*)\b/.test(d.textoNormalizado);
@@ -214,6 +236,35 @@ async function atender(req,res){
      // Nunca se acepta ni se propone una fecha que ya pasó.
      if(q)estado.esperando='ELEGIR_FECHA';
      mensaje=`El ${fecha(d.fechaPasada)} ya pasó (hoy es ${fecha(estado.hoy)}). ¿Para qué día te gustaría recibirlo? Puedes decirme, por ejemplo, «mañana», «el viernes» o una fecha exacta.`;
+   } else if(escalonando && pideSoloDisponible(d.textoNormalizado) && (estado.escalera.listas||estado.escalera.solo_dos)){
+     // Opción: recibir solo lo que está disponible (reduce las cantidades de la cotización).
+     const partes=estado.escalera.nivel>=3&&estado.escalera.solo_dos?estado.escalera.solo_dos:estado.escalera.listas.map(x=>({...x,fecha:estado.escalera.F}));
+     const total=new Map();for(const p of partes)total.set(p.id_producto,(total.get(p.id_producto)||0)+Number(p.cajas));
+     q=await cambiarLineas(q.id_cotizacion,[...total.entries()].map(([id,cantidad])=>({id,cantidad})),{modo:'REEMPLAZAR',version:q.version});
+     const r=await proponerEntrega(q.id_cotizacion,{modo:'PERSONALIZADA',partes});q=r.cotizacion;
+     estado.escalera=null;estado.esperando='ACEPTAR_ENTREGA';
+     mensaje=`De acuerdo, ajusté tu cotización a ${q.cantidad} cajas (lo que tenemos disponible a tiempo). ${r.mensaje}`;
+   } else if(escalonando && pideTodoJunto(d.textoNormalizado) && estado.escalera.T){
+     const partes=q.items.map(x=>({id_producto:x.id_producto,cajas:Number(x.cantidad),fecha:estado.escalera.T}));
+     const r=await proponerEntrega(q.id_cotizacion,{modo:'PERSONALIZADA',partes});q=r.cotizacion;
+     estado.esperando='ACEPTAR_ENTREGA';
+     mensaje=`Perfecto, todo junto el ${fecha(estado.escalera.T)}: es cuando tendremos las ${q.cantidad} cajas completas. ¿Confirmas esa entrega?`;
+   } else if(escalonando && d.fecha && estado.escalera.nivel>=3 && estado.escalera.T && d.fecha>estado.escalera.T && esDiaLaborable(d.fecha)){
+     // El cliente elige otra fecha (posterior a la mínima) para la última parte.
+     const actual=q.entregas||[];const ultima=actual.map(x=>x.fecha).sort().at(-1);
+     const agrupadas=new Map();
+     for(const x of actual){const f=x.fecha===ultima?d.fecha:x.fecha;const k=x.id_producto+'|'+f;agrupadas.set(k,{id_producto:x.id_producto,fecha:f,cajas:(agrupadas.get(k)?.cajas||0)+Number(x.cajas)});}
+     const r=await proponerEntrega(q.id_cotizacion,{modo:'PERSONALIZADA',partes:[...agrupadas.values()]});q=r.cotizacion;
+     estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;
+   } else if(escalonando && !d.fecha && (d.accion==='NO'||pideAntes(d.textoNormalizado))){
+     // El cliente no acepta: siguiente nivel de la escalera.
+     const siguiente=Math.min(4,Number(estado.escalera.nivel||1)+1);
+     if(Number(estado.escalera.nivel)>=4){mensaje=`Esa es la opción más rápida que podemos ofrecerte con la producción disponible. ¿Prefieres reducir la cantidad o elegir otra fecha?`;}
+     else{const r=await ofertaEntrega(q.id_cotizacion,estado.escalera.F,siguiente);q=r.cotizacion;estado.escalera=r.escalera;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;}
+   } else if(!esEscenarioPC3() && q && !cerrado && d.fecha && !d.partes && !dosFechas && !solicitudMixta && !repartoDetallado && !cambio && !estado.entrega_parcial && ['FECHA','ENTREGA','FECHA_RELATIVA'].includes(d.accion) && !['PEDIR_VENTANA','CONFIRMAR_VENTANA','PEDIR_DIRECCION','CONFIRMAR_DIRECCION','ACEPTAR_DIRECCION_NUEVA'].includes(estado.esperando)){
+     // Venta normal: se prioriza la fecha que pide el cliente (escalera de ofertas, nivel 1).
+     if(!esDiaLaborable(d.fecha)){estado.esperando='PEDIR_FECHA_EXACTA';mensaje='No realizamos entregas el '+fecha(d.fecha)+'. ¿Te conviene el '+fecha(siguienteLaborable(d.fecha))+' u otro día laborable?';}
+     else{const r=await ofertaEntrega(q.id_cotizacion,d.fecha,1);q=r.cotizacion;estado.escalera=r.escalera.completo?null:r.escalera;estado.fecha_deseada=d.fecha;estado.esperando='ACEPTAR_ENTREGA';mensaje=r.mensaje;}
    } else if(preguntaMantenimiento){
      // Explicación del caso: puede pedirse antes o después de cerrar el pedido.
      mensaje=`En el caso de demostración, la cerradora de latas tiene una parada programada de 2 horas el ${fecha(fechaCortePC3())} (VEN-CIE-001). Con ella, la capacidad de la línea baja de 19,200 a 17,600 cajas frente a 18,000 de carga: una brecha total de 400 cajas. Para La Alameda eso se traduce en un faltante de 20 cajas de evaporada el ${fecha(primeraEntregaPC3())}, que se cubren con la orden de producción OP-EVA-1711 el ${fecha(segundaEntregaPC3())}. Las 400 cajas son la brecha de capacidad de toda la línea; no son 400 cajas faltantes del pedido.`;
@@ -695,6 +746,13 @@ async function atender(req,res){
      if(q&&ap){mensaje=estadoComercial({q,contexto,tema:'descuento'});}
      else mensaje=interpretacion.respuesta_libre||'Con gusto te ayudo. ¿Qué leche te interesa (UHT, evaporada o fresca) y cuántas cajas necesitas?';
    }
+   // Venta normal: si el cliente dijo la fecha en el mismo mensaje del pedido, se responde ya con la oferta para esa fecha.
+   if(!esEscenarioPC3()&&q&&q.estado!=='CONFIRMADA'&&d.fecha&&!q.entregas?.length&&!estado.escalera&&!solicitudMixta&&!repartoDetallado&&!estado.entrega_parcial&&!mensaje.startsWith('No realizamos')&&d.fecha>=estado.hoy&&esDiaLaborable(d.fecha)){
+     const r=await ofertaEntrega(q.id_cotizacion,d.fecha,1);q=r.cotizacion;estado.escalera=r.escalera.completo?null:r.escalera;estado.fecha_deseada=d.fecha;estado.esperando='ACEPTAR_ENTREGA';
+     mensaje=`Anoté ${resumenLineas(q)}. ${r.mensaje}`;
+   }
+   // Al aceptar la entrega termina la escalera de ofertas.
+   if(q?.entrega_aceptada)estado.escalera=null;
   }catch(err){
     if(Number(err?.status)>=500)throw err;
     // No perder estado comercial por una entrada imprecisa.

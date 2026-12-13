@@ -63,3 +63,15 @@ El agente sigue siendo controlable: **las reglas deciden y ejecutan** (stock, pr
 5. **Trazabilidad.** Cada respuesta del agente registra en la bitácora si se interpretó solo con reglas («Reglas ERP/CRM verificadas») o con apoyo de la IA («Interpretación de la IA validada por reglas ERP/CRM»).
 
 Código: `lib/flexibilidad.js` (aceptación y rechazo), `lib/dialogo.js` (fechas) y `api/chat.js` (integración). Pruebas: `tests/reglas_flexibles.test.js`.
+
+## Disponibilidad y escalera de ofertas (venta normal)
+
+Código: `lib/planificacion.js` (reglas y parámetros), `ofertaEntrega` en `lib/service.js` y `api/chat.js`. Pruebas: `tests/planificacion.test.js`. No aplica al escenario PC3.
+
+1. **Prioridad de abastecimiento**: stock liberado → stock en cuarentena (control de calidad) → OP programadas, de la más próxima a la más lejana → OP nueva de emergencia.
+2. **Tiempos de Calidad**: fresca 1 día, UHT entera 3, evaporada 7. Una OP queda disponible el día de producción + esos días; la entrega se ofrece 1 día después (en día hábil). La cuarentena entró a revisión el día anterior a la sesión.
+3. **OP nueva**: tamaño normal (`LOTE_OP`: UHT 200, evaporada 300, fresca 100) o el faltante exacto si es mayor. Se programa desde mañana, en el primer día en que la línea tiene capacidad (24/7; 800 cajas/día; 8 h de mantenimiento preventivo semanal por línea, ver `LINEAS`).
+4. **Adelanto de OP**: solo una OP no reservada para ningún pedido, a su primer día con capacidad desde mañana. Se graba al confirmar el pedido.
+5. **Escalera** (siempre con el motivo de cada fecha): (1) la fecha pedida con lo listo + todo el resto junto en la fecha en que está completo; (2) lo mismo adelantando OP libres; (3) tres fechas: fecha pedida, la intermedia y el resto desde la última (el cliente puede elegir una posterior); (4) cada tramo en su fecha. En cada nivel el cliente puede pedir solo lo disponible o todo junto. Si la fecha pedida ya cubre todo, se entrega completo ese día.
+6. **Descuento**: el agente no lo ofrece; solo lo evalúa si el cliente lo pide.
+7. **Todo relativo a hoy**: las pruebas dan el mismo resultado cualquier día.

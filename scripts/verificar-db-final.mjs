@@ -41,22 +41,25 @@ try{
  });
  await at(liberacion,async()=>{
   const antes=await leer();assert.equal(antes.picking_borrador[0].cajas,250);
-  const r=await op(liberarProduccion,{fecha:liberacion});assert.equal(r.movimientos[0].cajas,50);
-  const s=await leer();assert.equal(capacidadPicking(s,id),300);assert.equal(s.produccion.length,0);assert.equal(s.liberaciones.length,1);
+  // Regla de prioridad: 40 cajas de cuarentena (INSP-LOT-UHT-02) y solo 10 de la OP. Calidad libera ambas.
+  const r=await op(liberarProduccion,{fecha:liberacion});assert.equal(r.movimientos.reduce((n,m)=>n+m.cajas,0),50);assert.deepEqual(r.movimientos.map(m=>m.cajas).sort((a,b)=>a-b),[10,40]);
+  const s=await leer();assert.equal(capacidadPicking(s,id),300);assert.equal(s.produccion.length,0);assert.equal(s.liberaciones.length,2);
   assert.equal(s.lotes.reduce((n,l)=>n+l.cajas,0),300);
-  assert.equal(s.inventario.filter(l=>l.id_producto===id).reduce((n,l)=>n+l.cajas,0),340);
+  // Físico UHT: 250 liberadas + 40 que salieron de cuarentena + 10 producidas (no se duplican las 40).
+  assert.equal(s.inventario.filter(l=>l.id_producto===id).reduce((n,l)=>n+l.cajas,0),300);
   assert.match(s.picking_guia.texto,/A-03-01/);
-  const plan=(await consulta("SELECT cajas FROM plan_produccion WHERE id_plan='PPPI-UHT-01'"))[0];assert.equal(plan.cajas,0);
+  const plan=(await consulta("SELECT cajas FROM plan_produccion WHERE id_plan='PPPI-UHT-01'"))[0];assert.equal(plan.cajas,40);
+  assert.equal((await consulta("SELECT cajas FROM stock_lotes WHERE id_lote='LOT-UHT-02'"))[0].cajas,0);
   await assert.rejects(()=>op(liberarProduccion,{fecha:liberacion}));
   const p=await op(chatAlmacen,{mensaje:'Encontré las 50 cajas restantes de UHT'});assert.match(p.mensaje,/300 de 300/);
   await op(finalizarAlmacen);assert.equal((await leer()).cifras.preparado,300);
-  assert.equal((await leer()).inventario.filter(l=>l.id_producto===id).reduce((n,l)=>n+l.cajas,0),340);
+  assert.equal((await leer()).inventario.filter(l=>l.id_producto===id).reduce((n,l)=>n+l.cajas,0),300);
   console.log('OK: Calidad incorpora 50, picking 300, stock físico sin doble descuento.');
  });
  await at(entrega,async()=>{
   let s=await leer();const g=s.guia_pendiente;
   assert.ok(g);await op(salirConGuia,{id_guia:g.id});s=await leer();
-  assert.equal(s.cifras.despachado,300);assert.equal(s.inventario.filter(l=>l.id_producto===id).reduce((n,l)=>n+l.cajas,0),40);
+  assert.equal(s.cifras.despachado,300);assert.equal(s.inventario.filter(l=>l.id_producto===id).reduce((n,l)=>n+l.cajas,0),0);
   await op(recibirYFacturar,{id_guia:g.id,recibido_por:'Juan Pérez',hora:'10:30',requiere_autorizacion:true});s=await leer();
   assert.equal(s.facturas.length,0);assert.equal(s.decision_factura.estado,'PUEDE_FACTURARSE');
   const f=await op(intentarFacturar,{requiere_autorizacion:true,autoriza:true});assert.equal(f.factura.total,21240);assert.equal(f.cuenta_por_cobrar.saldo,21240);
