@@ -1,12 +1,12 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
-import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=1';
+import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaCompras,vistaCxP} from './compras-ui.js?v=2';
-import {vistaTransporteEF} from './transporte-ui.js?v=ef16';
+import {vistaTransporteEF} from './transporte-ui.js?v=ef18';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef19';
-import {vistaAlmacenChat} from './almacen-ui.js?v=ef20';
+import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS} from './almacen-ui.js?v=ef22';
 import {produccionCalidad} from './recorrido-ui.js?v=ef19';
 const chatsAlmacen=new Map();
 import {vistaOrquestador,panelCEO} from './orquestador-ui.js?v=ef18';
@@ -417,6 +417,8 @@ async function run(fn){if(app.busy)return;app.busy=true;try{await fn();}catch(er
 function enviarDatos(form){return Object.fromEntries(new FormData(form).entries());}
 document.addEventListener('change',ev=>{
  if(ev.target.id==='selectCliente')cambiarCliente(ev.target.value);
+ if(ev.target.matches('[data-wms-filtro]')){setFiltroInventario(ev.target.value);render();}
+ if(ev.target.matches('[data-wms-buscar]')){setBusquedaInventario(ev.target.value);render();}
  if(ev.target.id==='ceoPedido'){ceo.seleccion=ev.target.value;ceo.mensajes=[];app.pedidoOperativo=ceo.seleccion||null;app.recorrido=null;render();if(ceo.seleccion)run(async()=>{await cargarRecorrido();render();});}
  if(ev.target.matches('[data-veh]')&&app.recorrido?.carga_pendiente){
   const f=app.recorrido.flota.find(v=>v.id===ev.target.value),c=app.recorrido.carga_pendiente;
@@ -444,8 +446,12 @@ document.addEventListener('submit',e=>{const form=e.target;e.preventDefault();
     if(form.id==='modalClient'){const r=await action('nuevo_cliente',{datos:enviarDatos(form)});cerrarModal();cambiarCliente(r.cliente.id_cliente);toast('Nuevo cliente registrado. Puede solicitar crédito opcionalmente desde Clientes.');return;}
   });
 });
-document.addEventListener('keydown',e=>{if(e.target.id==='chatMessage'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}});
-document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el||el.disabled)return;
+document.addEventListener('keydown',e=>{
+ if(e.target.matches('[data-wms-ubicacion]')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();seleccionarUbicacionWMS(e.target.dataset.wmsUbicacion||'');render();return;}
+ if(e.target.id==='chatMessage'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}
+});
+document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wms-ubicacion]');if(!el||el.disabled)return;
+  if(el.dataset.wmsUbicacion!==undefined){seleccionarUbicacionWMS(el.dataset.wmsUbicacion);render();return;}
   if(el.dataset.avanzarFecha!==undefined)return run(async()=>{
     const nueva=$('#demoDate')?.value,min=fechaDemo||app.datos?.fecha_servidor||fechaReal();
     if(!nueva||nueva<min)throw Error('Selecciona una fecha igual o posterior a la fecha simulada.');
@@ -462,7 +468,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('button');if(!el
   if(el.dataset.ceoActualizar!==undefined)return run(async()=>{await cargarPedidosCEO();render();});
   if(el.dataset.nuevaSimulacion!==undefined){
     if(!confirm('¿Iniciar otra simulación limpia? Se conservarán los datos originales de Gloria.'))return;
-    app.sesionId=nuevaSesionId();app.pedidoOperativo=null;compras=[];comprasError='';fechaDemo=null;chatsAlmacen.clear();chatsTransporte.clear();ceo.pedidos=[];ceo.seleccion='';ceo.mensajes=[];ceo.error=null;
+    app.sesionId=nuevaSesionId();app.pedidoOperativo=null;reiniciarInventarioWMS();compras=[];comprasError='';fechaDemo=null;chatsAlmacen.clear();chatsTransporte.clear();ceo.pedidos=[];ceo.seleccion='';ceo.mensajes=[];ceo.error=null;
     app.view=vistaInicial();app.clienteId='CLI-LA-001';app.cotizacionId=null;app.conversacionId=null;
     app.mensajes=[];app.datos=null;app.staff={finanzas:[],jefatura:[]};app.ultimoMotor=null;app.ultimoProveedor=null;app.diagnosticoGroq=null;
     return cargar();
@@ -510,4 +516,4 @@ async function iniciarAplicacion(){
 iniciarAplicacion();
 
 // Actualiza la maqueta localmente, sin llamadas continuas ni escrituras automáticas.
-setInterval(()=>{if(app.view!=='ag_transporte'||!app.recorrido)return;const r=app.recorrido,g=r.guia_pendiente||r.guias?.findLast(x=>x.estado==='DESPACHADA')||r.guias?.at(-1),p=posicionDemo(g),pt=puntoDemo(p.porcentaje);const marcador=document.querySelector('[data-posicion-demo]'),estado=document.querySelector('[data-estado-demo]');if(marcador)marcador.setAttribute('transform','translate('+pt.join(' ')+')');if(estado)estado.textContent=p.estado+(p.porcentaje===null?'':' · '+p.porcentaje+' %');},1000);
+setInterval(()=>{if(app.view!=='ag_transporte'||!app.recorrido)return;const r=app.recorrido,g=r.guia_pendiente||r.guias?.findLast(x=>x.estado==='DESPACHADA')||r.guias?.at(-1),p=posicionDemo(g),pt=puntoDemo(p.porcentaje,g?.transporte?.ruta?.id);const marcador=document.querySelector('[data-posicion-demo]'),estado=document.querySelector('[data-estado-demo]');if(marcador)marcador.setAttribute('transform','translate('+pt.join(' ')+')');if(estado)estado.textContent=p.estado+(p.porcentaje===null?'':' · '+p.porcentaje+' %');},1000);
