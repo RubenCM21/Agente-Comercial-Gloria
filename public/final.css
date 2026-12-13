@@ -35,3 +35,31 @@ body.modo-personal .side-footer{background:#293241;color:#e7ebf1;margin:0;paddin
 .ef-warehouse-illustration{width:100%;height:132px;object-fit:contain;display:block;background:#f1f3f6;border-radius:9px;margin:0 0 12px}.ef-progress-row{display:grid;grid-template-columns:1fr auto;gap:5px;font-size:12px;margin:10px 0}.ef-meter{grid-column:1/-1;background:#e6eaf0;height:9px;border-radius:6px;overflow:hidden}.ef-meter i{display:block;background:#16864b;height:100%;border-radius:6px}.ef-stagebar{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.ef-stagebar span{font-size:11px;border:1px solid #dce2e9;padding:8px 10px;background:#f4f6f8;border-radius:7px;color:#64748b}.ef-stagebar span.done{background:#e9f6ed;border-color:#91cbaa;color:#176b3e}.ef-check{display:flex;align-items:center;gap:8px;margin:10px 0 15px;font-size:13px}.ef-driver{display:flex;gap:12px;align-items:center;margin:10px 0 14px}.ef-driver img{width:68px;height:68px;border-radius:50%;background:#edf0f3}.ef-driver small{display:block;color:#64748b;font-size:12px;margin-top:4px}.ef-truck{display:flex;align-items:center;margin:15px 0;min-width:0}.ef-truck-bed{display:flex;gap:5px;flex:1;border:3px solid #8793a3;padding:6px;min-height:100px;border-radius:5px;position:relative;min-width:0}.ef-load{min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:center;color:white;border-radius:4px;padding:6px;text-align:center;overflow-wrap:anywhere}.ef-load small{font-size:10px}.ef-door{writing-mode:vertical-rl;font-size:9px;align-self:center;color:#596678}.ef-truck-cab{width:46px;background:#253649;color:white;border-radius:0 14px 14px 0;padding:16px 6px;font-size:25px;text-align:center}.ef-route svg{width:100%;display:block;border-radius:8px}.ef-document-head{display:flex;justify-content:space-between;gap:10px;align-items:center}.ef-document-head small{font-size:10px;color:#64748b;font-weight:bold;letter-spacing:1px}
 
 .ef-next{border:1px solid #e3c3c8;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.ef-next>small{font-size:10px;letter-spacing:1.2px;font-weight:800;color:#9e1e2b}.ef-next>p{flex:1;min-width:180px;margin:0}.ef-next>.btn{margin-left:auto}.ef-wms-chat .bubble{white-space:pre-wrap}
+
+
+/* WMS interactivo: ubicación, disponibilidad y búsqueda */
+.wms-inventory-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:14px 0}
+.wms-inventory-kpis>span{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid #dbe3ec;border-radius:10px;background:#f8fafc;color:#53657b;font-size:12px}
+.wms-inventory-kpis b{color:#172b46;font-size:18px}
+.wms-controls{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:12px 0}
+.wms-controls label{display:flex;flex:1;min-width:190px;flex-direction:column;gap:5px;color:#53657b;font-size:12px;font-weight:700}
+.wms-controls input,.wms-controls select{min-height:40px;padding:8px 10px;border:1px solid #ccd7e4;border-radius:8px;background:#fff;color:#172b46}
+.wms-location-picker{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.wms-location-chip{display:flex;flex-direction:column;gap:3px;padding:8px 11px;border:1px solid #d3deeb;border-radius:9px;background:#fff;color:#172b46;text-align:left;cursor:pointer}
+.wms-location-chip span{color:#64748b;font-size:11px}
+.wms-location-chip.selected{border-color:#2563eb;background:#eff6ff;box-shadow:0 0 0 2px #bfdbfe}
+.wms-location-detail{padding:10px 14px;margin:10px 0;border-left:3px solid #2563eb;border-radius:8px;background:#f2f7ff}
+.wms-location-detail h3,.wms-location-detail p{margin:3px 0}
+.wms-map-wrap{overflow:auto;padding:8px;border-radius:12px;background:#f1f5f9}
+.wms-map-wrap svg{display:block;width:100%;min-width:520px;height:auto}
+.wms-rack{cursor:pointer;outline:none}
+.wms-rack:focus polygon:first-of-type,.wms-rack.selected polygon:first-of-type{stroke:#2563eb;stroke-width:3}
+.wms-state{display:inline-block;padding:4px 8px;border-radius:999px;font-size:11px;font-weight:700}
+.wms-state.available{background:#dcfce7;color:#166534}
+.wms-state.reserved{background:#dbeafe;color:#1d4ed8}
+.wms-state.blocked{background:#ffedd5;color:#9a3412}
+.wms-dot{display:inline-block;width:9px;height:9px;border-radius:50%}
+.wms-dot.available{background:#15975b}.wms-dot.reserved{background:#2563eb}.wms-dot.blocked{background:#e9a11b}
+.ef-route-selected{background:#fff4f4;font-weight:700}
+.ef-map-caption{font-size:12px;color:#53657b}
+@media(max-width:700px){.wms-controls{align-items:stretch}.wms-controls label{min-width:100%}.wms-map-wrap svg{min-width:480px}}
