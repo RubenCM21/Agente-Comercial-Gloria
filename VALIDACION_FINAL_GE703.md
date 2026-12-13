@@ -22,3 +22,9 @@ Usar Preview de la rama mejoras-final-ge703. No ejecutar en producción. Para un
 - Abastecimiento: OC-001 por 10,000 latas de S/0.40 sin IGV. Recepción conforme, factura S/4,720; rechazar importe S/4,000. CxP se genera solo al coincidir. En Finanzas/CxP validar pago con referencia; un segundo pago se bloquea.
 ## Límites y comprobaciones
 La maqueta de almacén no tiene escaneo ni posición real. El picking se registra por producto y el movimiento físico se descuenta al despacho. El tránsito es simulado y no se conecta a un proveedor cartográfico ni GPS. Los datos, fechas de negocio, importes, operadores y proveedores son sintéticos. No se procesa dinero ni se emite un documento tributario real. La validación automática no sustituye una prueba de navegador en Vercel con la base de prueba del equipo. No modificar main, secretos o datos desplegados.
+
+
+## Mapa TMS y vista WMS interactiva
+- TMS: el trazado esquemático destaca la alternativa guardada en la guía y diferencia las alternativas de comparación. El marcador de vehículo solo aparece cuando la guía está despachada y avanza con el reloj académico acelerado. La respuesta del orquestador informa vehículo, alternativa, ETA y porcentaje simulado.
+- WMS: filtros por estado, búsqueda por lote/producto/ubicación y detalle seleccionable por posición. Las existencias muestran cajas físicas, reservadas y libres calculadas como físico menos reservas vigentes; el plano toma productos, lotes y posiciones de la fuente WMS.
+- Límites: el mapa usa geometrías sintéticas, no cartografía ni GPS. La vista 3D es una maqueta de ubicaciones referenciales; no simula escaneo de caja ni inventa ubicaciones de picking. Una reserva reduce disponibilidad libre; el consumo físico se confirma al despachar, conforme al movimiento de inventario ya definido.
