@@ -22,7 +22,7 @@ async function atender(req,res){
       demanda_linea:18000,capacidad_nominal:19200,capacidad_ajustada:17600,brecha_linea:400,
       mantenimiento:(await consulta('SELECT * FROM pc3_mantenimiento ORDER BY fecha'))
     }:null;
-    respuesta(res,200,{ok:true,...base,cliente, cotizacion, stocks,escenario_pc3,fecha_servidor:fechaLimaHoy()});
+    respuesta(res,200,{ok:true,...base,cliente, cotizacion, stocks,escenario_pc3,fecha_servidor:fechaLimaHoy(),maps_key:process.env.GOOGLE_MAPS_API_KEY||null});
   }catch(err){errorJson(res,err);}
 }
 

@@ -16,7 +16,7 @@ const db=new pg.Client({connectionString:process.env.DATABASE_URL});
 await db.connect();
 try{
  await db.query('CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;');
- for(const name of ['01_esquema','02_datos_demo','03_simulaciones_aisladas','04_cotizaciones_multiproducto','05_escenario_pc3_360','06_recorrido_postpedido','08_ventana_recepcion','09_calendario_operativo','10_compras_insumos']){
+ for(const name of ['01_esquema','02_datos_demo','03_simulaciones_aisladas','04_cotizaciones_multiproducto','05_escenario_pc3_360','06_recorrido_postpedido','08_ventana_recepcion','09_calendario_operativo','10_compras_insumos','11_ubicacion_mapa']){
    await db.query(await readFile(new URL('../sql/'+name+'.sql',import.meta.url),'utf8'));
  }
 }finally{await db.end();}

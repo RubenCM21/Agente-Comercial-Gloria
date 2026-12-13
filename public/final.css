@@ -63,3 +63,18 @@ body.modo-personal .side-footer{background:#293241;color:#e7ebf1;margin:0;paddin
 .ef-route-selected{background:#fff4f4;font-weight:700}
 .ef-map-caption{font-size:12px;color:#53657b}
 @media(max-width:700px){.wms-controls{align-items:stretch}.wms-controls label{min-width:100%}.wms-map-wrap svg{min-width:480px}}
+/* Mapas reales de Google: selector de ubicación y rutas con tráfico */
+.gmap-dialog{width:min(860px,96vw);max-width:96vw}
+.gmap-mapa{height:360px;border-radius:10px;overflow:hidden;background:#e8edf1;margin:10px 0}
+.gmap-cargando{padding:20px;color:#5b6472}
+.gmap-buscador gmp-place-autocomplete{width:100%}
+.gmap-ayuda,.gmap-elegido{margin:6px 0;font-size:14px}
+.gmap-btn{border-color:#b91c2b;color:#b91c2b}
+.gmap-transporte .gmap-mapa{height:420px}
+.gmap-rutas{display:grid;gap:8px;margin:8px 0}
+.gmap-ruta-op{display:grid;grid-template-columns:14px 1fr;gap:2px 8px;text-align:left;padding:9px 12px;border:1px solid #d6dbe1;border-radius:9px;background:#fff;cursor:pointer}
+.gmap-ruta-op small{grid-column:2;color:#5b6472}
+.gmap-ruta-op .dot{width:12px;height:12px;border-radius:50%;margin-top:4px}
+.gmap-ruta-op.sel{border-color:#b91c2b;box-shadow:0 0 0 2px #b91c2b33}
+.gmap-pasos ol{margin:6px 0 0 18px;font-size:14px;line-height:1.5}
+.gmap-aviso{font-size:13px;color:#92400e}

@@ -19,7 +19,7 @@ import {explicarStockDeCotizacion} from '../lib/respuesta-stock.js';
 import {confirmacionFlexible} from '../lib/flexibilidad.js';
 import {fuentesProducto,asignarPorPrioridad} from '../lib/planificacion.js';
 import {normalizar,recuperarContexto,leerTurno,estadoAnterior,esAfirmacion,esNegacion,productoExplicito,esConfirmacionCorta,confirmaReduccion,esAceptacionDescuento,ultimaRespuestaPidePedido,ultimaRespuestaPideDescuento,esAceptacionEntrega,esAceptacionEntregaIA,esAceptacionDireccion,coincideFechaPropuesta,esConsultaStock,esTodoStock,esPreguntaFaltanteEntrega,mencionaRepartoConAceptacion,aceptaRepartoPropuesto,detectarProducto,pideAgregarProducto,direccionCompleta} from '../lib/dialogo.js';
-import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,ofertaEntrega,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
+import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,ofertaEntrega,registrarUbicacion,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
 import {repartoSugerido,fechaLimaHoy,sumarDias,fechaCobertura,esDiaLaborable,siguienteLaborable,MAX_DESCUENTO_AGENTE,MAX_DESCUENTO_JEFATURA} from '../lib/rules.js';
 import {interpretarAnticipo,porcentajeAnticipo} from '../lib/pago-anticipado.js';
 import {interpretarVentana,mencionaHorario,validarVentana,ventanaPendiente} from '../lib/ventana-recepcion.js';
@@ -211,7 +211,19 @@ async function atender(req,res){
    const ventanaDicha=q&&!cerrado&&q.direccion_confirmada&&q.ventana_confirmada!==undefined&&(['PEDIR_VENTANA','CONFIRMAR_VENTANA'].includes(estado.esperando)||mencionaHorario(texto))?interpretarVentana(textoCliente):null;
    const anticipoDicho=q&&!cerrado?interpretarAnticipo(textoCliente,estado.esperando):null;
    const dosFechas=q&&!cerrado?repartoDosFechas(textoCliente,q,estado.hoy):null;
-   if(dosFechas){
+   const ubicacion=req.body?.ubicacion&&typeof req.body.ubicacion==='object'?req.body.ubicacion:null;
+   const alcanceDicho=/\b(?:tod[oa]s|siempre|habitual|en adelante|proximos|futuros)\b/.test(d.textoNormalizado)?'TODOS':/\b(?:solo|solamente|unicamente|esta vez|este pedido|por esta vez|ahora nomas)\b/.test(d.textoNormalizado)?'PEDIDO':null;
+   if(ubicacion){
+     // Ubicación exacta elegida por el cliente en el mapa (Google Maps), con su alcance.
+     if(!q||cerrado){mensaje='Primero preparemos tu cotización; luego podrás marcar la ubicación de entrega en el mapa.';}
+     else{const r=await registrarUbicacion(q.id_cotizacion,ubicacion);q=r.cotizacion;estado.direccion_borrador=null;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;}
+   } else if(q&&!cerrado&&estado.esperando==='ALCANCE_VENTANA'&&estado.ventana_nueva&&alcanceDicho){
+     const v=estado.ventana_nueva;delete estado.ventana_nueva;
+     const r=await confirmarVentana(q.id_cotizacion,v.desde,v.hasta,{habitual:alcanceDicho==='TODOS'});q=r.cotizacion;
+     mensaje=`${alcanceDicho==='TODOS'?'Listo, lo guardé como tu horario habitual en esta dirección.':'Listo, ese horario aplica solo a este pedido.'} ${r.mensaje}\n${siguienteNatural(q,estado)}`;
+   } else if(q&&!cerrado&&estado.esperando==='ALCANCE_VENTANA'&&estado.ventana_nueva&&!mencionaHorario(texto)){
+     mensaje='¿Ese horario es solo para este pedido o para todos tus pedidos en esta dirección?';
+   } else if(dosFechas){
      if(dosFechas.error){mensaje=dosFechas.error;delete estado.confirmacion_final;estado.esperando='ELEGIR_FECHA';}
      else if(dosFechas.aceptar&&!q.entrega_aceptada){const r=await aceptarEntrega(q.id_cotizacion,true);q=r.cotizacion;mensaje=r.mensaje+'\n'+siguienteNatural(q,estado);}
      else if(dosFechas.aceptar){mensaje='Ya registramos tu aceptación de estas fechas. '+siguienteNatural(q,estado);}
@@ -225,7 +237,12 @@ async function atender(req,res){
      mensaje=ventanaDicha.error;delete estado.confirmacion_final;estado.esperando='PEDIR_VENTANA';
    } else if(ventanaDicha){
      let valida=null;try{valida=validarVentana(ventanaDicha.desde,ventanaDicha.hasta);}catch(e){mensaje=`${e.message} ¿En qué horario pueden recibir el pedido?`;estado.esperando='PEDIR_VENTANA';}
-     if(valida){const r=await confirmarVentana(q.id_cotizacion,valida.desde,valida.hasta);q=r.cotizacion;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;}
+     if(valida&&!esEscenarioPC3()&&!(q.ventana_habitual_desde===valida.desde&&q.ventana_habitual_hasta===valida.hasta)){
+       // Horario nuevo: el cliente decide si vale solo para este pedido o para todos en esta dirección.
+       estado.ventana_nueva={desde:valida.desde,hasta:valida.hasta};estado.esperando='ALCANCE_VENTANA';
+       mensaje=`Anoto de ${valida.desde} a ${valida.hasta}. ¿Ese horario es solo para este pedido o para todos tus pedidos en esta dirección?`;
+     }
+     else if(valida){const r=await confirmarVentana(q.id_cotizacion,valida.desde,valida.hasta);q=r.cotizacion;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;}
    } else if(q&&!cerrado&&q.direccion_confirmada&&estado.esperando==='CONFIRMAR_VENTANA'&&q.ventana_habitual_desde&&q.ventana_habitual_hasta&&esConfirmacionCorta(textoCliente)){
      const r=await confirmarVentana(q.id_cotizacion,q.ventana_habitual_desde,q.ventana_habitual_hasta);q=r.cotizacion;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;
    } else if(q&&!cerrado&&estado.esperando==='CONFIRMAR_VENTANA'&&d.accion==='NO'){

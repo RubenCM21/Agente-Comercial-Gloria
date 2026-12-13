@@ -1,7 +1,8 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaCompras,vistaCxP} from './compras-ui.js?v=2';
-import {vistaTransporteEF} from './transporte-ui.js?v=ef18';
+import {vistaTransporteEF} from './transporte-ui.js?v=ef19';
+import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=1';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
@@ -252,7 +253,7 @@ async function enviarAlmacen(mensaje){
     chat.mensajes.push({rol:'agente',texto:d.resultado.mensaje});chat.motor=d.resultado.motor;app.recorrido=d.seguimiento;app.recorridoError=null;render();
   }catch(err){chat.mensajes.push({rol:'agente',texto:'No pude registrar la operación: '+err.message+'. Revisa el estado antes de repetir.'});render();}
 }
-function render(){menu();if(!app.datos)return;
+function render(){menu();if(!app.datos)return;queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
   const v=app.view;
   $('#workspace').innerHTML=selectorEscenario()+(v==='cxp'?vistaCxP(compras,hUI,comprasError):v==='compras'?vistaCompras(compras,hUI,comprasError):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
@@ -287,7 +288,9 @@ function sugerenciasDelMomento(q){
   if(espera==='CANTIDAD_ADICIONAL')return [['10 cajas','10 cajas'],['30 cajas','30 cajas'],['50 cajas','50 cajas']];
   if(espera==='ACEPTAR_DESCUENTO')return [['Acepto descuento','Acepto el descuento'],['Consultar Jefatura','¿Qué decidió Jefatura?'],['Seguir negociando','Quiero negociar otro descuento']];
   if(espera==='ESPERAR_JEFATURA')return [['Estado de descuento','¿Ya respondió Jefatura?'],['Revisar cotización','¿Cómo va mi cotización?']];
-  if(espera==='ACEPTAR_DIRECCION_NUEVA'||espera==='CONFIRMAR_DIRECCION')return [['Confirmar dirección','Sí'],['Cambiar dirección','Quiero cambiar la dirección']];
+  if(espera==='ACEPTAR_DIRECCION_NUEVA'||espera==='CONFIRMAR_DIRECCION')return [['Confirmar dirección','Sí']];
+  if(espera==='ACEPTAR_ENTREGA'&&estado.escalera)return [['Aceptar','Acepto la entrega'],['Lo necesito antes','Lo necesito antes'],['Todo junto','Prefiero todas juntas'],['Solo lo disponible','Solo lo que tengas listo']];
+  if(espera==='ALCANCE_VENTANA')return [['Solo este pedido','Solo para este pedido'],['Todos mis pedidos','Para todos mis pedidos']];
   if(espera==='ACEPTAR_ENTREGA')return [['Aceptar entregas','Acepto la entrega'],['Quiero otra fecha','Quiero cambiar la fecha'],['Todo junto','Prefiero todo junto']];
   if(espera==='ELEGIR_PAGO')return [['Pagar a crédito','Con mi crédito aprobado'],['Pago al contado','Pagar al contado'],['Adelanto negociable','Quiero pagar con anticipo'],['Pago anticipado 100 %','Contado anticipado']];
   if(espera==='DESCUENTO_OPCIONAL'||espera==='PEDIR_DESCUENTO')return [['Sin descuento','Sin descuento'],['Solicitar 5 %','Quiero 5% de descuento'],['Solicitar 8 %','Quiero 8% de descuento']];
@@ -325,6 +328,19 @@ function chatView(){
   if(!estado)return base;
   return `<div class="rc-cliente">${base}${estado}</div>`;
 }
+function pideUbicacion(q){
+  if(!q||q.estado==='CONFIRMADA'||!app.datos?.maps_key)return false;
+  const ultimo=[...app.mensajes].reverse().find(m=>m.rol==='agente'&&m.estado_chat);
+  return ['CONFIRMAR_DIRECCION','PEDIR_DIRECCION','ACEPTAR_DIRECCION_NUEVA'].includes(ultimo?.estado_chat?.esperando)||(!!q.entrega_aceptada&&q.forma_pago!=='SIN_DEFINIR'&&!q.direccion_confirmada);
+}
+async function enviarUbicacion(u){
+  if(app.busy)return;app.busy=true;
+  const msg=`📍 Ubicación marcada en el mapa: ${u.direccion}${u.distrito&&!u.direccion.includes(u.distrito)?', '+u.distrito:''}${u.referencia?' ('+u.referencia+')':''} · ${u.alcance==='TODOS'?'para todos mis pedidos':'solo para este pedido'}`;
+  try{
+    const d=await api('/api/chat',{method:'POST',body:{mensaje:msg.slice(0,1200),ubicacion:u,id_cliente:app.clienteId,id_conversacion:app.conversacionId,id_cotizacion:app.cotizacionId}});
+    app.mensajes=d.mensajes;app.conversacionId=d.id_conversacion;app.cotizacionId=d.cotizacion?.id_cotizacion||null;await cargar({silencioso:true});
+  }catch(err){toast(err.message,true);}finally{app.busy=false;}
+}
 function chatBase(){
   const mensajes=app.mensajes.length?app.mensajes:welcome();
   const q=quote();
@@ -332,7 +348,7 @@ function chatBase(){
   return `${head('🤖','Atención Comercial con IA','Conversa, cotiza, negocia y gestiona pedidos.')}
   ${barCliente()}
   <section class="card chat-card" aria-label="Conversación"><div class="chat-messages" id="chatHistory">${mensajes.map(m=>`<div class="chat-row ${m.rol==='cliente'?'client':'agente'}">${m.rol==='cliente'?'':'<div class="avatar">🤖</div>'}<div class="bubble">${esc(m.texto)}<div class="msg-meta">${m.fecha?new Date(m.fecha).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',timeZone:'America/Lima'}):''}</div></div></div>`).join('')}${app.recorrido?mensajeCambioEntrega(app.recorrido,hUI,nombresProducto(app.datos.productos)):''}</div></section>
-  <div class="chat-actions">${qactions.map(([label,mensaje])=>`<button class="quick-btn" data-chat-suggest="${esc(mensaje)}">${esc(label)}</button>`).join('')}</div>
+  <div class="chat-actions">${qactions.map(([label,mensaje])=>`<button class="quick-btn" data-chat-suggest="${esc(mensaje)}">${esc(label)}</button>`).join('')}${pideUbicacion(q)?'<button class="quick-btn gmap-btn" data-mapa-entrega>📍 Elegir otra ubicación en el mapa</button>':''}</div>
   <form id="chatForm" class="composer"><textarea id="chatMessage" placeholder="Escribe tu mensaje al Agente Comercial Gloria..." aria-label="Mensaje" rows="1" maxlength="1200" required></textarea><button title="Enviar" aria-label="Enviar mensaje" type="submit" ${app.busy?'disabled':''}>➤</button></form>
   <p class="compact-note" data-solo="personal">${app.ultimoMotor==='groq'?`✓ ${app.ultimoProveedor==='deepseek'?'DeepSeek':'Groq'} respondió · Operaciones validadas por el backend`:app.ultimoMotor==='respaldo_groq'?`⚠ La IA no respondió (${esc(app.diagnosticoGroq||'causa por revisar')}). Modo guiado activo; revisa Vercel → Logs → /api/chat.`:app.ultimoMotor==='reglas_contextuales'?'✓ Consulta resuelta con reglas ERP/CRM verificadas (sin consumir cuota de IA).':app.ultimoMotor==='reglas_sin_groq'?'Modo guiado: falta configurar la clave de IA.':app.datos.con_groq?'IA configurada · Envía un mensaje para verificar la conexión':'Modo guiado: envía un mensaje para verificar la conexión.'}</p>
   ${creditoOferta()?creditoOferta():''}${mostrarResumenFinal(q)?summaryView(q):''}`;
@@ -451,6 +467,7 @@ document.addEventListener('keydown',e=>{
  if(e.target.id==='chatMessage'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}
 });
 document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wms-ubicacion]');if(!el||el.disabled)return;
+ if(el.matches('[data-mapa-entrega]')){const q=quote();abrirSelectorUbicacion({clave:app.datos?.maps_key,inicial:q?.lat?{lat:q.lat,lng:q.lng,direccion:q.direccion,distrito:q.distrito}:null,onConfirmar:enviarUbicacion});return;}
   if(el.dataset.wmsUbicacion!==undefined){seleccionarUbicacionWMS(el.dataset.wmsUbicacion);render();return;}
   if(el.dataset.avanzarFecha!==undefined)return run(async()=>{
     const nueva=$('#demoDate')?.value,min=fechaDemo||app.datos?.fecha_servidor||fechaReal();
