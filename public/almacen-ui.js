@@ -1,4 +1,5 @@
-import {vistaInventario3D} from './almacen-3d.js?v=2';
+import {vistaInventario3D,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS} from './almacen-3d.js?v=3';
+export {setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS};
 // Nuevo puesto de trabajo WMS. Las posiciones son referencias de la maqueta académica.
 export function vistaAlmacenChat(rec,h,n,chat,calidad){
   const e=h.esc, nom=id=>n[id]||id;
