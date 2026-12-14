@@ -5,6 +5,8 @@ import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
 import {conRepo} from '../lib/recorrido-db.js';
 import {ahoraWMS,conWMS,sincronizarWMS,leerWMS,liberarLoteTx,rechazarLoteTx,ID_LOTE} from '../lib/wms.js';
 import {TABLAS_SIM} from '../lib/recorrido-db.js';
+import {prepararAbas,sincronizarAbas,leerAbas,accionAbas,chatAbas} from '../lib/abastecimiento.js';
+import {relojActual} from '../lib/reloj-ctx.js';
 import {modoHistorico} from '../lib/reloj-ctx.js';
 // Hora simulada de cada registro del recorrido (una vez por simulación y por instancia).
 const conHoraSim=new Set();
@@ -70,6 +72,8 @@ async function atender(req,res){
     if(req.method==='GET'){
       // Almacén (WMS): sincroniza los lotes que llegaron de Producción (TRP) y devuelve inventario, ocupación y eventos.
       if(req.query?.wms==='1')return respuesta(res,200,{ok:true,wms:await conWMS(async q=>{if(!modoHistorico())await sincronizarWMS(q,ahora);return leerWMS(q,ahora);})});
+      // Abastecimiento (MRP, acopio, compras): sincroniza solo en el presente y devuelve el estado a la hora consultada.
+      if(req.query?.abas==='1')return respuesta(res,200,{ok:true,abas:await conWMS(async q=>{await prepararAbas(q,req.headers['x-demo-session']);if(!modoHistorico())await sincronizarAbas(q,ahora);const r=relojActual();return leerAbas(q,ahora,{historico:modoHistorico(),frontera:r?.frontera});})});
       if(req.query?.listar==='1'){
         const pedidos=await consulta('SELECT p.id_pedido,p.id_cliente,p.estado,p.total,p.creado_en,c.razon_social FROM pedidos p JOIN clientes c ON c.id_cliente=p.id_cliente WHERE p.estado<>\'ANULADO\' ORDER BY p.creado_en DESC,p.id_pedido');
         return respuesta(res,200,{ok:true,pedidos});
@@ -89,6 +93,12 @@ async function atender(req,res){
     if(accion==='iniciar_caso_pc4'){
       const caso=await iniciarCasoPC4();
       return respuesta(res,200,{ok:true,resultado:caso,seguimiento:await conRepo(repo=>seguimiento(repo,caso.id_pedido),{lectura:true})});
+    }
+    if(typeof accion==='string'&&(accion.startsWith('abas_')||accion==='chat_abastecimiento')){
+      const r=await conWMS(async q=>{await prepararAbas(q,req.headers['x-demo-session']);await sincronizarAbas(q,ahora);
+        const resultado=accion==='chat_abastecimiento'?await chatAbas(q,req.body?.mensaje,ahora):await accionAbas(q,req.body||{},ahora);
+        return {resultado,abas:await leerAbas(q,ahora)};});
+      return respuesta(res,200,{ok:true,...r});
     }
     // Calidad (OP-QM-01) decide sobre el lote completo: la persona pulsa el botón; el servidor fija actor y reloj.
     if(accion==='wms_liberar_lote'||accion==='wms_rechazar_lote'){
