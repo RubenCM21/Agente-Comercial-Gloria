@@ -5,9 +5,11 @@ import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
 import {conRepo} from '../lib/recorrido-db.js';
 import {ahoraWMS,conWMS,sincronizarWMS,leerWMS,liberarLoteTx,rechazarLoteTx,ID_LOTE} from '../lib/wms.js';
 import {TABLAS_SIM} from '../lib/recorrido-db.js';
-import {prepararAbas,sincronizarAbas,leerAbas,accionAbas,chatAbas} from '../lib/abastecimiento.js';
+import {prepararAbas,sincronizarAbas,leerAbas,accionAbas,chatAbas,anotarBotonAbas} from '../lib/abastecimiento.js';
 import {relojActual} from '../lib/reloj-ctx.js';
-import {leerFinanzas,chatFinanzas} from '../lib/finanzas.js';
+import {leerFinanzas,chatFinanzas,anotarBotonFin} from '../lib/finanzas.js';
+import {redactarNatural} from '../lib/ia-chat.js';
+import {leerPendientes} from '../lib/pendientes.js';
 import {modoHistorico} from '../lib/reloj-ctx.js';
 // Hora simulada de cada registro del recorrido (una vez por simulación y por instancia).
 const conHoraSim=new Set();
@@ -76,7 +78,8 @@ async function atender(req,res){
       // Abastecimiento (MRP, acopio, compras): sincroniza solo en el presente y devuelve el estado a la hora consultada.
       if(req.query?.abas==='1')return respuesta(res,200,{ok:true,abas:await conWMS(async q=>{await prepararAbas(q,req.headers['x-demo-session']);if(!modoHistorico())await sincronizarAbas(q,ahora);const r=relojActual();return leerAbas(q,ahora,{historico:modoHistorico(),frontera:r?.frontera});})});
       // Finanzas operativas y gerenciales: P&L, caja, CxC/CxP, presupuesto y radiografía de cada pedido.
-      if(req.query?.fin==='1')return respuesta(res,200,{ok:true,finanzas:await leerFinanzas({ahora,historico:modoHistorico(),sesion:req.headers['x-demo-session']})});
+      if(req.query?.pendientes==='1')return respuesta(res,200,{ok:true,pendientes:await leerPendientes({ahora,historico:modoHistorico(),sesion:req.headers['x-demo-session']})});
+      if(req.query?.fin==='1')return respuesta(res,200,{ok:true,finanzas:await leerFinanzas({ahora,historico:modoHistorico(),sesion:req.headers['x-demo-session'],id_pedido:UUID.test(req.query?.id_pedido||'')?req.query.id_pedido:null})});
       if(req.query?.listar==='1'){
         const pedidos=await consulta('SELECT p.id_pedido,p.id_cliente,p.estado,p.total,p.creado_en,c.razon_social FROM pedidos p JOIN clientes c ON c.id_cliente=p.id_cliente WHERE p.estado<>\'ANULADO\' ORDER BY p.creado_en DESC,p.id_pedido');
         return respuesta(res,200,{ok:true,pedidos});
@@ -106,14 +109,15 @@ async function atender(req,res){
           const b=req.body||{},txt={abas_aprobar_oc:`[Botón] Aprobar ${b.id_oc}`,abas_rechazar_oc:`[Botón] Rechazar ${b.id_oc}`,abas_recibir_oc:`[Botón] Registrar recepción de ${b.id_oc}: ${b.conformes} conformes, ${b.danadas} dañadas/faltantes${b.incidente?' · '+b.incidente:''}`,
             abas_facturar_oc:`[Botón] Validar factura ${b.referencia} de ${b.id_oc} (cruce de 3 vías)`,abas_dictamen:`[Botón] ${b.aprobar?'Aprobar calidad':'Rechazar'} cisterna ${b.id_cisterna}${b.aprobar?'':' por '+(b.motivo||'')}`,
             abas_programar_cisterna:`[Botón] Programar cisterna desde ${b.cal}`,abas_nueva_oc:`[Botón] Nueva OC manual: ${b.cantidad} ${b.insumo}`,abas_abonar:`[Botón] Finanzas registra pago de ${b.id_cxp} (${b.referencia})`,abas_aprobar_cisternas:'[Botón] Aprobar todas las cisternas listas',abas_ot_abrir:`[Mantenimiento] Abrir OT en ${b.cal} (${b.equipo})`,abas_ot_cerrar:`[Mantenimiento] Cerrar ${b.id}`}[accion];
-          if(txt){await q('INSERT INTO abas_chat(rol,texto,ahora_sim) VALUES($1,$2,$3)',['usuario',txt,ahora]);await q('INSERT INTO abas_chat(rol,texto,ahora_sim) VALUES($1,$2,$3)',['agente',resultado.mensaje,ahora]);}}
+          if(txt)await anotarBotonAbas(q,txt,'✅ '+resultado.mensaje,ahora);
+          if(accion==='abas_abonar')await anotarBotonFin(txt,'✅ '+resultado.mensaje,null,ahora).catch(()=>{});}
         return {resultado,abas:await leerAbas(q,ahora)};});
       return respuesta(res,200,{ok:true,...r});
     }
     if(accion==='chat_finanzas'){
       const idp=req.body?.id_pedido&&UUID.test(req.body.id_pedido)?req.body.id_pedido:null;
       const resultado=await chatFinanzas({mensaje:req.body?.mensaje,id_pedido:idp,ahora,sesion:req.headers['x-demo-session'],requiere_autorizacion:!['pc3','pc4','s15-normal','s15-excepcion'].includes(req.headers['x-demo-scenario'])});
-      return respuesta(res,200,{ok:true,resultado,finanzas:await leerFinanzas({ahora,sesion:req.headers['x-demo-session']})});
+      return respuesta(res,200,{ok:true,resultado,finanzas:await leerFinanzas({ahora,sesion:req.headers['x-demo-session'],id_pedido:idp})});
     }
     // Calidad (OP-QM-01) decide sobre el lote completo: la persona pulsa el botón; el servidor fija actor y reloj.
     if(accion==='wms_liberar_lote'||accion==='wms_rechazar_lote'){
@@ -139,6 +143,12 @@ async function atender(req,res){
       args.mensaje=p.mensaje;motor=p.motor;
     }
     const resultado=await conRepo(async repo=>({resultado:{...await funciones[accion](repo,args),...(motor?{motor}:{})},seguimiento:await seguimiento(repo,args.id_pedido)}));
+    // Almacén y Transporte: la respuesta de las reglas se redacta en lenguaje natural (sin cambiar cifras ni códigos).
+    if((accion==='chat_almacen'||accion==='chat_transporte')&&resultado.resultado?.mensaje){const red=await redactarNatural({area:accion==='chat_almacen'?'almacen':'transporte',pregunta:req.body?.mensaje,respuesta:resultado.resultado.mensaje});if(red.motor!=='reglas'){resultado.resultado.mensaje=red.texto;resultado.resultado.motor=red.motor;}}
+    // Acciones de Finanzas hechas con botón: quedan escritas en el chat de Finanzas con su resultado.
+    const BOTON_FIN={registrar_cobro:b=>`[Botón] Registrar cobro de S/ ${Number(b.monto).toFixed(2)} (ref. ${b.referencia||'—'})`,registrar_anticipo:b=>`[Botón] Validar adelanto de S/ ${Number(b.monto).toFixed(2)} (ref. ${b.referencia||'—'})`,facturar:()=>'[Botón] Autorizar factura electrónica',conciliar:()=>'[Botón] Conciliar pedido – guía – factura',proyectar_cobro:b=>`[Botón] Actualizar previsión de cobro al ${b.fecha}`};
+    if(BOTON_FIN[accion]){const r=resultado.resultado||{};const txt=r.bloqueado?'⛔ '+r.mensaje:r.factura?`✅ Factura ${r.factura.numero} por S/ ${Number(r.factura.total).toFixed(2)} registrada.`:r.duplicado?'Ese abono ya estaba registrado.':accion==='conciliar'?`✅ Conciliación: ${String(r.estado||'').replaceAll('_',' ').toLowerCase()}.`:'✅ Operación registrada.';
+      await anotarBotonFin(BOTON_FIN[accion](req.body||{})+` · pedido #${String(args.id_pedido).slice(0,8).toUpperCase()}`,txt,args.id_pedido,ahora).catch(()=>{});}
     respuesta(res,200,{ok:true,...resultado});
   }catch(err){errorJson(res,err);}
 }

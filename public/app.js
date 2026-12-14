@@ -1,10 +1,10 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
-import {vistaAbas,vistaCxPAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL} from './abas-ui.js?v=3';
-import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=3';
-import {vistaFinanzasModulo} from './fin-ui.js?v=2';
+import {vistaAbas,vistaCxPAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL} from './abas-ui.js?v=4';
+import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=4';
+import {vistaFinanzasModulo} from './fin-ui.js?v=3';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
-import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=2';
+import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=3';
 import {montarMapa,dibujarGuia,moverCamion,calcularRutasGoogle} from './tms-mapa.js?v=1';
 import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=3';
 import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=7';
@@ -13,7 +13,7 @@ const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef19';
-import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora} from './almacen-ui.js?v=ef25';
+import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora} from './almacen-ui.js?v=ef26';
 import {montar3D,actualizar3D,vistaCamara,enfocarLote} from './almacen-wms3d.js?v=3';
 import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha,setAhora,moverMinutos,horaReal,irAFrontera,enHistorico,fronteraIso,minimoPermitido} from './reloj-sim.js?v=1';
 import {produccionCalidad} from './recorrido-ui.js?v=ef19';
@@ -54,8 +54,19 @@ let compras=[],comprasError='';
 // Abastecimiento (MRP, acopio, compras) y Finanzas → CxP: estado a la hora simulada.
 // Finanzas operativas y gerenciales (P&L, tesorería, CxC/CxP, radiografía del pedido).
 const fin={tab:'general',det:{},error:''};
-async function cargarFinanzas(){try{const d=await api('/api/recorrido?fin=1');app.fin=d.finanzas;fin.error='';}catch(e){fin.error=e.message;}}
+async function cargarFinanzas(){try{const d=await api('/api/recorrido?fin=1'+(pedidoActual()?'&id_pedido='+encodeURIComponent(pedidoActual().id_pedido):''));app.fin=d.finanzas;fin.error='';}catch(e){fin.error=e.message;}}
 async function accionFin(body,msg){const d=await api('/api/recorrido',{method:'POST',body});if(d.finanzas)app.fin=d.finanzas;else await cargarFinanzas();if(pedidoActual())await cargarRecorrido();toast(msg?msg(d.resultado):d.resultado?.mensaje||'Listo.');render();}
+// ---- Barra global de acciones pendientes (personal de Gloria): avisa y lleva directo a la pantalla ----
+const pend={datos:null,abierto:false};
+async function cargarPendientes(){if(app.rol!=='personal')return;try{const d=await api('/api/recorrido?pendientes=1');pend.datos=d.pendientes;}catch{}pintarPendientes();}
+function barraPendientes(){
+  if(app.rol!=='personal'||!pend.datos)return '<div id="pendBar"></div>';
+  const it=pend.datos.items||[];
+  if(!it.length)return '<div id="pendBar" class="pend-bar ok">✅ Sin acciones pendientes: todos los procesos avanzan solos.</div>';
+  const fila=x=>`<button type="button" class="pend-item p${x.prioridad}" data-ir-vista="${esc(x.vista)}" ${x.id_pedido?`data-ir-pedido="${esc(x.id_pedido)}"`:''} title="${esc(x.detalle)}"><span>${x.icono}</span><b>${esc(x.titulo)}</b><small>${esc(x.area)}</small><i>Ir →</i></button>`;
+  return `<div id="pendBar" class="pend-bar"><div class="pend-head"><b>🔔 ${it.length} acción(es) pendiente(s)</b><span>${pend.datos.historico?'a la hora consultada':'se actualiza con el reloj de la simulación'}</span>${it.length>3?`<button type="button" class="btn outline sm" data-pend-toggle>${pend.abierto?'Ver menos':'Ver todas'}</button>`:''}</div><div class="pend-lista">${(pend.abierto?it:it.slice(0,3)).map(fila).join('')}</div></div>`;
+}
+function pintarPendientes(){const el=$('#pendBar');if(el)el.outerHTML=barraPendientes();}
 async function cargarCompras(){try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;comprasError='';}catch(e){comprasError=e.message;}render();}
 const ceo={pedidos:[],seleccion:'',mensajes:[],cargando:false,error:null};
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -186,8 +197,17 @@ async function accionRecorrido(el){
   const [accion,extra]=par;
   const d=await api('/api/recorrido',{method:'POST',body:{accion,id_pedido:p.id_pedido,...extra}});
   app.recorrido=d.seguimiento;app.recorridoError=null;
-  toast((MENSAJES_REC[accion]||(()=>'Operación registrada.'))(d.resultado),!!d.resultado.bloqueado);
+  const msg=(MENSAJES_REC[accion]||(()=>'Operación registrada.'))(d.resultado);
+  toast(msg,!!d.resultado.bloqueado);anotarBotonOperativo(accion,p.id_pedido,msg,!!d.resultado.bloqueado);
   await cargar({silencioso:true,recorridoListo:true});
+}
+// Una acción hecha con botón queda escrita en el chat del área (el chat la reconoce y dice qué pasó).
+const BOTONES_OP={finalizar_almacen:['almacen','Confirmar preparación'],embalar:['almacen','Confirmar embalaje y revisión física'],preparar:['almacen','Preparar pedido'],liberar_calidad:['almacen','Incorporar producción liberada por Calidad'],revisar_incidencia:['almacen','Revisar incidencia de picking'],planificar_transporte:['almacen','Emitir guía y planificar carga'],
+  salida_guia:['transporte','Confirmar salida con la guía'],despachar:['transporte','Despachar'],retraso:['transporte','Reportar retraso'],confirmar_recepcion:['transporte','Registrar entrega (POD)'],tms_incidente:['transporte','Simular incidente en ruta'],tms_aprobar_desvio:['transporte','Aprobar desvío'],tms_pago_contra_entrega:['transporte','Confirmar pago contra entrega'],tms_ruta:['transporte','Calcular ruta óptima']};
+function anotarBotonOperativo(accion,idPedido,msg,bloqueado){
+  const b=BOTONES_OP[accion];if(!b||!msg)return;
+  if(b[0]==='almacen'){const c=chatsAlmacen.get(idPedido)||{mensajes:[],producto:null};chatsAlmacen.set(idPedido,c);c.mensajes.push({rol:'operario',texto:'[Botón] '+b[1]},{rol:'agente',texto:(bloqueado?'⛔ ':'✅ ')+msg});}
+  else{const c=chatsTransporte.get(idPedido)||{mensajes:[]};chatsTransporte.set(idPedido,c);c.mensajes.push({rol:'conductor',texto:'[Botón] '+b[1]},{rol:'agente',texto:(bloqueado?'⛔ ':'✅ ')+msg});}
 }
 async function iniciarCasoS15(){
   const d=await api('/api/recorrido',{method:'POST',body:{accion:'iniciar_caso_s15'}});
@@ -217,6 +237,7 @@ async function cargar({silencioso=false,recorridoListo=false}={}){
     if(app.view==='ag_orquestador'){await cargarPedidosCEO();if(ceo.seleccion&&app.recorrido?.pedido.id_pedido!==ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}}
     if(['compras','cxp','ag_mantenimiento'].includes(app.view))await cargarCompras();
     if(app.view==='ag_finanzas')await cargarFinanzas();
+    cargarPendientes();
     if(app.view==='ag_almacen'&&!d.escenario_pc3)await cargarWMS();
     render();
   }catch(err){
@@ -281,7 +302,7 @@ async function enviarAlmacen(mensaje){
 }
 function render(){menu();if(!app.datos)return;queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
   const v=app.view;
-  $('#workspace').innerHTML=selectorEscenario()+(v==='cxp'?vistaCxPAbas(app.abas,hUI,{error:comprasError}):v==='compras'?vistaAbas(app.abas,hUI,{ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
+  $('#workspace').innerHTML=barraPendientes()+selectorEscenario()+(v==='cxp'?vistaCxPAbas(app.abas,hUI,{error:comprasError}):v==='compras'?vistaAbas(app.abas,hUI,{ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
   if(v==='ag_finanzas'){const box=$('.fin-chat');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='ag_almacen')montarAlmacen3D();
@@ -296,6 +317,7 @@ async function accionAbas(body){
 const enfocado=()=>document.activeElement?.matches?.('textarea,input,select');
 setInterval(()=>{if(app.view!=='compras'||!app.abas)return;moverVehiculos(app.abas,ahoraSim());
   const c=$('#abasCisternas');if(c&&!c.contains(document.activeElement))c.innerHTML=htmlCisternas(app.abas,ahoraSim(),hUI);},1000);
+setInterval(()=>{if(!document.hidden&&!app.busy)cargarPendientes();},20000);
 setInterval(async()=>{if(app.view!=='ag_finanzas'||app.busy||document.hidden||enfocado())return;try{await cargarFinanzas();if(!enfocado())render();}catch{}},12000);
 setInterval(async()=>{if(!['compras','cxp','ag_mantenimiento'].includes(app.view)||app.busy||document.hidden||enfocado())return;
   try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(!enfocado())render();}catch{}},8000);
@@ -328,7 +350,7 @@ function actualizarTMS(forzar=false){
 setInterval(()=>actualizarTMS(),1000);
 async function accionTMS(accion,extra,mensaje){
   const d=await api('/api/recorrido',{method:'POST',body:{accion,id_pedido:app.recorrido.pedido.id_pedido,...extra}});
-  app.recorrido=d.seguimiento;toast(mensaje(d.resultado));render();
+  app.recorrido=d.seguimiento;const msg=mensaje(d.resultado);toast(msg);anotarBotonOperativo(accion,app.recorrido.pedido.id_pedido,msg,false);render();
 }
 // ---- Almacén WMS: escena 3D persistente, sincronización cada 8 s y decisiones de Calidad ----
 function datos3D(){return {wms:app.wms,rec:pedidoActual()?app.recorrido:null,ahora:ahoraSim()};}
@@ -567,7 +589,7 @@ async function sendChat(){const textarea=$('#chatMessage');const msg=textarea?.v
   app.mensajes=d.mensajes;app.ultimoMotor=d.motor;app.ultimoProveedor=d.proveedor_ia||null;app.diagnosticoGroq=d.diagnostico_groq||null;app.conversacionId=d.id_conversacion;app.cotizacionId=d.cotizacion?.id_cotizacion||null;await cargar({silencioso:true});
  }catch(err){toast(err.message,true);app.mensajes.push({rol:'cliente',texto:msg,fecha:new Date().toISOString()});render();}finally{app.busy=false;$('#chatForm button[type="submit"]')?.removeAttribute('disabled');}
 }
-async function run(fn){if(app.busy)return;app.busy=true;try{await fn();}catch(err){toast(err.message,true);}finally{app.busy=false;$('#chatForm button[type="submit"]')?.removeAttribute('disabled');}}
+async function run(fn){if(app.busy)return;app.busy=true;try{await fn();}catch(err){toast(err.message,true);}finally{app.busy=false;cargarPendientes();$('#chatForm button[type="submit"]')?.removeAttribute('disabled');}}
 function enviarDatos(form){return Object.fromEntries(new FormData(form).entries());}
 document.addEventListener('toggle',ev=>{const d=ev.target;if(d?.dataset?.finDet)fin.det['det_'+d.dataset.finDet]=d.open;},true);
 document.addEventListener('change',ev=>{
@@ -608,7 +630,11 @@ document.addEventListener('keydown',e=>{
  if(e.target.matches('[data-wms-ubicacion]')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();seleccionarUbicacionWMS(e.target.dataset.wmsUbicacion||'');render();return;}
  if(['chatMessage','finChatMsg'].includes(e.target.id)&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}
 });
-document.addEventListener('click',e=>{const fb=e.target.closest('[data-fin-tab],[data-fin-pedido],[data-fin-msg],[data-fin-accion]');if(fb&&!fb.disabled){
+document.addEventListener('click',e=>{const pi=e.target.closest('[data-ir-vista],[data-pend-toggle],[data-chat-completar]');if(pi){
+    if(pi.dataset.pendToggle!==undefined){pend.abierto=!pend.abierto;pintarPendientes();return;}
+    if(pi.dataset.chatCompletar!==undefined){const t=$(pi.dataset.destino);if(t){t.value=pi.dataset.chatCompletar;t.focus();t.setSelectionRange(t.value.length,t.value.length);}return;}
+    return run(async()=>{if(pi.dataset.irPedido){app.pedidoOperativo=pi.dataset.irPedido;app.recorrido=null;if(pi.dataset.irVista==='ag_finanzas')fin.tab='pedido';}await elegirVista(pi.dataset.irVista);});}
+  const fb=e.target.closest('[data-fin-tab],[data-fin-pedido],[data-fin-msg],[data-fin-accion]');if(fb&&!fb.disabled){
     if(fb.dataset.finTab){fin.tab=fb.dataset.finTab;render();return;}
     if(fb.dataset.finPedido){fin.tab='pedido';app.pedidoOperativo=fb.dataset.finPedido;app.recorrido=null;render();return run(async()=>{await cargarRecorrido();render();});}
     if(fb.dataset.finMsg)return run(()=>accionFin({accion:'chat_finanzas',mensaje:fb.dataset.finMsg,id_pedido:pedidoActual()?.id_pedido},()=>'Finanzas respondió en el chat.'));

@@ -1,3 +1,4 @@
+import {chipsHtml} from './chat-sugerencias.js?v=1';
 // Finanzas Operativas y Gerenciales. Pestaña A: finanzas generales (KPIs, P&L, presupuesto, tesorería CxC/CxP).
 // Pestaña B: radiografía financiera del pedido (cascada, costeo por producto, WMS/TMS, flujo del dinero y asiento PCGE).
 import {economiaPedido,flujoPedido,asientoPedido,BASE,FIJOS,PRESUPUESTO_MES,CAJA_INICIAL,WMS_CAJA,MARGEN_MINIMO,PRECIO_LISTA,NOMBRE_PRD} from './fin-modelo.js?v=2';
@@ -90,7 +91,7 @@ function chat(fin,h,ui){
   const e=h.esc,msgs=fin?.chat||[];
   return `<section class="card ef-panel ef-wms-chat"><h2>Chat SIE · Finanzas</h2><p class="ef-muted">Mg. Patricia Delgado (OP-FIN-01, FP&A) · C.P.C. Roberto Chávez (OP-FIN-02, Crédito y Tesorería). Reglas + DeepSeek; las acciones quedan en la bitácora del pedido.</p>
     <div class="chat-messages fin-chat">${msgs.length?msgs.map(m=>`<div class="chat-row ${m.rol==='usuario'?'client':'agent'}"><div class="avatar">${m.rol==='usuario'?'F':'A'}</div><div class="bubble">${e(m.texto).replace(/\n/g,'<br>')}<div class="msg-meta">${e(String(m.ahora_sim).slice(11,16))}${m.id_pedido?' · #'+e(corto(m.id_pedido)):''}</div></div></div>`).join(''):`<div class="chat-row agent"><div class="avatar">A</div><div class="bubble">Hola. Pregúntame «Resumen financiero», «¿Cómo va la rentabilidad del pedido?», «¿Cómo va el presupuesto del mes?», «Validar adelanto pedido #XXXX», «Autorizar factura pedido #XXXX», «Registrar cobro pedido #XXXX ref OP-123» o «Pagar CXP-OC-2026-004 ref TRF-123».</div></div>`}</div>
-    <div class="ef-shortcuts">${['Resumen financiero','¿Cómo va la rentabilidad del pedido?','¿Cómo va el presupuesto del mes?','Autorizar factura pedido'].map(m=>h.button(m,`data-fin-msg="${e(m)}"`,'outline sm')).join('')}</div>
+    ${fin?.pendiente_chat?`<div class="notice warn chat-pend"><b>Esperando tu confirmación:</b> ${h.esc(fin.pendiente_chat.desc)}</div>`:''}${chipsHtml(fin?.sugerencias||['Resumen financiero'],'data-fin-msg',h,{destino:'#finChatMsg'})}
     ${fin?.historico?'<p class="ef-muted">Modo histórico: solo lectura.</p>':`<form class="composer" id="finChatForm"><textarea id="finChatMsg" name="mensaje" required maxlength="500" aria-label="Mensaje de finanzas" placeholder="Ej. Registrar cobro pedido #${e(corto(ui.id_pedido||''))} ref OP-123"></textarea><button type="submit" aria-label="Enviar">➤</button></form>`}</section>`;
 }
 

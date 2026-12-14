@@ -5,7 +5,7 @@
 import {cargarGoogle} from './mapas.js?v=3';
 import {decodificar} from './tms-modelo.js?v=1';
 import {CALS_HUACHIPA,PROVEEDORES,PLANTA_HUACHIPA,CENTRO_MAPA} from './abas-modelo.js?v=3';
-import {cisternasAhora,ocsAhora} from './abas-ui.js?v=3';
+import {cisternasAhora,ocsAhora} from './abas-ui.js?v=4';
 
 let M=null;
 const CLAVE_RUTAS='gloria_rutas_abas_v2';

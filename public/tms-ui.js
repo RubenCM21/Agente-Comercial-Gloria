@@ -1,3 +1,4 @@
+import {chipsHtml,sugerenciasTransporte} from './chat-sugerencias.js?v=1';
 // Vista del TMS (Transporte y Distribución): 5 etapas por camión, mapa en vivo, tarjeta ejecutiva, interior del camión,
 // «Más detalle» y chat del conductor / torre de control. La telemetría se calcula con el reloj de la simulación.
 import {ETAPAS_TMS,etapaTMS,telemetria,FLOTA_TMS,PERSONAL_TMS,INCIDENTES,CAJAS_PALLET,minutosDescarga,leerVentana} from './tms-modelo.js?v=1';
@@ -58,7 +59,7 @@ export function vistaTMS(rec,h,n,chat,ui={}){
   const head=h.head('🚚','Transporte y Distribución · TMS','Raciemsa / DEPRODECA · flota, ruta óptima con Google Maps, tránsito en vivo, descarga y POD');
   const mensajes=[{rol:'agente',texto:g?`Torre de control: ${gs.length} camión(es) para ${rec.cliente?.razon_social||'el cliente'}. Puedes escribir «¿Dónde estás?», «Ya salí», «Tráfico pesado», «Aprobar desvío», «Confirmar pago contra entrega» o «Entregado a Juan Pérez a las 10:30».`:'Torre de control lista. Esperamos el embalaje de Almacén.'},...(chat?.mensajes||[])]
     .map(m=>`<div class="chat-row ${m.rol==='conductor'?'client':''}">${m.rol==='conductor'?'':'<div class="avatar">T</div>'}<div class="bubble">${e(m.texto)}</div></div>`).join('');
-  const chatHtml=`<section class="card ef-panel ef-wms-chat"><h2>Chat · conductor y torre de control</h2><div class="chat-messages">${mensajes}</div><div class="ef-shortcuts">${['¿Dónde estás?','Ya salí','Aprobar desvío','Confirmar pago contra entrega'].map(m=>h.button(m,`data-transporte-msg="${e(m)}"`,'outline')).join('')}</div><form class="composer" id="transporteChatForm"><textarea name="mensaje" required maxlength="500" aria-label="Mensaje al conductor" placeholder="Ej. Entregado a Juan Pérez a las 10:30"></textarea><button type="submit" aria-label="Enviar mensaje">➤</button></form></section>`;
+  const chatHtml=`<section class="card ef-panel ef-wms-chat"><h2>Chat · conductor y torre de control</h2><div class="chat-messages">${mensajes}</div>${chipsHtml(sugerenciasTransporte(rec),'data-transporte-msg',h,{destino:'#transporteChatForm textarea'})}<form class="composer" id="transporteChatForm"><textarea name="mensaje" required maxlength="500" aria-label="Mensaje al conductor" placeholder="Ej. Entregado a Juan Pérez a las 10:30"></textarea><button type="submit" aria-label="Enviar mensaje">➤</button></form></section>`;
   if(!g){
     const listo=rec.embalaje&&rec.carga_pendiente;
     const ventanaCliente=rec.cliente?.ventana_desde?`${rec.cliente.ventana_desde}–${rec.cliente.ventana_hasta}`:null;
