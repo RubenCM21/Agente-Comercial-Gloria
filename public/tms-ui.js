@@ -1,4 +1,4 @@
-import {chipsHtml,sugerenciasTransporte} from './chat-sugerencias.js?v=2';
+import {chipsHtml,sugerenciasTransporte} from './chat-sugerencias.js?v=3';
 // Vista del TMS (Transporte y Distribución): 5 etapas por camión, mapa en vivo, tarjeta ejecutiva, interior del camión,
 // «Más detalle» y chat del conductor / torre de control. La telemetría se calcula con el reloj de la simulación.
 import {ETAPAS_TMS,etapaTMS,telemetria,FLOTA_TMS,PERSONAL_TMS,INCIDENTES,CAJAS_PALLET,minutosDescarga,leerVentana} from './tms-modelo.js?v=2';

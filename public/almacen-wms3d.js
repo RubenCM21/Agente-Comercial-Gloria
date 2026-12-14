@@ -489,7 +489,7 @@ function reconstruir(ahora){
   const idPed=S.datos?.rec?.pedido?.id_pedido;
   const res=lotes.filter(l=>(l.pedidos||[]).some(x=>x.id_pedido===idPed)).map(l=>({c:coordPosicion(l.posicion),l})).filter(x=>x.c);
   S.focoPedido=res.length?{x:res.reduce((s,r)=>s+r.c.x,0)/res.length,z:res.reduce((s,r)=>s+r.c.z,0)/res.length}:null;
-  S.reservasPedido=res.map(r=>r.c);S.lotesPedido=new Set(res.map(r=>r.l.id_lote));
+  S.reservasPedido=res.map(r=>r.c);S.lotesPedido=new Set(res.map(r=>r.l.id_lote));S.posLote=new Map(res.map(r=>[r.l.id_lote,r.c]));
 }
 
 // ---------- animación ----------
@@ -580,12 +580,27 @@ function animar(ms){
   const seb=A['OP-WMS-SEB'],pedro=A['OP-WMS-DES'],tp=A.transpaleta;
   const almPed=S.reservasPedido?.[0]?.almacen||'ALM-ATE',zp=zonas(almPed);
   const preparado=rec&&rec.cifras?.preparado>=rec.cifras?.pedido;
-  let ps;
-  if(rec&&!preparado&&S.reservasPedido?.length){const n=S.reservasPedido.length,f=ciclo(ms,30000*n),i=Math.floor(f*n),c=S.reservasPedido[i];
+  let ps;const G=S.guia&&S.guia.id_pedido===rec?.pedido?.id_pedido?S.guia:null;
+  // Cajas que Sebastián lleva en la transpaleta y pallet embalado en packing.
+  if(!S.cargaSeb){S.cargaSeb=new THREE.Group();for(let k=0;k<4;k++){const b=caja(0.55,0.4,0.55,mat(0xb45309,{roughness:0.8}));b.position.set(0,0.45+k*0.42,0);b.visible=false;S.cargaSeb.add(b);}S.scene.add(S.cargaSeb);
+    S.paletEmb=new THREE.Group();const cajas=caja(1.2,1.1,1.2,mat(0xb45309,{roughness:0.8}));cajas.position.y=0.65;const film=caja(1.3,1.2,1.3,mat(0xe0f2fe,{transparent:true,opacity:0.55,roughness:0.1}));film.position.y=0.65;const banda=caja(1.32,0.18,1.32,mat(0xb91c2b));banda.position.y=0.9;
+    S.paletEmb.add(cajas,film,banda);S.paletEmb.userData={film,banda};S.paletEmb.visible=false;S.scene.add(S.paletEmb);}
+  const ptsGuia=G?[{x:zp.staging.x+4,z:zp.staging.z+1.5},...G.lotes.map(id=>S.posLote?.get(id)).filter(Boolean),{x:zp.staging.x-2,z:zp.staging.z+1.5}]:null;
+  if(G&&G.fase==='ANTES'){const n=NAVES[almPed],k=1+((n.racks||2)-1),zr=zRack(almPed,k)+2.5;ps=idaVuelta([{x:n.x0+6,z:zr},{x:n.x1-6,z:zr}],ciclo(ms,26000));}
+  else if(G&&G.fase==='IR'&&ptsGuia[G.idx+1]){const a=ptsGuia[G.idx],b=ptsGuia[G.idx+1],f=Math.min(1,(performance.now()-G.t0)/(G.dur||6000));ps=puntoEnRuta(ruta(a,{x:b.x,z:b.z,pasillo_z:b.pasillo_z},almPed),f);}
+  else if(G&&G.fase==='ESPERA'&&ptsGuia[G.idx+1]){const b=ptsGuia[G.idx+1];ps={x:b.x,z:b.pasillo_z??b.z,dir:0};}
+  else if(G&&G.fase==='PACKING')ps=idaVuelta([{x:zp.staging.x-4,z:zp.staging.z+1.5},{x:zp.staging.x,z:zp.staging.z+2.6}],ciclo(ms,5000));
+  else if(G&&G.fase==='EMBALADO')ps={x:zp.staging.x-5,z:zp.staging.z+2.6,dir:0};
+  if(S.cargaSeb){const n=G?Math.min(4,G.cargados||0):0;S.cargaSeb.children.forEach((b,k)=>{b.visible=k<n&&G&&!['PACKING','EMBALADO'].includes(G.fase);});}
+  if(S.paletEmb){const vis=G&&['PACKING','EMBALADO'].includes(G.fase);S.paletEmb.visible=!!vis;if(vis){S.paletEmb.position.set(zp.staging.x-2,0,zp.staging.z+1.5);const f=G.fase==='EMBALADO'?1:Math.min(1,(G.pct||0)/100);
+    S.paletEmb.userData.film.scale.set(1,Math.max(0.02,f),1);S.paletEmb.userData.film.position.y=0.05+0.6*f;S.paletEmb.userData.banda.visible=f>=0.99;}}
+  if(ps);
+  else if(rec&&!preparado&&S.reservasPedido?.length){const n=S.reservasPedido.length,f=ciclo(ms,30000*n),i=Math.floor(f*n),c=S.reservasPedido[i];
     ps=idaVuelta(ruta({x:zp.staging.x,z:zp.staging.z},{x:c.x,z:c.z,pasillo_z:c.pasillo_z},almPed),(f*n)%1);}
   else if(rec?.carga_pendiente&&!rec?.embalaje)ps=idaVuelta([{x:zp.staging.x-3,z:zp.staging.z+1},{x:zp.staging.x+3,z:zp.staging.z+1}],ciclo(ms,8000));
   else ps={x:zp.staging.x-6,z:zp.staging.z+2.5,dir:0};
   caminar(seb,ps);tp.position.set(ps.x-Math.sin(seb.rotation.y)*1.1,0,ps.z-Math.cos(seb.rotation.y)*1.1);tp.rotation.y=seb.rotation.y;
+  if(S.cargaSeb){S.cargaSeb.position.copy(tp.position);S.cargaSeb.rotation.y=tp.rotation.y;}
   // Pedro: plan de carga, guía y salida en el muelle.
   const enMuelle=rec&&(rec.guia_pendiente||(rec.embalaje&&rec.carga_pendiente));
   const nP=NAVES[almPed],muelleX=nP.x0+(nP.x1-nP.x0)/(nP.muelles+1);
@@ -669,6 +684,9 @@ export function montar3D(host,opciones={}){
   if(S.wrap.parentElement!==host)host.appendChild(S.wrap);
   return true;
 }
+// Picking guiado: la app indica la fase (ANTES, IR, ESPERA, PACKING, EMBALADO), el tramo y los lotes del pedido.
+export function guia3D(g){if(!S)return;S.guia=g?{...g,t0:g.t0??performance.now()}:null;}
+export function posicionLote(id){return S?.posLote?.get(id)||null;}
 export function actualizar3D(datos){if(!S)return;S.datos=datos;S.sucio=true;}
 // Posición actual de un lote propio (rack, recepción, jaula o montacargas si va en putaway).
 function posLote(id){return S.posDinamica?.[id]||S.lotesPos?.find(x=>x.l.id_lote===id)?.p||null;}

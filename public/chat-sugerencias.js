@@ -9,7 +9,11 @@ export function chipsHtml(sugs,attr,h,{destino}={}){
     return h.button((x.tipo==='completar'?'✏️ ':'')+x.texto,`${a} title="${h.esc(x.detalle||(x.tipo==='completar'?'Completa el dato que falta y envía':''))}"`,`${CLASE[x.tipo]||'outline'} sm chip-${x.tipo}`);}).join('')}</div>`;
 }
 export function sugerenciasAlmacen(rec){
-  const r=[],t=rec?.orquestacion?.codigo;
+  const r=[],t=rec?.orquestacion?.codigo,G=CTX.guia;
+  // Picking guiado: solo lo que corresponde al paso actual.
+  if(G?.fase==='ESPERA')return [{texto:`Encontré ${G.cajas} cajas`,tipo:'confirmar',detalle:'Escribe la cantidad exacta si es otra'},{texto:'Encontré  cajas',tipo:'completar'},{texto:'¿Dónde están los lotes?',tipo:'pregunta'}];
+  if(G?.fase==='CONFIRMAR')return [{texto:'Packing y embalaje terminados',tipo:'confirmar'}];
+  if(['IR','CERRANDO','PACKING'].includes(G?.fase))return [{texto:'¿Cómo va el avance?',tipo:'pregunta'}];
   const gC=(rec?.guias||[]).find(z=>z.estado==='EMITIDA'&&z.transporte?.paradas&&!z.transporte.carga_confirmada_sim);
   if(gC&&CTX.ahora){const fin=Date.parse(gC.transporte.carga.inicio.slice(0,16)+':00Z')+gC.transporte.carga.min*60000;if(Date.parse(String(CTX.ahora).slice(0,16)+':00Z')>=fin)r.push({texto:'Sí, todo el pedido está en el camión',tipo:'confirmar'});}
   if(t==='PICKING_PENDIENTE'&&(rec.picking_borrador||[]).some(l=>l.reportado))r.push({texto:'Confirmar picking',tipo:'confirmar',detalle:'Registra las cantidades reportadas'});
