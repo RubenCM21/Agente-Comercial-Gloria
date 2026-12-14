@@ -2,6 +2,7 @@ import {entregasCliente} from '../public/entregas-cliente.js';
 import {mensajeClienteNatural} from '../lib/mensaje-cliente.js';
 import {revisarTrasCambio} from '../lib/revisar-cambio.js';
 import {randomUUID} from 'node:crypto';
+import {dividirMensaje,siguienteParte,etiqueta,partesMencionadas} from '../lib/mensaje-compuesto.js';
 import {pideNuevaCotizacion,preguntaLimiteDescuento} from '../lib/ciclo-cotizacion.js';
 import {esEscenarioPC3,primeraEntregaPC3,segundaEntregaPC3,fechaCortePC3} from '../lib/escenario.js';
 import {fechaLarga} from '../lib/formato.js';
@@ -19,7 +20,7 @@ import {explicarStockDeCotizacion} from '../lib/respuesta-stock.js';
 import {confirmacionFlexible} from '../lib/flexibilidad.js';
 import {fuentesProducto,asignarPorPrioridad} from '../lib/planificacion.js';
 import {normalizar,recuperarContexto,leerTurno,estadoAnterior,esAfirmacion,esNegacion,productoExplicito,esConfirmacionCorta,confirmaReduccion,esAceptacionDescuento,ultimaRespuestaPidePedido,ultimaRespuestaPideDescuento,esAceptacionEntrega,esAceptacionEntregaIA,esAceptacionDireccion,coincideFechaPropuesta,esConsultaStock,esTodoStock,esPreguntaFaltanteEntrega,mencionaRepartoConAceptacion,aceptaRepartoPropuesto,detectarProducto,pideAgregarProducto,direccionCompleta} from '../lib/dialogo.js';
-import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,ofertaEntrega,registrarUbicacion,registrarAbono,direccionDeEntrega,ventanaDeEntrega,reabrirPedido,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
+import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,solicitarMaximo,proponerEntrega,ofertaEntrega,registrarUbicacion,registrarAbono,direccionDeEntrega,ventanaDeEntrega,reabrirPedido,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
 import {repartoSugerido,fechaLimaHoy,sumarDias,fechaCobertura,esDiaLaborable,siguienteLaborable,MAX_DESCUENTO_AGENTE,MAX_DESCUENTO_JEFATURA} from '../lib/rules.js';
 import {interpretarAnticipo,porcentajeAnticipo} from '../lib/pago-anticipado.js';
 import {interpretarVentana,mencionaHorario,validarVentana,ventanaPendiente} from '../lib/ventana-recepcion.js';
@@ -159,7 +160,7 @@ async function encontrarSesion(id,idCliente){
  }
  return uno('INSERT INTO conversaciones(id_cliente) VALUES($1) RETURNING *',[idCliente]);
 }
-async function atender(req,res){
+async function atenderBase(req,res){
  try{
   metodo(req,['POST']);
   const textoCliente=obligatorio(req.body?.mensaje,'Mensaje',1200);
@@ -313,6 +314,9 @@ async function atender(req,res){
      const r=await confirmarVentana(q.id_cotizacion,q.ventana_habitual_desde,q.ventana_habitual_hasta);q=r.cotizacion;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;
    } else if(q&&!cerrado&&estado.esperando==='CONFIRMAR_VENTANA'&&d.accion==='NO'){
      estado.esperando='PEDIR_VENTANA';mensaje='Entendido. ¿En qué horario pueden recibir el pedido ese día? Por ejemplo, de 9:00 a 13:00.';
+   } else if(limiteDescuento&&q&&!cerrado){
+     // El cliente pide el máximo: Ejecutivo (hasta 5 %) o Jefatura responden; la respuesta llega sola al chat.
+     const r=await solicitarMaximo(q.id_cotizacion);q=r.cotizacion||q;estado.descuento_consultado=true;estado.esperando=r.esperando||'PEDIR_DESCUENTO';mensaje=r.mensaje;
    } else if(limiteDescuento){
      mensaje=`Puedo ofrecer hasta ${MAX_DESCUENTO_AGENTE}% de descuento, siempre que el margen lo permita. Para más de ${MAX_DESCUENTO_AGENTE}% y hasta ${MAX_DESCUENTO_JEFATURA}%, lo evalúa Jefatura Comercial. ¿Qué porcentaje deseas solicitar?`;
    } else if(d.fechaPasada && !cerrado){
@@ -759,15 +763,16 @@ async function atender(req,res){
        estado.esperando='ACEPTAR_ENTREGA';
        mensaje=`Anoté tu solicitud de ${d.descuentoPct}%. Primero confirma el nuevo reparto: ${entregasCliente(q.entregas).map(x=>`${x.cajas} cajas de ${nombres[x.id_producto]} el ${fecha(x.fecha)}`).join('; ')}. Después evaluaré ese porcentaje para las cantidades actuales. ¿Aceptas estas fechas?`;
      }
-     else if(pendientesDescuento(q)){
+     else if(pendientesDescuento(q)&&!(pendientesDescuento(q).estado==='OFERTADO'&&d.descuentoPct!==null&&![Number(pendientesDescuento(q).ofrecido_pct),Number(pendientesDescuento(q).solicitado_pct)].includes(Number(d.descuentoPct)))){
        const ap=pendientesDescuento(q);
        estado.esperando=ap.estado==='OFERTADO'?'ACEPTAR_DESCUENTO':'ESPERAR_JEFATURA';
        mensaje=estadoComercial({q,contexto,tema:'descuento'});
        if(ap.estado==='OFERTADO')mensaje+=` Tu solicitud de ${ap.solicitado_pct}% ya fue evaluada. No cambiaré la oferta de ${ap.ofrecido_pct}% ni enviaré otra solicitud sin tu decisión. ¿Aceptas esa oferta o la rechazas para seguir negociando?`;
        else mensaje+=' Esperemos la decisión antes de presentar otra solicitud.';
      }
-     else if(d.descuentoPct===null){estado.esperando='PEDIR_DESCUENTO';mensaje='El asesor puede ofrecer hasta 5% según margen; Jefatura evalúa de 5% a 12%. ¿Qué porcentaje solicitas?';}
-     else {const pct=d.descuentoPct;delete estado.descuento_por_renovar;const r=await solicitarDescuento(q.id_cotizacion,pct);q=r.cotizacion;estado.descuento_consultado=true;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;}
+     else if(d.descuentoPct===null){const r=await solicitarMaximo(q.id_cotizacion);q=r.cotizacion||q;estado.descuento_consultado=true;estado.esperando=r.esperando||'PEDIR_DESCUENTO';mensaje=r.mensaje;}
+     else {const pct=d.descuentoPct;delete estado.descuento_por_renovar;const r=await solicitarDescuento(q.id_cotizacion,pct);q=r.cotizacion;estado.descuento_consultado=true;
+       if(r.fuera_de_limite){estado.esperando=r.esperando||'PEDIR_DESCUENTO';mensaje=r.mensaje;}else mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;}
    } else if(d.accion==='PAGO'){
      if(!q){mensaje='Primero necesitamos preparar la cotización con producto y cantidad.';}
      else if(!d.pago){estado.esperando='ELEGIR_PAGO';mensaje='¿Cómo prefieres pagar: al contado, con tu línea de crédito o con un adelanto del porcentaje que acordemos y el resto contra entrega?';}
@@ -867,5 +872,56 @@ async function atender(req,res){
   await consulta('UPDATE conversaciones SET mensajes=$2::jsonb,id_cotizacion=$3,actualizado_en=now() WHERE id_conversacion=$1',[sesion.id_conversacion,JSON.stringify(mensajes),q?.id_cotizacion||null]);
   respuesta(res,200,{ok:true,id_conversacion:sesion.id_conversacion,mensajes,respuesta:mensaje,cotizacion:q,motor:interpretacion.motor,proveedor_ia:interpretacion.proveedor_ia||null,diagnostico_groq:interpretacion.diagnostico_groq||null,observacion});
  }catch(err){errorJson(res,err);}
+}
+// ---- Mensajes con varios datos: cada parte se entrega al flujo cuando lo pide; el cliente ve una sola respuesta ----
+async function turnoInterno(req,mensaje,conv,cot){
+  const r={statusCode:200,setHeader(){},end(x){this.body=x;}};
+  await atenderBase({...req,method:'POST',body:{...req.body,mensaje,id_conversacion:conv||undefined,id_cotizacion:cot||undefined}},r);
+  const j=JSON.parse(r.body||'{}');if(!j.ok){const e=new Error(j.error||'No se pudo procesar el mensaje.');e.status=r.statusCode;throw e;}
+  return j;
+}
+const ultimoEstado=ms=>[...(ms||[])].reverse().find(x=>x.rol==='agente'&&x.estado_chat)?.estado_chat||{};
+const bonito=(k,v)=>['direccion_multi','ventana_multi'].includes(k)?'la misma':k==='descuento'?String(v).replace(/^quiero un descuento del /,'').replace(/^¿cuánto descuento me puedes dar como máximo\?$/,'el máximo posible'):k==='direccion'&&v==='MISMA'?'la dirección de siempre':k==='aceptar'?'aceptada':k==='alcance'?'solo para este pedido':String(v).replace(/^(?:quiero|necesito|deseo|dame|quisiera)\s+/,'').replace(/^para\s+/,'');
+// Muletillas al inicio o al final («el 30 entonces», «ya pues, a crédito») no cambian lo que el cliente dice.
+const limpiarRelleno=t=>String(t||'').replace(/^\s*(?:ya|ok|okey|bueno|entonces|pues|mmm+|eh+)[\s,.]+/i,'').replace(/[\s,]+(?:entonces|pues|nomas|nomás|nada\s+mas|nada\s+más|por\s+favor|porfa|porfavor|gracias|ya)[\s.!]*$/i,'').trim();
+const FECHA_ESPERA=['ELEGIR_FECHA','PEDIR_FECHA_EXACTA','ACLARAR_FECHA'];
+async function atender(req,res){
+  if(req.method==='GET')return leerConversacion(req,res);
+  if(esEscenarioPC3())return atenderBase(req,res);
+  const texto=String(req.body?.mensaje||'').trim().slice(0,1200),conv0=req.body?.id_conversacion;
+  const limpio=limpiarRelleno(texto)||texto;
+  let partes=dividirMensaje(texto),usadas=[],continuacion=false;
+  if(!partes&&conv0&&/^[0-9a-f-]{36}$/i.test(conv0)){const c=await uno('SELECT mensajes FROM conversaciones WHERE id_conversacion=$1',[conv0]).catch(()=>null);const pend=ultimoEstado(c?.mensajes).compuesto;if(pend){partes=pend.partes;usadas=[...pend.usadas,...partesMencionadas(texto)];continuacion=true;}}
+  let previo={};
+  if(!partes&&limpio===texto)return atenderBase(req,res);
+  if(!partes){partes={};continuacion=true;}
+  if(continuacion&&conv0){const c=await uno('SELECT mensajes FROM conversaciones WHERE id_conversacion=$1',[conv0]).catch(()=>null);previo=ultimoEstado(c?.mensajes);}
+  let turnos=0,j;
+  try{
+    j=await turnoInterno(req,continuacion?limpio:partes.producto,conv0,req.body?.id_cotizacion);turnos++;
+    const antesUsadas=[...usadas];if(!continuacion)usadas.push('producto');
+    // El cliente respondió él mismo la fecha pendiente: cuenta como fecha elegida (permite aceptar la entrega propuesta).
+    if(continuacion&&FECHA_ESPERA.includes(previo.esperando)&&!FECHA_ESPERA.includes(ultimoEstado(j.mensajes).esperando)&&!usadas.includes('fecha'))usadas.push('fecha');
+    for(let i=0;i<10;i++){const sig=siguienteParte(ultimoEstado(j.mensajes).esperando,partes,usadas,j.respuesta);if(!sig)break;
+      j=await turnoInterno(req,sig.texto,j.id_conversacion,j.cotizacion?.id_cotizacion);turnos++;usadas.push(sig.k);}
+    // Una fecha que el flujo rechazó (feriado, sin stock…) no se marca como registrada: la pregunta va abajo.
+    if(FECHA_ESPERA.includes(ultimoEstado(j.mensajes).esperando)){usadas=usadas.filter(k=>k!=='fecha');delete partes.fecha;}
+    const nuevas=usadas.filter(k=>!antesUsadas.includes(k)&&(partes[k]||['aceptar','alcance','direccion_multi','ventana_multi'].includes(k))),faltan=Object.keys(partes).filter(k=>!usadas.includes(k));
+    const lista=nuevas.map(k=>`✔ ${etiqueta(k)}: ${bonito(k,partes[k]??'')}`);
+    const pendientes=faltan.map(k=>`⏳ ${etiqueta(k)}: ${bonito(k,partes[k])} (lo registro apenas resolvamos lo anterior)`);
+    const encabezado=(continuacion?lista.length:(lista.length>1||pendientes.length))?`${continuacion?'Listo, también registré':'Anoté todo lo que me indicaste'}:\n${[...lista,...pendientes].join('\n')}\n\n`:'';
+    // La conversación guarda el mensaje original del cliente y una sola respuesta (con el estado del último paso).
+    const ms=j.mensajes||[],base=ms.slice(0,Math.max(0,ms.length-2*turnos)),ult=ms.at(-1)||{};
+    const estado={...(ult.estado_chat||{})};if(faltan.length)estado.compuesto={partes,usadas};else delete estado.compuesto;
+    const final=[...base,{rol:'cliente',texto,fecha:new Date().toISOString()},{...ult,texto:encabezado+(j.respuesta||ult.texto||''),estado_chat:estado}];
+    await consulta('UPDATE conversaciones SET mensajes=$2::jsonb,id_cotizacion=$3,actualizado_en=now() WHERE id_conversacion=$1',[j.id_conversacion,JSON.stringify(final.slice(-60)),j.cotizacion?.id_cotizacion||null]);
+    respuesta(res,200,{...j,mensajes:final.slice(-60),respuesta:encabezado+(j.respuesta||'')});
+  }catch(err){if(!turnos)return atenderBase(req,res);errorJson(res,err);}
+}
+// GET ?id_conversacion=…: mensajes de la conversación (para que la respuesta de Jefatura aparezca sola en el chat).
+async function leerConversacion(req,res){
+  const id=String(req.query?.id_conversacion||'');if(!/^[0-9a-f-]{36}$/i.test(id))falla('Conversación inválida.');
+  const c=await uno('SELECT mensajes,id_cotizacion FROM conversaciones WHERE id_conversacion=$1',[id]);
+  respuesta(res,200,{ok:true,mensajes:Array.isArray(c?.mensajes)?c.mensajes:[],id_cotizacion:c?.id_cotizacion||null});
 }
 export default async function handler(req,res){try{await enSimulacion(req,()=>atender(req,res));}catch(err){errorJson(res,err);}}
