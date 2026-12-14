@@ -1,4 +1,4 @@
-import {chipsHtml} from './chat-sugerencias.js?v=1';
+import {chipsHtml} from './chat-sugerencias.js?v=2';
 // Vista de Abastecimiento (MRP + acopio + compras) y Finanzas → CxP. Diseño: cabecera con silos y cobertura,
 // mapa de acopio (55 %) + tarjetas de cisternas y OC (45 %), «Más detalle» y chat de abastecimiento.
 import {INSUMOS,ENVASES,BOM_ABAS,CALS_HUACHIPA,FASES_CIS,FASES_OC,PLANTA_HUACHIPA,MIN_CALIDAD,MIN_DESCARGA,totalCent,estadoCisterna,estadoOC} from './abas-modelo.js?v=3';

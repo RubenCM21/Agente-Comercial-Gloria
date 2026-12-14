@@ -5,8 +5,10 @@ import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=4';
 import {vistaFinanzasModulo} from './fin-ui.js?v=3';
 import {htmlEstadoCuenta,alertaCobranza,semaforoPedido} from './cuenta-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
-import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=3';
-import {montarMapa,dibujarGuia,moverCamion,calcularRutasGoogle} from './tms-mapa.js?v=1';
+import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=5';
+import {htmlDespacho,calcularRutasPlan,estadoCarga} from './tms-plan-ui.js?v=1';
+import {setContextoChips} from './chat-sugerencias.js?v=2';
+import {montarMapa,dibujarGuia,moverCamion,calcularRutasGoogle} from './tms-mapa.js?v=2';
 import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=3';
 import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=7';
 import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=5';
@@ -14,7 +16,7 @@ const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef19';
-import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora} from './almacen-ui.js?v=ef26';
+import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora} from './almacen-ui.js?v=ef28';
 import {montar3D,actualizar3D,vistaCamara,enfocarLote} from './almacen-wms3d.js?v=3';
 import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha,setAhora,moverMinutos,horaReal,irAFrontera,enHistorico,fronteraIso,minimoPermitido} from './reloj-sim.js?v=1';
 import {produccionCalidad} from './recorrido-ui.js?v=ef19';
@@ -166,9 +168,9 @@ function irYUbicar(vista,foco){
 function recorridoView(v){
   const n=nombresProducto(app.datos.productos),t=TITULOS_REC[v];
   if(v==='ag_orquestador')return htmlPulso(app.torre,hUI)+panelCEO(ceo,hUI)+(app.recorrido?.pedido.id_pedido===ceo.seleccion&&ceo.seleccion?vistaOrquestador(app.recorrido,hUI,app.torre?.pedido,{ahora:ahoraSim(),bit:torreUi.bit}):head('↔','Centro de orquestación','Consulta los pedidos registrados en esta sesión.'));
-  if(v==='ag_almacen'&&!app.datos?.escenario_pc3)return vistaAlmacenChat(pedidoActual()?app.recorrido:null,hUI,n,app.recorrido?chatsAlmacen.get(app.recorrido.pedido.id_pedido):null,produccionCalidad,app.wms,{ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()});
+  if(v==='ag_almacen'&&!app.datos?.escenario_pc3)return vistaAlmacenChat(pedidoActual()?app.recorrido:null,{...hUI,head:(...x)=>hUI.head(...x)+(pedidoActual()&&app.recorrido?htmlDespacho(app.recorrido,hUI,ahoraSim()):'')},n,app.recorrido?chatsAlmacen.get(app.recorrido.pedido.id_pedido):null,produccionCalidad,app.wms,{ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()});
   if(v==='ag_mantenimiento')return app.datos?.escenario_pc3?vistaMantenimiento(app.datos,app.recorrido,hUI,n):vistaMantenimientoPlan(app.datos,hUI,fechaOperativa())+htmlRedCAL(app.abas,hUI);
-  if(v==='ag_finanzas'&&!app.datos?.escenario_pc3)return vistaFinanzasModulo(app.fin,app.recorrido,hUI,{tab:fin.tab,error:fin.error,id_pedido:pedidoActual()?.id_pedido,...fin.det,
+  if(v==='ag_finanzas'&&!app.datos?.escenario_pc3)return pagoContadoHtml(app.recorrido)+vistaFinanzasModulo(app.fin,app.recorrido,hUI,{tab:fin.tab,error:fin.error,id_pedido:pedidoActual()?.id_pedido,...fin.det,
     operacion:app.recorrido?`<details class="card wms-detalle-pedido" ${fin.det.det_op?'open':''} data-fin-det="op"><summary>+ Más detalle · operación del pedido: facturación, adelantos, CxC, proyección de cobros y conciliación</summary>${vistaFinanzas(app.recorrido,{...hUI,head:()=>''},n)}</details>`:''});
   if(!pedidoActual())return head(...t)+sinPedido(hUI);
   if(!app.recorrido)return head(...t)+avisoRecorrido();
@@ -299,8 +301,77 @@ function menu(){
   // En el caso PC3 la pantalla muestra la fecha SIMULADA (la del caso), no la real, para que todo sea coherente.
   $('#dateBadge').textContent=corte?'Simulación: '+new Intl.DateTimeFormat('es-PE',{timeZone:'UTC',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date(corte+'T12:00:00Z')):new Intl.DateTimeFormat('es-PE',{timeZone:'America/Lima',weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date());
 }
+// ---- Avisos del chat según la etapa (Almacén y Transporte): aparecen solos, una vez por etapa ----
+const fechaDM=iso=>String(iso||'').slice(8,10)+'/'+String(iso||'').slice(5,7);
+function avisoTransporte(rec,ahora){
+  const x=rec.tms_plan,id=String(rec.pedido.id_pedido).slice(0,8).toUpperCase(),cli=rec.cliente?.razon_social||'el cliente';
+  if(x){
+    if(x.etapa===1){const hab=x.flota.filter(v=>v.habilitado);return ['P1',`Selecciona el vehículo más óptimo para cubrir la entrega del pedido #${id}. Te muestro los disponibles, del más recomendado al menos recomendado:\n${hab.map(v=>`${v.rank}) ${v.id} (placa ${v.placa}) · ${v.conductor.nombre} · lleva ${v.pedidos.length} pedido(s) y con el tuyo queda al ${v.ocupacion_final_pct} %`).join('\n')}\nLos camiones llenos o vacíos no se pueden elegir.`];}
+    if(x.etapa===2){const o=x.tripulacion_opciones,a=o.ayudantes.find(y=>y.habilitado);return ['P2'+x.vehiculo,`Vehículo confirmado: ${x.vehiculo} con ${o.conductor.nombre} (${o.conductor.edad} años, ${o.conductor.experiencia} de experiencia, ${o.conductor.horas_hoy} h conducidas hoy, ${o.conductor.estado_fisico.toLowerCase()}).\nLa carga total del camión es ${o.total_cajas} cajas: ${o.permite_ayudante?`puedes asignar un ayudante; te sugiero a ${a?.nombre||'uno disponible'}.`:'no requiere ayudante.'} Confirma la tripulación para pasar a las rutas.`];}
+    if(x.etapa===3&&x.rutas){const s=x.rutas.find(r=>r.fuente==='sistema'),c=x.rutas.find(r=>r.fuente==='conductor');return ['P3'+x.rutas.map(r=>r.id).join(),`Calculé las rutas para las ${x.paradas.length} paradas:\n• Óptima del sistema: ${s?.km} km, S/ ${s?.costo}, sales ${s?.hora_salida} y llegas a ${cli} ${s?.eta_propio}.${c?`\n• Recomendada por ${x.tripulacion?.conductor?.nombre||'el conductor'}: ${c.km} km, S/ ${c.costo}, llegas ${c.eta_propio}.`:''}\n¿Cuál confirmas?`];}
+    return null;
+  }
+  const g=guiasTMS(rec).find(z=>z.transporte?.paradas&&z.estado!=='ENTREGADA')||guiasTMS(rec).filter(z=>z.transporte?.paradas).at(-1);if(!g)return null;
+  const t=g.transporte,tel=telemetriaGuia(g,ahora),ca=estadoCarga(g,ahora),prop=tel?.paradas?.find(p=>p.propio);
+  if(g.estado==='EMITIDA')return ca.confirmada?['S'+g.id,`Todo el pedido #${id} está en el camión ${t.vehiculo} (placa ${t.placa}) con ${t.conductor}. Confírmame la partida para registrar la hora de salida.`]:['C'+g.id,`Almacén está cargando tu pedido en ${t.vehiculo}; termina a las ${String(ca.fin).slice(11,16)}. Te aviso apenas esté listo.`];
+  if(g.estado==='DESPACHADA'&&tel.estado==='EN_CLIENTE')return ['E'+g.id,`Llegamos a ${cli}. Confírmame cuando hayas terminado de entregar el pedido #${id} a ${rec.cliente?.contacto||'la persona encargada'} (${cli}) con exactamente ${t.cajas} cajas.`];
+  if(g.estado==='DESPACHADA')return ['R'+g.id,`Salimos a las ${String(t.salida_sim||'').slice(11,16)}. Tu pedido es la parada ${prop?.orden} de ${tel.paradas.length}; llegada estimada ${String(tel.eta||'').slice(11,16)}. Pregúntame «¿Dónde estás?» cuando quieras.`];
+  const contado=rec.pedido.forma_pago==='CONTADO',cobrado=(rec.cuentas_por_cobrar||[]).length&&(rec.cuentas_por_cobrar||[]).every(c=>Number(c.saldo)<=0);
+  if(contado)return cobrado?['K'+g.id,`Pago confirmado. Entrega a ${cli} exitosa ✅. El camión sigue con sus demás paradas.`]:['Q'+g.id,`Entrega registrada. Recuerda que su pago es al contado: espera a que Finanzas confirme el pago.`];
+  const cxc=(rec.cuentas_por_cobrar||[])[0];
+  return ['Z'+g.id,`Entrega registrada ✅. Recuérdale a ${cli} que tiene un plazo de ${rec.cliente?.plazo_credito_dias||30} días para pagar a crédito${cxc?` (vence el ${fechaDM(cxc.vencimiento)})`:''}.`];
+}
+function avisoAlmacen(rec,ahora){
+  const g=(rec.guias||[]).find(z=>z.estado==='EMITIDA'&&z.transporte?.paradas);if(!g)return null;
+  const t=g.transporte,ca=estadoCarga(g,ahora),id=String(rec.pedido.id_pedido).slice(0,8).toUpperCase();
+  if(ca.confirmada)return null;
+  return ca.completa?['A'+g.id,`Confírmame si subieron todo el pedido #${id} (${t.cajas} cajas) al camión ${t.vehiculo} con el chofer ${t.conductor}, placa ${t.placa}.`]:['L'+g.id,`La ruta quedó confirmada. Estamos cargando el pedido #${id} en ${t.vehiculo} según el plan de carga ${t.docs?.PC||''}; termina a las ${String(ca.fin).slice(11,16)}.`];
+}
+function avisosChat(){
+  const rec=app.recorrido,p=pedidoActual();if(!rec||!p||app.rol!=='personal'||app.datos?.escenario_pc3)return;
+  const ahora=ahoraSim();setContextoChips({ahora});
+  for(const [mapa,fn,rol] of [[chatsTransporte,avisoTransporte,'agente'],[chatsAlmacen,avisoAlmacen,'agente']]){
+    let a=null;try{a=fn(rec,ahora);}catch{}
+    if(!a)continue;const c=mapa.get(p.id_pedido)||{mensajes:[]};mapa.set(p.id_pedido,c);
+    if(c.ultimoAviso!==a[0]){c.ultimoAviso=a[0];c.mensajes.push({rol,texto:a[1]});}
+  }
+}
+// Acciones del TMS interactivo (botones y chips): cada una deja su rastro en el chat y lleva a la etapa siguiente.
+// Pago al contado: tras la entrega, Finanzas registra el monto exacto, emite la factura y vuelve a Transporte.
+function pagoContadoHtml(rec){
+  if(!rec||rec.pedido?.forma_pago!=='CONTADO'||!(rec.cifras?.entregado>0))return '';
+  const cxc=(rec.cuentas_por_cobrar||[]).find(c=>Number(c.saldo)>0);
+  if((rec.facturas||[]).length&&!cxc)return '';
+  const monto=cxc?Number(cxc.saldo):Math.round(rec.lineas.reduce((t,l)=>t+(l.entregado-l.facturado)*l.precio_unitario*(1-(l.descuento_pct||0)/100),0)*1.18*100)/100;
+  return `<section class="card ef-panel fin-contado"><h2>💵 Pago al contado · pedido #${esc(String(rec.pedido.id_pedido).slice(0,8).toUpperCase())}</h2>
+    <p>El conductor entregó a <b>${esc(rec.cliente?.razon_social||'')}</b>. Registra el monto exacto pagado: se emite la factura electrónica y se cierra el cobro.</p>
+    <div class="fin-accion"><label class="field">Monto pagado (S/)<input id="finMontoContado" type="number" step="0.01" min="0.01" value="${monto.toFixed(2)}"></label>${button('Registrar pago y emitir factura','data-fin-pago-contado','primary')}</div>
+    <small class="ef-muted">Debe coincidir con el total a pagar: ${money(monto)} (incluye IGV).</small></section>`;
+}
+async function accionPlanTMS(tipo,el){
+  const p=pedidoActual(),idp=p.id_pedido,chatT=chatsTransporte.get(idp)||{mensajes:[]};chatsTransporte.set(idp,chatT);
+  const post=async body=>{const d=await api('/api/recorrido',{method:'POST',body:{id_pedido:idp,...body}});app.recorrido=d.seguimiento;return d.resultado;};
+  if(tipo==='vehiculo'){const r=await post({accion:'tms_vehiculo',vehiculo:el.dataset.veh});chatT.mensajes.push({rol:'conductor',texto:`[Botón] Elegir ${el.dataset.veh}`},{rol:'agente',texto:'✅ '+r.mensaje});}
+  if(tipo==='tripulacion'){const ay=document.querySelector('input[name="tmsAyudante"]:checked')?.value||null;const r=await post({accion:'tms_tripulacion',ayudante:ay});chatT.mensajes.push({rol:'conductor',texto:'[Botón] Confirmar tripulación'},{rol:'agente',texto:'✅ '+r.mensaje});}
+  if(tipo==='ruta'){const r=await post({accion:'tms_confirmar_ruta',ruta:el.dataset.ruta});chatT.mensajes.push({rol:'conductor',texto:`[Botón] Confirmar ruta ${el.dataset.ruta}`},{rol:'agente',texto:'✅ '+r.mensaje});
+    const chatA=chatsAlmacen.get(idp)||{mensajes:[]};chatsAlmacen.set(idp,chatA);chatA.mensajes.push({rol:'agente',texto:`🚛 Transporte confirmó vehículo, tripulación y ruta. ${r.mensaje}`});toast('Ruta confirmada: volvemos a Almacén para el despacho.');return elegirVista('ag_almacen');}
+  if(tipo==='carga'){const r=await post({accion:'tms_confirmar_carga',id_guia:el.dataset.guia});const chatA=chatsAlmacen.get(idp)||{mensajes:[]};chatsAlmacen.set(idp,chatA);chatA.mensajes.push({rol:'operario',texto:'[Botón] Sí, todo el pedido está en el camión'},{rol:'agente',texto:'✅ '+r.mensaje});
+    app.tmsSel=el.dataset.guia;toast('Carga confirmada: pasamos a Tránsito GPS.');return elegirVista('ag_transporte');}
+  if(tipo==='entrega'){const g=guiasTMS(app.recorrido).find(z=>z.id===el.dataset.guia),hora=ahoraSim().slice(11,16),quien=app.recorrido.cliente?.contacto||'Encargado de recepción';
+    const d=await api('/api/recorrido',{method:'POST',body:{accion:'confirmar_recepcion',id_pedido:idp,id_guia:g.id,recibido_por:quien,hora}});app.recorrido=d.seguimiento;
+    chatT.mensajes.push({rol:'conductor',texto:`[Botón] Entrega terminada · recibió ${quien} a las ${hora}`});
+    if(d.resultado?.bloqueado){chatT.mensajes.push({rol:'agente',texto:'⛔ '+d.resultado.mensaje});render();return;}
+    if(app.recorrido.pedido.forma_pago==='CONTADO'){toast('Pago al contado: pasamos a Finanzas para confirmar el pago.');fin.tab='pedido';return elegirVista('ag_finanzas');}
+  }
+  render();
+}
 async function enviarTransporte(mensaje){
  const p=pedidoActual();if(!p||!app.recorrido)return;
+ const mt=String(mensaje||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ const veh=mt.match(/\b(veh-0\d)\b/i);if(app.recorrido.tms_plan?.etapa===1&&veh)return run(()=>accionPlanTMS('vehiculo',{dataset:{veh:veh[1].toUpperCase()}}));
+ if(app.recorrido.tms_plan?.etapa===2&&/confirm\w* (?:la )?tripulacion/.test(mt))return run(()=>accionPlanTMS('tripulacion',{dataset:{}}));
+ const gE=guiasTMS(app.recorrido).find(z=>z.transporte?.paradas&&z.estado==='DESPACHADA'&&telemetriaGuia(z,ahoraSim()).estado==='EN_CLIENTE');
+ if(gE&&/(entrega|entregue|entregado|termine)/.test(mt))return run(()=>accionPlanTMS('entrega',{dataset:{guia:gE.id}}));
  const chat=chatsTransporte.get(p.id_pedido)||{mensajes:[]};chatsTransporte.set(p.id_pedido,chat);
  chat.mensajes.push({rol:'conductor',texto:mensaje});render();
  try{const d=await api('/api/recorrido',{method:'POST',body:{accion:'chat_transporte',id_pedido:p.id_pedido,mensaje}});
@@ -309,6 +380,8 @@ async function enviarTransporte(mensaje){
 }
 async function enviarAlmacen(mensaje){
   const p=pedidoActual();if(!p||!app.recorrido||app.rol!=='personal')return;
+  const gC=(app.recorrido.guias||[]).find(z=>z.estado==='EMITIDA'&&z.transporte?.paradas&&!z.transporte.carga_confirmada_sim);
+  if(gC&&estadoCarga(gC,ahoraSim()).completa&&/\b(si|sí|confirm\w*|todo|subieron|cargad\w*)\b/i.test(String(mensaje||'')))return run(()=>accionPlanTMS('carga',{dataset:{guia:gC.id}}));
   const m=String(mensaje||'').trim();if(!m)return;
   const chat=chatsAlmacen.get(p.id_pedido)||{mensajes:[],producto:app.recorrido.picking_guia?.producto||null,bienvenida:{rol:'agente',texto:'Buenos días, Sebastián. 🙂\nTienes un pedido de '+(app.recorrido.cliente?.razon_social||'cliente')+' por '+app.recorrido.cifras.pedido+' cajas:\n'+app.recorrido.lineas.map(l=>(app.datos.productos.find(p=>p.id_producto===l.id_producto)?.nombre||l.id_producto)+': '+l.pedido+' cajas').join('\n')+'\n'+(app.recorrido.picking_guia?.texto||'Consulta la siguiente tarea.')}};chatsAlmacen.set(p.id_pedido,chat);
   chat.mensajes.push({rol:'operario',texto:m});render();
@@ -340,13 +413,14 @@ function render(){
 }
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&redibujoDiferido)setTimeout(render,50);});
 document.addEventListener('close',e=>{if(e.target?.tagName==='DIALOG'&&redibujoDiferido)setTimeout(render,50);},true);
-function renderBase(){menu();if(!app.datos)return;queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
+function renderBase(){menu();if(!app.datos)return;avisosChat();queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
   const v=app.view;
   $('#workspace').innerHTML=(pend.html=barraPendientes())+selectorEscenario()+(v==='cxp'?vistaCxPAbas(app.abas,hUI,{error:comprasError}):v==='compras'?vistaAbas(app.abas,hUI,{ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
   if(v==='ag_finanzas'){const box=$('.fin-chat');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='ag_almacen')montarAlmacen3D();
   if(v==='ag_transporte'&&$('#tmsMapaHost'))montarTMS();
+  if(v==='ag_transporte')rutasPlanAuto();
   if(v==='compras'&&$('#abasMapaHost'))montarMapaAbas($('#abasMapaHost'),app.datos?.maps_key).then(ok=>{if(ok&&app.abas)moverVehiculos(app.abas,ahoraSim());});
 }
 async function accionAbas(body){
@@ -368,12 +442,15 @@ setInterval(async()=>{if(!['compras','cxp','ag_mantenimiento'].includes(app.view
   try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(!enfocado())render();}catch{}},8000);
 // ---- TMS: mapa en vivo, ruta óptima (Google una vez por guía), telemetría con el reloj simulado ----
 const rutasIntentadas=new Set();
+const rutasPlanPedidas=new Set();
+async function rutasPlanAuto(){const x=app.recorrido?.tms_plan;if(app.view!=='ag_transporte'||!x||x.etapa!==3||x.rutas)return;const k=app.recorrido.pedido.id_pedido+x.vehiculo;if(rutasPlanPedidas.has(k))return;rutasPlanPedidas.add(k);
+  try{const alts=await calcularRutasPlan(app.datos?.maps_key,x);const d=await api('/api/recorrido',{method:'POST',body:{accion:'tms_rutas',id_pedido:app.recorrido.pedido.id_pedido,alternativas:alts}});app.recorrido=d.seguimiento;render();}catch(e){rutasPlanPedidas.delete(k);toast('Rutas: '+e.message,true);}}
 async function montarTMS(){
   const g=guiaSeleccionada(app.recorrido,app.tmsSel);if(!g)return;
   if(!await montarMapa($('#tmsMapaHost'),app.datos?.maps_key))return;
   await dibujarGuia(g);
   // Rutas reales: cada guía emitida sin ruta de Google la calcula una vez y el servidor elige la óptima por costo y ventana.
-  for(const x of guiasTMS(app.recorrido).filter(x=>x.estado==='EMITIDA'&&!x.transporte.ruta?.real&&!rutasIntentadas.has(x.id))){
+  for(const x of guiasTMS(app.recorrido).filter(x=>x.estado==='EMITIDA'&&!x.transporte.paradas&&!x.transporte.ruta?.real&&!rutasIntentadas.has(x.id))){
     rutasIntentadas.add(x.id);
     try{const r=await calcularRutasGoogle(app.datos.maps_key,x);if(!r)continue;
       const d=await api('/api/recorrido',{method:'POST',body:{accion:'tms_ruta',id_pedido:app.recorrido.pedido.id_pedido,id_guia:x.id,...r}});
@@ -393,6 +470,9 @@ function actualizarTMS(forzar=false){
   app.tmsMarca=marca;
 }
 setInterval(()=>actualizarTMS(),1000);
+setInterval(()=>{if(!['ag_almacen','ag_transporte'].includes(app.view)||!app.recorrido||app.busy||document.activeElement?.matches?.('textarea,input'))return;
+  let sig='';try{sig=JSON.stringify([avisoTransporte(app.recorrido,ahoraSim())?.[0],avisoAlmacen(app.recorrido,ahoraSim())?.[0]]);}catch{}
+  if(app.sigAvisos!==undefined&&sig!==app.sigAvisos)render();app.sigAvisos=sig;},1500);
 async function accionTMS(accion,extra,mensaje){
   const d=await api('/api/recorrido',{method:'POST',body:{accion,id_pedido:app.recorrido.pedido.id_pedido,...extra}});
   app.recorrido=d.seguimiento;const msg=mensaje(d.resultado);toast(msg);anotarBotonOperativo(accion,app.recorrido.pedido.id_pedido,msg,false);render();
@@ -676,7 +756,11 @@ document.addEventListener('keydown',e=>{
  if(e.target.matches('[data-wms-ubicacion]')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();seleccionarUbicacionWMS(e.target.dataset.wmsUbicacion||'');render();return;}
  if(['chatMessage','finChatMsg'].includes(e.target.id)&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}
 });
-document.addEventListener('click',e=>{const tb=e.target.closest('[data-torre-bit],[data-torre-ir]');if(tb){if(tb.dataset.torreBit){torreUi.bit=tb.dataset.torreBit;render();return;}let f=null;try{f=JSON.parse(tb.dataset.torreFoco||'null');}catch{}return irYUbicar(tb.dataset.torreIr,f);}
+document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-contado]');if(pc)return run(async()=>{const idp=pedidoActual().id_pedido;
+    const d=await api('/api/recorrido',{method:'POST',body:{accion:'pago_contado',id_pedido:idp,monto:Number($('#finMontoContado')?.value)}});app.recorrido=d.seguimiento;await cargarFinanzas();
+    const c=chatsTransporte.get(idp)||{mensajes:[]};chatsTransporte.set(idp,c);c.mensajes.push({rol:'agente',texto:`💵 ${d.resultado.mensaje}`});toast('Pago confirmado: volvemos a Transporte.');await elegirVista('ag_transporte');});
+  const tp=e.target.closest('[data-tms-plan],[data-fin-contado]');if(tp&&!tp.disabled){if(tp.dataset.finContado!==undefined){fin.tab='pedido';return run(()=>elegirVista('ag_finanzas'));}return run(()=>accionPlanTMS(tp.dataset.tmsPlan,tp));}
+  const tb=e.target.closest('[data-torre-bit],[data-torre-ir]');if(tb){if(tb.dataset.torreBit){torreUi.bit=tb.dataset.torreBit;render();return;}let f=null;try{f=JSON.parse(tb.dataset.torreFoco||'null');}catch{}return irYUbicar(tb.dataset.torreIr,f);}
   const pi=e.target.closest('[data-ir-vista],[data-pend-toggle],[data-chat-completar]');if(pi){
     if(pi.dataset.pendToggle!==undefined){pend.abierto=!pend.abierto;pintarPendientes();return;}
     if(pi.dataset.chatCompletar!==undefined){const t=$(pi.dataset.destino);if(t){t.value=pi.dataset.chatCompletar;t.focus();t.setSelectionRange(t.value.length,t.value.length);}return;}

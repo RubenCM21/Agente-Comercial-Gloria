@@ -10,7 +10,9 @@ export const FLOTA_TMS=[
   {id:'VEH-01',tipo:'Furgón refrigerado ligero (3 t)',placa:'B4K-812',kg:3000,cajas:250,m3:10,pallets:3,km_gal:18,frio:true,seco:false},
   {id:'VEH-02',tipo:'Furgón seco mediano (8 t)',placa:'C7M-409',kg:8000,cajas:660,m3:26.4,pallets:8,km_gal:12,frio:false,seco:true},
   {id:'VEH-03',tipo:'Camión bi-temperatura compartimentado (15 t)',placa:'D2P-935',kg:15000,cajas:1250,m3:50,pallets:15,km_gal:9,frio:true,seco:true,bitemp:{frio:400,seco:850}},
-  {id:'VEH-04',tipo:'Tractocamión / tráiler (30 t)',placa:'F9X-104',kg:30000,cajas:2500,m3:100,pallets:30,km_gal:6.5,frio:true,seco:true,unModo:true}
+  {id:'VEH-04',tipo:'Tractocamión / tráiler (30 t)',placa:'F9X-104',kg:30000,cajas:2500,m3:100,pallets:30,km_gal:6.5,frio:true,seco:true,unModo:true},
+  {id:'VEH-05',tipo:'Furgón refrigerado mediano (6 t)',placa:'E3R-217',kg:6000,cajas:500,m3:20,pallets:6,km_gal:14,frio:true,seco:false},
+  {id:'VEH-06',tipo:'Camión seco grande (12 t)',placa:'G5T-388',kg:12000,cajas:1000,m3:40,pallets:12,km_gal:10,frio:false,seco:true}
 ];
 export const PERSONAL_TMS=[
   {id:'OP-TMS-01',nombre:'Fernando Ruiz',rol:'Planificador de Transporte y Torre de Control GPS',funciones:['Aprueba asignaciones manuales','Aprueba desvíos o reprogramaciones por incidentes','Monitorea la flota en vivo']},
@@ -34,7 +36,7 @@ export function asignarFlota(lineas){
   const f=total(lineas.filter(l=>l.id_producto===FRESCA)),s=total(lineas.filter(l=>SECOS.includes(l.id_producto)));
   let mejor=null;
   for(let m=1;m<16;m++){
-    const sub=FLOTA_TMS.filter((_,i)=>m&(1<<i));
+    const sub=FLOTA_TMS.slice(0,4).filter((_,i)=>m&(1<<i));
     for(const modo of ['frio','seco']){
       const caps=sub.map(v=>({v,...capacidad(v,modo)}));
       // Fresca primero en los vehículos solo-frío; el resto en los mixtos. Secos después, respetando el total por vehículo.
@@ -146,6 +148,7 @@ export const INCIDENTES={
 function velBase(P,s){const k=Math.min(P.m.length-1,Math.round(s/P.m.at(-1).s*(P.m.length-1)));const r=P.m[k].rapida;const v=P.vBase*(r?2:1);const ond=Math.sin(s*3.1)*0.12+Math.sin(s*0.7)*0.08;return v*(1+ond);}
 // Telemetría del vehículo a la hora «ahora». t: transporte de la guía (ruta elegida, salida_sim, incidentes, descarga).
 export function telemetria(t,ahora,{cajasPedido=0}={}){
+  if(t?.paradas?.length)return telemetriaParadas(t,ahora);
   const ruta=t?.ruta,veh=FLOTA_TMS.find(v=>v.id===t?.vehiculo)||FLOTA_TMS[1];
   const temp=t?.modo==='seco'?21.5:3.6;
   const base={estado:'PROGRAMADO',km:0,km_total:ruta?.km||0,pct:0,vel:0,transcurrido_min:0,galones:0,temp_c:temp,pos:ruta?.pts?.[0]?{lat:ruta.pts[0][0],lng:ruta.pts[0][1]}:{lat:PLANTA.lat,lng:PLANTA.lng},dir:0,eta:null,descarga:null};
@@ -185,3 +188,55 @@ export function etapaTMS(g,{finanzasOk=true,factura=false}={},tel=null){
   const hechos=[!!g,!!(t.docs?.MC&&finanzasOk),!!(t.ruta?.elegida||t.ruta?.real),!!(tel?.llegada||g?.estado==='ENTREGADA'),!!(g?.estado==='ENTREGADA'&&factura)];
   return {hechos,idx:hechos.findIndex(x=>!x)===-1?5:hechos.findIndex(x=>!x)};
 }
+
+// ---------- Telemetría con varias paradas (camión consolidado) ----------
+// Avanza tramo por tramo con el reloj: en las paradas de otros pedidos descarga el tiempo estimado; en la de nuestro
+// pedido espera la confirmación de entrega (pod_sim) y recién entonces descarga. Un retraso nuestro se suma a las siguientes.
+export function telemetriaParadas(t,ahora){
+  const ruta=t.ruta,veh=FLOTA_TMS.find(v=>v.id===t.vehiculo)||FLOTA_TMS[1],ps=t.paradas;
+  const pts=ruta.pts||decodificar(ruta.poli),acum=[0];for(let i=1;i<pts.length;i++)acum.push(acum[i-1]+distKm(pts[i-1],pts[i]));
+  const esc=(ruta.km||acum.at(-1)||1)/(acum.at(-1)||1),kmParada=[];let c=0;for(const p of ps){c+=p.leg_km;kmParada.push(c);}
+  const iProp=ps.findIndex(p=>p.propio),temp=t.modo==='seco'?21.5:3.6;
+  const pos0={lat:pts[0][0],lng:pts[0][1]};
+  const base={estado:'PROGRAMADO',km:0,km_total:ruta.km,pct:0,pct_pedido:0,vel:0,galones:0,temp_c:temp,pos:pos0,dir:0,eta:null,llegada:null,descarga:null,incidentes_activos:[],
+    paradas:ps.map(p=>({...p,estado:'PENDIENTE'})),proxima:ps[0]?{cliente:ps[0].cliente,distrito:ps[0].distrito,orden:1}:null};
+  if(!t.salida_sim||String(ahora)<t.salida_sim)return base;
+  const inc=(t.incidentes||[]).filter(i=>String(i.inicio)<=String(ahora)),t0=aMin(t.salida_sim),tf=aMin(ahora);
+  const activo=(i,x)=>aMin(i.inicio)<=x&&(i.tipo==='ACCIDENTE'?!(i.aprobado&&aMin(i.aprobado)<=x):i.tipo==='LLUVIA'?true:x<aMin(i.inicio)+INCIDENTES[i.tipo].dur);
+  const pod=t.pod_sim&&String(t.pod_sim)<=String(ahora)?aMin(t.pod_sim):null;
+  let tm=t0,s=0,gal=0,leg=0,estado='EN_RUTA',vel=0,hasta=null,llegadaProp=null,descProp=null;const est=ps.map(p=>({...p,estado:'PENDIENTE'}));
+  const dt=0.25;
+  while(tm<tf&&leg<ps.length){
+    if(hasta!==null){ // detenido en una parada
+      if(tm>=hasta){est[leg].estado='ENTREGADA';est[leg].salida_real=deMin(hasta);leg++;hasta=null;estado='EN_RUTA';continue;}
+      tm=Math.min(tf,hasta);vel=0;continue;}
+    const p=ps[leg],act=inc.filter(i=>activo(i,tm));
+    let v=p.leg_km/Math.max(1,p.leg_min)*60*(1+Math.sin(s*3.1)*0.15),cons=1;
+    for(const i of act){const d=INCIDENTES[i.tipo];if(d.factor)v*=d.factor;if(d.vel)v=Math.min(v,i.tipo==='TRAFICO'?d.vel[0]+((Math.sin(tm)+1)/2)*(d.vel[1]-d.vel[0]):d.vel[0]);cons=Math.max(cons,d.consumo);}
+    const desvio=inc.find(i=>i.tipo==='ACCIDENTE'&&i.aprobado&&aMin(i.aprobado)<=tm);if(desvio)v*=desvio.factor_desvio||0.85;
+    estado=act.some(i=>i.tipo==='ACCIDENTE')?'DESVIO_INCIDENTE':act.length?'EN_RUTA_INCIDENTE':'EN_RUTA';
+    const ds=v*dt/60;s=Math.min(kmParada[leg],s+ds);gal+=ds/veh.km_gal*cons;tm+=dt;vel=v;
+    if(s>=kmParada[leg]-1e-9){est[leg].llegada_real=deMin(tm);
+      if(p.propio){llegadaProp=tm;
+        if(pod===null){estado='EN_CLIENTE';est[leg].estado='EN_CLIENTE';tm=tf;vel=0;break;}
+        const ini=Math.max(tm,pod);descProp={ini,fin:ini+p.descarga_min};est[leg].estado='EN_DESCARGA';hasta=descProp.fin;tm=Math.min(tf,ini);}
+      else{est[leg].estado='EN_DESCARGA';hasta=tm+p.descarga_min;}
+      estado='EN_DESCARGA_PARADA';}
+  }
+  if(hasta!==null&&tm>=hasta&&leg<ps.length){est[leg].estado='ENTREGADA';est[leg].salida_real=deMin(hasta);leg++;hasta=null;estado='EN_RUTA';}
+  const p=puntoKm(pts,acum,s/esc);
+  // ETA de cada parada pendiente: desde ahora a la velocidad prevista + descargas intermedias.
+  let tEta=tf+(hasta!==null?Math.max(0,hasta-tf):0),sEta=s;
+  for(let k=leg+(hasta!==null?1:0);k<ps.length;k++){const q=ps[k],kmR=kmParada[k]-sEta,vel0=q.leg_km/Math.max(1,q.leg_min)*60;tEta+=kmR/Math.max(5,vel0)*60;sEta=kmParada[k];
+    est[k].eta=deMin(tEta);if(est[k].estado==='PENDIENTE')tEta+=q.propio&&pod===null?q.descarga_min:q.descarga_min;}
+  const iSig=est.findIndex(x=>['PENDIENTE','EN_CLIENTE','EN_DESCARGA'].includes(x.estado));
+  const prop=est[iProp],kmProp=kmParada[iProp];
+  const r={...base,estado,km:r1x(s),pct:Math.min(100,Math.round(100*s/ruta.km)),pct_pedido:Math.min(100,Math.round(100*Math.min(s,kmProp)/kmProp)),vel:Math.round(vel),galones:Math.round(gal*100)/100,
+    transcurrido_min:Math.round(tf-t0),pos:{lat:p.pt[0],lng:p.pt[1]},dir:p.dir,paradas:est,incidentes_activos:inc.filter(i=>activo(i,tf)).map(i=>i.tipo),
+    eta:prop.llegada_real||prop.eta||null,llegada:llegadaProp!==null?deMin(llegadaProp):null,
+    proxima:iSig>=0?{orden:iSig+1,cliente:est[iSig].cliente,distrito:est[iSig].distrito,eta:est[iSig].llegada_real||est[iSig].eta,km_restante:r1x(Math.max(0,kmParada[iSig]-s)),propio:est[iSig].propio}:null};
+  if(descProp){const dur=descProp.fin-descProp.ini,pct=Math.min(100,Math.max(0,Math.round(100*(tf-descProp.ini)/dur)));r.descarga={inicio:deMin(descProp.ini),fin:deMin(descProp.fin),min:dur,pct,completa:tf>=descProp.fin};if(r.estado!=='EN_RUTA'&&!r.descarga.completa)r.estado='EN_DESCARGA';else if(r.descarga.completa&&leg>=ps.length)r.estado='RUTA_COMPLETA';}
+  if(leg>=ps.length&&hasta===null)r.estado='RUTA_COMPLETA';
+  return r;
+}
+const r1x=n=>Math.round(n*10)/10;

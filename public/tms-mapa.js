@@ -2,7 +2,7 @@
 // incidentes y el camión moviéndose sobre la polilínea según el reloj de la simulación.
 // El mapa se crea una sola vez por página y se reutiliza entre redibujos (no consume cupo extra).
 import {cargarGoogle} from './mapas.js?v=3';
-import {PLANTA,decodificar,INCIDENTES} from './tms-modelo.js?v=1';
+import {PLANTA,decodificar,INCIDENTES} from './tms-modelo.js?v=2';
 
 let M=null;
 const COLORES=['#b91c2b','#2563eb','#7c3aed'];
@@ -33,11 +33,13 @@ export async function dibujarGuia(g){
   limpiar(M.lineas);limpiar(M.marcas);
   const {Polyline}=await M.maps.importLibrary('maps'),{LatLngBounds}=await M.maps.importLibrary('core');
   const lim=new LatLngBounds();lim.extend(PLANTA);
-  const alts=r.alternativas?.length?r.alternativas:[{id:r.id||'R1',pts:r.pts,poli:r.poli}];
+  const alts=t.paradas?[{id:r.id,pts:r.pts,poli:r.poli}]:r.alternativas?.length?r.alternativas:[{id:r.id||'R1',pts:r.pts,poli:r.poli}];
+  // Varias paradas: un marcador numerado por cliente (el pedido seleccionado en rojo).
+  for(const p of t.paradas||[]){if(p.lat==null)continue;M.marcas.push(new M.Marker({map:M.mapa,position:{lat:p.lat,lng:p.lng},title:p.cliente,content:pin(`${p.orden}. ${p.propio?'📦 '+p.cliente:p.cliente}`,p.propio?'#b91c2b':'#475569'),zIndex:p.propio?30:20}));lim.extend({lat:p.lat,lng:p.lng});}
   alts.forEach((a,i)=>{const pts=(a.pts||decodificar(a.poli)).map(([lat,lng])=>({lat,lng}));pts.forEach(p=>lim.extend(p));const sel=a.id===r.id;
     M.lineas.push(new Polyline({map:M.mapa,path:pts,strokeColor:sel?'#b91c2b':COLORES[(i+1)%3],strokeOpacity:sel?0.95:0.4,strokeWeight:sel?7:4,zIndex:sel?10:1}));});
   if(r.tramo_consolidado?.poli){const pts=decodificar(r.tramo_consolidado.poli).map(([lat,lng])=>({lat,lng}));M.lineas.push(new Polyline({map:M.mapa,path:pts,strokeColor:'#16a34a',strokeOpacity:0.8,strokeWeight:4,icons:[{icon:{path:'M 0,-1 0,1',strokeOpacity:1,scale:3},offset:'0',repeat:'14px'}]}));}
-  if(r.dest){M.marcas.push(new M.Marker({map:M.mapa,position:r.dest,title:r.destino,content:pin('📦 Cliente','#b91c2b')}));lim.extend(r.dest);}
+  if(r.dest&&!t.paradas){M.marcas.push(new M.Marker({map:M.mapa,position:r.dest,title:r.destino,content:pin('📦 Cliente','#b91c2b')}));lim.extend(r.dest);}
   const c=t.consolidado;if(c?.lat){M.marcas.push(new M.Marker({map:M.mapa,position:{lat:c.lat,lng:c.lng},title:c.cliente,content:pin('➕ Parada consolidada','#16a34a')}));lim.extend({lat:c.lat,lng:c.lng});}
   // Incidentes en el punto del recorrido donde ocurrieron.
   const ruta=alts.find(a=>a.id===r.id)||alts[0],pts=ruta?.pts||decodificar(ruta?.poli);

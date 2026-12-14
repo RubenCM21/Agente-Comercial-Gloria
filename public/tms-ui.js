@@ -1,8 +1,9 @@
-import {chipsHtml,sugerenciasTransporte} from './chat-sugerencias.js?v=1';
+import {chipsHtml,sugerenciasTransporte} from './chat-sugerencias.js?v=2';
 // Vista del TMS (Transporte y Distribución): 5 etapas por camión, mapa en vivo, tarjeta ejecutiva, interior del camión,
 // «Más detalle» y chat del conductor / torre de control. La telemetría se calcula con el reloj de la simulación.
-import {ETAPAS_TMS,etapaTMS,telemetria,FLOTA_TMS,PERSONAL_TMS,INCIDENTES,CAJAS_PALLET,minutosDescarga,leerVentana} from './tms-modelo.js?v=1';
+import {ETAPAS_TMS,etapaTMS,telemetria,FLOTA_TMS,PERSONAL_TMS,INCIDENTES,CAJAS_PALLET,minutosDescarga,leerVentana} from './tms-modelo.js?v=2';
 import {generarCodigoDoc} from './wms-modelo.js?v=2';
+import {htmlPlanTMS,htmlParadas,ETAPAS_PLAN,estadoCarga} from './tms-plan-ui.js?v=1';
 
 const COLOR_PROD={'PRD-001':'#2563eb','PRD-002':'#d97706','PRD-003':'#0891b2'};
 const hhmm=x=>String(x||'').slice(11,16)||'—';
@@ -57,9 +58,10 @@ function docs(g,rec){
 export function vistaTMS(rec,h,n,chat,ui={}){
   const e=h.esc,gs=guiasTMS(rec),g=guiaSeleccionada(rec,ui.sel),ahora=ui.ahora;
   const head=h.head('🚚','Transporte y Distribución · TMS','Raciemsa / DEPRODECA · flota, ruta óptima con Google Maps, tránsito en vivo, descarga y POD');
-  const mensajes=[{rol:'agente',texto:g?`Torre de control: ${gs.length} camión(es) para ${rec.cliente?.razon_social||'el cliente'}. Puedes escribir «¿Dónde estás?», «Ya salí», «Tráfico pesado», «Aprobar desvío», «Confirmar pago contra entrega» o «Entregado a Juan Pérez a las 10:30».`:'Torre de control lista. Esperamos el embalaje de Almacén.'},...(chat?.mensajes||[])]
+  const mensajes=[{rol:'agente',texto:g?`Torre de control: ${gs.length} camión(es) para ${rec.cliente?.razon_social||'el cliente'}. Puedes escribir «¿Dónde estás?», «Ya salí», «Tráfico pesado», «Aprobar desvío», «Confirmar pago contra entrega» o «Entregado a Juan Pérez a las 10:30».`:''+(rec.tms_plan?'Torre de control lista: Almacén ya embaló el pedido. Planifiquemos el traslado.':'Torre de control lista. Esperamos el embalaje de Almacén.')},...(chat?.mensajes||[])]
     .map(m=>`<div class="chat-row ${m.rol==='conductor'?'client':''}">${m.rol==='conductor'?'':'<div class="avatar">T</div>'}<div class="bubble">${e(m.texto)}</div></div>`).join('');
   const chatHtml=`<section class="card ef-panel ef-wms-chat"><h2>Chat · conductor y torre de control</h2><div class="chat-messages">${mensajes}</div>${chipsHtml(sugerenciasTransporte(rec),'data-transporte-msg',h,{destino:'#transporteChatForm textarea'})}<form class="composer" id="transporteChatForm"><textarea name="mensaje" required maxlength="500" aria-label="Mensaje al conductor" placeholder="Ej. Entregado a Juan Pérez a las 10:30"></textarea><button type="submit" aria-label="Enviar mensaje">➤</button></form></section>`;
+  if(!g&&rec.tms_plan)return head+htmlPlanTMS(rec,h,ui)+chatHtml;
   if(!g){
     const listo=rec.embalaje&&rec.carga_pendiente;
     const ventanaCliente=rec.cliente?.ventana_desde?`${rec.cliente.ventana_desde}–${rec.cliente.ventana_hasta}`:null;
@@ -77,7 +79,16 @@ export function vistaTMS(rec,h,n,chat,ui={}){
     pendDesvio&&`<div class="notice warn"><b>Riesgo para la ventana ${e(t.ventana)}</b> · ETA ${e(t.eta_actual)}. Comercial fue alertado. Fernando Ruiz (OP-TMS-01) debe aprobar el desvío o la reprogramación. ${h.button('Aprobar desvío','data-tms-accion="aprobar" data-guia="'+e(g.id)+'"','primary sm')}</div>`].filter(Boolean).join('');
   // Siguiente paso del camión seleccionado.
   let paso;
-  if(g.estado==='EMITIDA')paso=!finOk?'<p>Salida bloqueada hasta la validación de Finanzas.</p>':t.ruta?.real?`<p>Ruta óptima ${e(t.ruta.id)} · ${e(t.ruta.via)} · salida ${e(t.hora_salida)} · ETA ${e(t.eta_prevista)}. Al confirmar la salida se descuenta el stock en Almacén.</p>${t.ruta.coordinar_ventana?'':h.button('Confirmar salida','data-rec="salida_guia" data-guia="'+e(g.id)+'"','primary')}`:'<p>Calculando rutas reales con tráfico en Google Maps…</p>';
+  const conParadas=!!t.paradas,ca=conParadas?estadoCarga(g,ahora):null,prop=conParadas?tel.paradas?.find(p=>p.propio):null,cobrado=(rec.cuentas_por_cobrar||[]).length&&(rec.cuentas_por_cobrar||[]).every(c=>Number(c.saldo)<=0);
+  if(conParadas){
+    if(g.estado==='EMITIDA')paso=!ca.confirmada?`<p>Almacén está cargando el pedido en ${e(t.vehiculo)} (${ca.pct} %, termina ${hhmm(ca.fin)}). Pedro Salazar confirmará cuando todo esté arriba.</p>${h.button('Ir a Almacén · despacho →','data-view="ag_almacen"','outline sm')}`
+      :!finOk?'<p>Salida bloqueada hasta que Finanzas valide el adelanto.</p>':`<p>Todo el pedido está cargado. Confirma la partida para registrar la hora de salida (salida prevista ${e(t.hora_salida)}).</p>${h.button('🚦 Confirmar partida','data-rec="salida_guia" data-guia="'+e(g.id)+'"','primary')}`;
+    else if(g.estado==='DESPACHADA'&&tel.estado!=='EN_CLIENTE')paso=`<p>En tránsito: tu pedido va al ${tel.pct_pedido} % de su tramo · llegada estimada ${hhmm(tel.eta)}.${tel.proxima?` Próxima parada: ${tel.proxima.orden}. ${e(tel.proxima.cliente)} (a ${tel.proxima.km_restante} km).`:''}</p>`;
+    else if(g.estado==='DESPACHADA')paso=`<p>El camión llegó a <b>${e(rec.cliente?.razon_social||'')}</b>. Confirma cuando termines de entregar las ${t.cajas} cajas a ${e(rec.cliente?.contacto||'la persona encargada')}.</p>${h.button('✅ Entrega terminada','data-tms-plan="entrega" data-guia="'+e(g.id)+'"','primary')}`;
+    else paso=contra?(cobrado?`<p>✅ Pago confirmado. Entrega a ${e(rec.cliente?.razon_social||'')} exitosa. El camión sigue con sus demás paradas.</p>`:`<p>Pago al contado: Finanzas debe registrar el monto exacto para emitir la factura.</p>${h.button('Ir a Finanzas · registrar pago →','data-fin-contado="1"','primary sm')}`)
+      :`<p>✅ Entrega registrada. ${e(rec.cliente?.razon_social||'El cliente')} paga a crédito (${rec.cliente?.plazo_credito_dias||30} días). ${factura?'Factura emitida.':'Finanzas emite la factura electrónica.'}</p>${factura?'':h.button('Ir a Finanzas →','data-view="ag_finanzas"','outline sm')}`;
+  }
+  else if(g.estado==='EMITIDA')paso=!finOk?'<p>Salida bloqueada hasta la validación de Finanzas.</p>':t.ruta?.real?`<p>Ruta óptima ${e(t.ruta.id)} · ${e(t.ruta.via)} · salida ${e(t.hora_salida)} · ETA ${e(t.eta_prevista)}. Al confirmar la salida se descuenta el stock en Almacén.</p>${t.ruta.coordinar_ventana?'':h.button('Confirmar salida','data-rec="salida_guia" data-guia="'+e(g.id)+'"','primary')}`:'<p>Calculando rutas reales con tráfico en Google Maps…</p>';
   else if(g.estado==='DESPACHADA'&&!tel.llegada)paso=`<p>En tránsito: ${tel.km} de ${tel.km_total} km (${tel.pct} %). ETA ${hhmm(tel.eta)}.</p>`;
   else if(g.estado==='DESPACHADA'&&!tel.descarga?.completa)paso=`<p>Descargando pallet por pallet: ${tel.descarga.pct} % (termina ${hhmm(tel.descarga.fin)}).</p>${contra&&!pagoOk?h.button('Confirmar pago contra entrega recibido','data-tms-accion="pago" data-guia="'+e(g.id)+'"','outline'):''}`;
   else if(g.estado==='DESPACHADA')paso=contra&&!pagoOk?`<p>Pago contra entrega: el conductor debe confirmar el pago antes del POD.</p>${h.button('Confirmar pago contra entrega recibido','data-tms-accion="pago" data-guia="'+e(g.id)+'"','primary')}`
@@ -98,10 +109,10 @@ export function vistaTMS(rec,h,n,chat,ui={}){
     <h3>Lotes transportados</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Pallet</th><th>Producto</th><th>Lote</th><th>Cajas</th><th>Descarga</th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}</td><td>${e(n[p.producto]||p.producto)}</td><td>${e(p.lote)}</td><td>${p.cajas}</td><td>${i>=ps.length-desc?h.badge('Entregado','success'):tel?.descarga?h.badge('En camión','warn'):h.badge('En camión','neutral')}</td></tr>`).join('')}</tbody></table></div>
     <h3>Historial de eventos</h3><ul class="tms-eventos">${eventos.map(b=>`<li><span>${e(String(b.ahora_sim||b.creado_en||'').slice(5,16).replace('T',' '))}</span>${e(b.accion)}</li>`).join('')||'<li>Sin eventos.</li>'}</ul>
     <h3>Documentos</h3><div class="tms-docs">${docs(g,rec).map(([p,c,nombre,ok])=>`<div class="${ok?'ok':'pend'}"><b>${e(c)}</b><span>${e(nombre)}</span>${h.badge(ok?'Emitido':'Pendiente',ok?'success':'neutral')}</div>`).join('')}</div></details>`;
-  return head+(ui.historico?`<div class="wms-historico" style="margin-bottom:12px"><b>Modo histórico · ${e(String(ahora).slice(11,16))}</b> El camión, la descarga, el POD y la factura se muestran como estaban a esta hora. No se puede operar hasta volver al presente simulado (control de fecha/hora en Almacén).</div>`:'')+`<section class="card tms-top"><div class="tms-top-fila"><div class="wms-etapas">${ETAPAS_TMS.map((s,i)=>`<span class="${et.hechos[i]?'done':''} ${i===et.idx?'actual':''}">${i+1} · ${s}</span>`).join('')}</div>${selector}</div>
+  return head+(ui.historico?`<div class="wms-historico" style="margin-bottom:12px"><b>Modo histórico · ${e(String(ahora).slice(11,16))}</b> El camión, la descarga, el POD y la factura se muestran como estaban a esta hora. No se puede operar hasta volver al presente simulado (control de fecha/hora en Almacén).</div>`:'')+`<section class="card tms-top"><div class="tms-top-fila"><div class="wms-etapas">${conParadas?ETAPAS_PLAN.map((s,i)=>{const k=g.estado==='EMITIDA'?3:g.estado==='DESPACHADA'?(tel.estado==='EN_CLIENTE'||tel.descarga?5:4):(cobrado||!contra?6:5);return `<span class="${i<k?'done':''} ${i===k?'actual':''}">${i+1} · ${s}</span>`;}).join(''):ETAPAS_TMS.map((s,i)=>`<span class="${et.hechos[i]?'done':''} ${i===et.idx?'actual':''}">${i+1} · ${s}</span>`).join('')}</div>${selector}</div>
     <div class="wms-siguiente"><small>SIGUIENTE PASO · ${e(g.numero)}</small>${paso}</div>${alertas}</section>
     <div class="tms-grid"><section class="card tms-mapa-card"><div class="tms-incidentes"><small>TORRE DE CONTROL · SIMULAR</small>${incid}</div><div id="tmsMapaHost" class="tms-mapa-host"></div></section>${card}</div>
-    ${detalle}${chatHtml}<dialog class="wms-modal tms-modal" id="tmsModal"></dialog>`;
+    ${conParadas?htmlParadas(g,tel,h):''}${detalle}${chatHtml}<dialog class="wms-modal tms-modal" id="tmsModal"></dialog>`;
 }
 export function kpis(tel,g){
   const t=g.transporte,est=ESTADO_TXT[tel?.estado]||tel?.estado||'—';

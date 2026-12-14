@@ -1,4 +1,4 @@
-import {chipsHtml} from './chat-sugerencias.js?v=1';
+import {chipsHtml} from './chat-sugerencias.js?v=2';
 // Finanzas Operativas y Gerenciales. Pestaña A: finanzas generales (KPIs, P&L, presupuesto, tesorería CxC/CxP).
 // Pestaña B: radiografía financiera del pedido (cascada, costeo por producto, WMS/TMS, flujo del dinero y asiento PCGE).
 import {economiaPedido,flujoPedido,asientoPedido,BASE,FIJOS,PRESUPUESTO_MES,CAJA_INICIAL,WMS_CAJA,MARGEN_MINIMO,PRECIO_LISTA,NOMBRE_PRD} from './fin-modelo.js?v=2';

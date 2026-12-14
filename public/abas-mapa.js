@@ -3,7 +3,7 @@
 // avanzando con el reloj de la simulación. Cada ruta origen → planta se pide a Google una sola vez por navegador
 // (con tráfico, ruta óptima) y se guarda en localStorage para no gastar cupo.
 import {cargarGoogle} from './mapas.js?v=3';
-import {decodificar} from './tms-modelo.js?v=1';
+import {decodificar} from './tms-modelo.js?v=2';
 import {CALS_HUACHIPA,PROVEEDORES,PLANTA_HUACHIPA,CENTRO_MAPA} from './abas-modelo.js?v=3';
 import {cisternasAhora,ocsAhora} from './abas-ui.js?v=4';
 

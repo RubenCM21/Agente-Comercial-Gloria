@@ -3,7 +3,7 @@
 // Separación NIIF / PCGE: COSTOS de producción (inventariables → Costo de Ventas) vs. GASTOS operativos (OPEX).
 import {INSUMOS,BOM_ABAS,CONSUMO_PLANTA_L_H} from './abas-modelo.js?v=3';
 import {mantenimientos} from './produccion-plan.js?v=6';
-import {costoRuta,FLOTA_TMS,DIESEL_GALON,COSTO_HORA_TRIPULACION} from './tms-modelo.js?v=1';
+import {costoRuta,FLOTA_TMS,DIESEL_GALON,COSTO_HORA_TRIPULACION} from './tms-modelo.js?v=2';
 
 export const IGV=0.18,IR=0.295,MARGEN_MINIMO=0.18;
 // Precio lista mayorista / canal moderno de referencia FP&A (por caja, sin IGV).
