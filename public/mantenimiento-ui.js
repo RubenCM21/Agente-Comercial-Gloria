@@ -2,7 +2,7 @@
 // y calendario mensual por máquina. Reloj operativo: fecha de la simulación + hora actual de Lima.
 import {LINEAS_OP,MTTO_SEMANAL,MTTO_MENSUAL,mantenimientos,estadoOT,detalleMaquinas,sumarDiasISO,aMin,horaDe} from './produccion-plan.js?v=4';
 import {svgMaquina} from './maquinas-svg.js?v=1';
-import {ahoraOperativo} from './produccion-ui.js?v=5';
+import {ahoraOperativo,avisoSimulada} from './produccion-ui.js?v=6';
 
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const DIAS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],DIAS_C=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
@@ -89,7 +89,7 @@ function contenido(){
   const conPlan=lista.filter(e=>planesDe(e.codigo).length),sinPlan=lista.filter(e=>!planesDe(e.codigo).length);
   const chips=['TODAS',...Object.keys(AREAS)].map(a=>`<button type="button" class="mt-chip ${estado.area===a?'sel':''}" data-mt-area="${a}">${a==='TODAS'?'Todas las áreas':esc(AREAS[a])}</button>`).join('');
   return `${h.head('🛠','Mantenimiento de planta','Calendario de mantenimiento preventivo e inspecciones por condición, horarios y rendimiento de cada máquina.')}
-  <div class="card pp-reloj"><div><small>RELOJ OPERATIVO</small><b data-reloj-op>${DIAS[diaSem(ahora)]} ${dmy(ahora)} · ${ahora.slice(11,19)}</b></div><div><small>PLAN</small><b>${MTTO_SEMANAL.length} semanales · ${MTTO_MENSUAL.length} mensuales</b></div><div><small>REGLA</small><b>Las OP no se cruzan con mantenimiento ni liberación</b></div></div>
+  <div class="card pp-reloj"><div><small>RELOJ OPERATIVO</small><b data-reloj-op>${DIAS[diaSem(ahora)]} ${dmy(ahora)} · ${ahora.slice(11,19)}</b>${avisoSimulada(fecha)}</div><div><small>PLAN</small><b>${MTTO_SEMANAL.length} semanales · ${MTTO_MENSUAL.length} mensuales</b></div><div><small>REGLA</small><b>Las OP no se cruzan con mantenimiento ni liberación</b></div></div>
   ${calendarioSemanal(fecha,ahora)}
   <h2 class="section-title">Máquinas y equipos</h2><div class="mt-chips">${chips}</div>
   <div class="mt-maqs">${conPlan.map(e=>tarjeta(e,mes,planes,ahora)).join('')}</div>

@@ -123,6 +123,16 @@ export function horarioEnDia(producto,cajas,fecha,ops=[],{excluir=null,desde=nul
   }
   return null;
 }
+// Horario compatible más cercano a una hora objetivo (busca a ±5 min hasta 3 h), sin salir de ese día.
+export function horarioCerca(producto,cajas,objetivo,ops=[]){
+  const dia=String(objetivo).slice(0,10),base=Math.round(aMin(objetivo)/5)*5;
+  for(let k=0;k<=36;k++)for(const sig of k?[1,-1]:[1]){
+    const inicio=deMin(base+sig*k*5);
+    if(inicio.slice(0,10)!==dia||tiemposOP(producto,cajas,inicio).fin.slice(0,10)!==dia)continue;
+    if(!conflictos(producto,cajas,inicio,ops).length)return {...tiemposOP(producto,cajas,inicio),fecha:dia};
+  }
+  return null;
+}
 // Estado de una OP según el reloj operativo (fecha y hora actuales).
 export function estadoOP(op,ahora){
   const t=aMin(ahora),ini=aMin(op.inicio),fin=aMin(op.fin),rec=aMin(op.recepcion_fin||op.fin),disp=aMin(op.disponible||op.disponible_estimado);

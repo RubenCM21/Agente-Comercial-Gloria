@@ -13,6 +13,8 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&
 const hms=iso=>{if(!iso)return '—';const t=String(iso).slice(11,19);return t.endsWith(':00')?t.slice(0,5):t;};
 const dmy=iso=>{const d=String(iso||'').slice(0,10).split('-');return d.length===3?`${d[2]}/${d[1]}/${d[0]}`:'—';};
 const fh=iso=>iso?`${dmy(iso)} ${hms(iso)}`:'—';
+// Días que la simulación va por delante de hoy (fecha real de Lima).
+export function avisoSimulada(fecha){const real=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const n=Math.round((Date.parse(fecha+'T12:00:00Z')-Date.parse(real+'T12:00:00Z'))/864e5);return n>0?`<span class="pp-simulada">Fecha simulada · ${n} día${n>1?'s':''} adelante de hoy</span>`:'';}
 const DIAS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 const diaNombre=iso=>DIAS[new Date(String(iso).slice(0,10)+'T12:00:00Z').getUTCDay()];
 const dur=min=>{const s=Math.round(min*60),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return `${h?h+' h ':''}${m} min${r?` ${r} s`:''}`;};
@@ -51,7 +53,7 @@ export function vistaProduccion(datos,h,fecha){
       <td><button type="button" class="btn sm secondary" data-op-detalle="${esc(op.id_plan)}">Detalle</button></td></tr>`;
   }).join('');
   return `${h.head('▥','Producción · Órdenes de producción','Programación de las OP, su avance y sus documentos hasta la entrega del lote a almacén.')}
-  <div class="card pp-reloj"><div><small>RELOJ OPERATIVO</small><b data-reloj-op>${diaNombre(ahora)} ${dmy(ahora)} · ${String(ahora).slice(11,19)}</b></div><div><small>HORIZONTE</small><b>${HORIZONTE_DIAS} días</b></div><div><small>DOCUMENTOS POR OP</small><b>OP · SEM · RFC · ICO · TRP</b></div></div>
+  <div class="card pp-reloj"><div><small>RELOJ OPERATIVO</small><b data-reloj-op>${diaNombre(ahora)} ${dmy(ahora)} · ${String(ahora).slice(11,19)}</b>${avisoSimulada(fecha)}</div><div><small>HORIZONTE</small><b>${HORIZONTE_DIAS} días</b></div><div><small>DOCUMENTOS POR OP</small><b>OP · SEM · RFC · ICO · TRP</b></div></div>
   <div class="pp-kpis">${resumen}</div>
   <div class="table-wrap pp-tabla"><table class="data-table"><thead><tr><th>OP · Lote</th><th>Producto · Línea</th><th>Horario</th><th>Cajas plan.</th><th>Fabricadas</th><th>Estado OP</th><th>Avance</th><th>Documentos</th><th></th></tr></thead><tbody>${filas||'<tr><td colspan="9">No hay OP programadas.</td></tr>'}</tbody></table></div>
   <div class="pd-leyenda"><span class="pd-chip pend">·</span>Pendiente<span class="pd-chip gen">·</span>Generado<span class="pd-chip act">·</span>En actualización<span class="pd-chip ok">·</span>Completado</div>
