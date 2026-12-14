@@ -40,3 +40,17 @@ test('MRP propone por lote económico cuando el proyectado a 48 h baja del reord
   const d={inicio:'2026-12-15T00:00:00',ops:muchas,ocs:[],cisternas:[]},p=propuestasMRP(inventario(d,'2026-12-15T09:00:00'),d,'2026-12-15T09:00:00');
   assert.deepEqual(p.ocs.map(x=>[x.insumo,x.cantidad]),[['INS-LATA',15000]]);
 });
+
+test('DeepSeek solo puede proponer comandos permitidos y con los datos que escribió el usuario',async()=>{
+  const {comandoValido,interpretarAbas}=await import('../lib/ia-abastecimiento.js');
+  assert.ok(comandoValido('Aprobar OC-2026-001','oye, aprueba la 001 de latas'));
+  assert.ok(comandoValido('Recibir OC-2026-003: 4800 conformes, 200 dañadas','llegaron las cajas de la 003, 4800 buenas y 200 aplastadas'));
+  assert.ok(!comandoValido('Recibir OC-2026-003: 5000 conformes, 0 dañadas','llegaron las cajas de la 003'),'no inventa cantidades');
+  assert.ok(!comandoValido('Borrar todo','borra todo'));
+  assert.ok(comandoValido('Aprobar cisterna CIS-001','la cisterna 1 está bien, apruébala'));
+  // Sin clave: el chat sigue con reglas.
+  assert.equal((await interpretarAbas('hola',{},{env:{}})).motor,'reglas');
+  // Con clave: usa la respuesta JSON del modelo y descarta un comando inválido.
+  const pedir=async()=>({ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({comando:'Facturar OC-2026-004 ref F001-9999',respuesta:'Falta la referencia'})}}]})});
+  const r=await interpretarAbas('factura la 004',{},{env:{DEEPSEEK_API_KEY:'x'},pedir});assert.equal(r.comando,null);assert.equal(r.respuesta,'Falta la referencia');
+});

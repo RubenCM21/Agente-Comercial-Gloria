@@ -24,10 +24,10 @@ export const CONSUMO_PLANTA_L_H=1200;
 export const SILOS=[['MP-01',30000],['MP-03',30000],['MP-05',30000],['MP-07',30000]];
 export const PLANTA_HUACHIPA={nombre:'Planta Huachipa (Av. La Capitana 190, Lurigancho-Chosica)',lat:-12.0053247,lng:-76.9062706};
 export const CALS=[
-  {id:'CAL-HUA',nombre:'CAL Huacho / Huaura',dir:'Panamericana Norte Km 148, Huaura, Lima',lat:-11.0700,lng:-77.6100,km:165,min:160,litros:28000},
-  {id:'CAL-CAN',nombre:'CAL Cañete / San Vicente',dir:'Panamericana Sur Km 144, San Vicente de Cañete',lat:-13.0750,lng:-76.3850,km:155,min:145,litros:28000},
-  {id:'CAL-LUR',nombre:'CAL Lurín / Pachacámac',dir:'Antigua Panamericana Sur Km 35, Lurín',lat:-12.2780,lng:-76.8700,km:48,min:70,litros:20000},
-  {id:'CAL-TRU',nombre:'Planta concentradora Trujillo',dir:'Panamericana Norte Km 558, Moche, Trujillo',lat:-8.1700,lng:-79.0100,km:565,min:510,litros:32000}
+  {id:'CAL-HUA',nombre:'CAL Huacho / Huaura',dir:'Panamericana Norte Km 148, Huaura, Lima',lat:-11.1067,lng:-77.6050,km:165,min:160,litros:28000},
+  {id:'CAL-CAN',nombre:'CAL Cañete / San Vicente',dir:'Panamericana Sur Km 144, San Vicente de Cañete',lat:-13.0751,lng:-76.3835,km:155,min:145,litros:28000},
+  {id:'CAL-LUR',nombre:'CAL Lurín / Pachacámac',dir:'Antigua Panamericana Sur Km 35, Lurín',lat:-12.2736,lng:-76.8689,km:48,min:70,litros:20000},
+  {id:'CAL-TRU',nombre:'Planta concentradora Trujillo',dir:'Panamericana Norte Km 558, Moche, Trujillo',lat:-8.1116,lng:-79.0288,km:565,min:510,litros:32000}
 ];
 export const OPERARIOS_ABAS=[
   {id:'OP-ABA-01',nombre:'Valeria Soto',rol:'Jefa de Planeamiento MRP y Compras',funciones:['Aprueba las OC propuestas por el MRP','Consolida requerimientos','Crea OC manuales']},
@@ -146,4 +146,34 @@ export function cuentasPorPagar(ocs,cisternas,ahora){
     r.push({id:'CXP-TRL-'+c.id,tipo:'cis',ref:c.id,proveedor:e.cal.nombre,concepto:`Liquidación de ${c.litros.toLocaleString('es-PE')} L × S/ 1,35 (exonerado de IGV)`,condicion:INSUMOS['INS-LECHE'].condicion,vencimiento:sumarDias(e.fin,15),original_cent:total,descuento_cent:0,neto_cent:total,abonos,pagado_cent:pagado,saldo_cent:Math.max(0,total-pagado),estado:pagado>=total?'PAGADA':'PENDIENTE_PAGO'});
   }
   return r;
+}
+
+// ---------- calendario de llegadas (7 días): OC, cisternas en curso y cisternas que el MRP despachará ----------
+export const CENTRO_MAPA={lat:-12.0125,lng:-76.9122,zoom:9};
+const consumoLecheOP=o=>(BOM_ABAS[o.id_producto]?.['INS-LECHE']||0)*Number(o.cajas);
+export function calendarioLlegadas(d,ahora,inv){
+  const t=aMin(ahora),fin=t+7*1440,filas=[];
+  for(const oc of d.ocs){const e=estadoOC(oc,ahora);if(!e)continue;const i=INSUMOS[oc.insumo];
+    const base={tipo:'OC',codigo:e.id_oc,origen:i.proveedor,material:`${i.nombre} · ${Number(oc.cantidad).toLocaleString('es-PE')} ${i.unidad}`,destino:'Muelle ALM-MP'};
+    if(e.estado==='EN_TRANSITO')filas.push({...base,eta:e.llegada,estado:'En ruta',pct:e.pct});
+    else if(e.estado==='EN_MUELLE')filas.push({...base,eta:e.llegada,estado:'En muelle · lista para recepción'});
+    else if(e.estado==='EN_RECEPCION')filas.push({...base,eta:e.recibida_sim,estado:'En recepción / calidad'});
+    else if(['PENDIENTE_APROBACION','ESPERANDO_ADELANTO'].includes(e.estado))filas.push({...base,eta:deMin(t+i.plazo_h*60),estado:e.estado==='PENDIENTE_APROBACION'?'Programada · si se aprueba ahora':'Programada · tras el adelanto',estimada:true});
+  }
+  let lleno=inv?.['INS-LECHE']?.stock??0;const llegan=[];let vuelo=null;
+  for(const c of d.cisternas){const e=estadoCisterna(c,ahora);if(!e||['RECIBIDA','RECHAZADA'].includes(e.estado))continue;
+    filas.push({tipo:'CIS',codigo:c.id,origen:e.cal.nombre,material:`Leche cruda · ${Number(c.litros).toLocaleString('es-PE')} L a ${String((e.temp||3.8).toFixed(1)).replace('.',',')} °C`,destino:'Plataforma → silos MP-*',eta:e.llegada,estado:e.estado==='TRANSITO'?'En ruta':e.estado==='LLENADO'?'Llenando en CAL':e.estado==='EN_CALIDAD'?'En plataforma · calidad':'Descargando',pct:e.pct_fase});
+    const fd=aMin(e.llegada)+MIN_CALIDAD+MIN_DESCARGA;llegan.push([fd,Number(c.litros)-(e.litros_descargados||0)]);vuelo=Math.max(vuelo||0,aMin(e.llegada));}
+  // Proyección horaria del silo para anticipar las cisternas que despachará el MRP.
+  const ops=d.ops.filter(o=>o.inicio>ahora&&!String(o.id_plan).startsWith('INSP-'));let n=d.cisternas.length;
+  for(let h=t;h<fin;h+=60){
+    lleno-=CONSUMO_PLANTA_L_H;for(const o of ops)if(aMin(o.inicio)>=h&&aMin(o.inicio)<h+60)lleno-=consumoLecheOP(o);
+    for(const x of llegan.filter(x=>x[0]>=h&&x[0]<h+60))lleno+=x[1];
+    if(vuelo!==null&&h>=vuelo)vuelo=null;
+    const doce=lleno-CONSUMO_PLANTA_L_H*12;
+    if(vuelo===null&&doce<INSUMOS['INS-LECHE'].reorden){const cal=CALS[[2,1,0,3][n%4]];n++;const llega=h+MIN_LLENADO+cal.min;
+      filas.push({tipo:'CIS',codigo:'CIS-'+String(n).padStart(3,'0')+' (MRP)',origen:cal.nombre,material:`Leche cruda · ${cal.litros.toLocaleString('es-PE')} L`,destino:'Plataforma → silos MP-*',eta:deMin(llega),estado:'Programada · despacho MRP '+deMin(h).slice(11,16),estimada:true});
+      llegan.push([llega+MIN_CALIDAD+MIN_DESCARGA,cal.litros]);vuelo=llega;}
+  }
+  return filas.filter(f=>aMin(f.eta)<=fin).sort((a,b)=>a.eta.localeCompare(b.eta));
 }

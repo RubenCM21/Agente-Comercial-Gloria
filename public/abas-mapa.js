@@ -2,7 +2,7 @@
 // Las rutas CAL → planta se piden a Google una sola vez por navegador y se guardan (ahorra cupo).
 import {cargarGoogle} from './mapas.js?v=3';
 import {decodificar} from './tms-modelo.js?v=1';
-import {CALS,PLANTA_HUACHIPA,estadoCisterna} from './abas-modelo.js?v=1';
+import {CALS,PLANTA_HUACHIPA,estadoCisterna,CENTRO_MAPA} from './abas-modelo.js?v=2';
 
 let M=null;
 const CLAVE_RUTAS='gloria_rutas_cal_v1';
@@ -31,15 +31,14 @@ export async function montarMapaAbas(host,clave){
     const maps=await cargarGoogle(clave);
     const [{Map,Polyline},{AdvancedMarkerElement},{LatLngBounds}]=await Promise.all([maps.importLibrary('maps'),maps.importLibrary('marker'),maps.importLibrary('core')]);
     M.Marker=AdvancedMarkerElement;
-    M.mapa=new Map(wrap,{center:{lat:-11.6,lng:-77.3},zoom:7,mapId:'DEMO_MAP_ID',streetViewControl:false,mapTypeControl:false,fullscreenControl:true});
-    const lim=new LatLngBounds();lim.extend(PLANTA_HUACHIPA);
-    new AdvancedMarkerElement({map:M.mapa,position:PLANTA_HUACHIPA,title:PLANTA_HUACHIPA.nombre,content:pin('🏭 Planta Huachipa · silos MP-*','#1f2937')});
+    M.mapa=new Map(wrap,{center:{lat:CENTRO_MAPA.lat,lng:CENTRO_MAPA.lng},zoom:CENTRO_MAPA.zoom,mapId:'DEMO_MAP_ID',streetViewControl:false,mapTypeControl:false,fullscreenControl:true});
+    M.lineas={};
+    new AdvancedMarkerElement({map:M.mapa,position:PLANTA_HUACHIPA,title:PLANTA_HUACHIPA.nombre,content:pin('🏭 Planta Huachipa · destino (silos MP-*)','#1f2937'),zIndex:30});
     for(const c of CALS){
-      new AdvancedMarkerElement({map:M.mapa,position:{lat:c.lat,lng:c.lng},title:`${c.nombre} · ${c.dir}`,content:pin(`🥛 ${c.id}`,'#0f766e')});lim.extend({lat:c.lat,lng:c.lng});
+      new AdvancedMarkerElement({map:M.mapa,position:{lat:c.lat,lng:c.lng},title:`${c.nombre} · ${c.dir}`,content:pin(`🥛 ${c.nombre.replace(' / ',' · ')}`,'#0f766e')});
       M.rutas[c.id]=await rutaCal(clave,c);
-      new Polyline({map:M.mapa,path:M.rutas[c.id].map(([lat,lng])=>({lat,lng})),strokeColor:'#0f766e',strokeOpacity:0.45,strokeWeight:4});
+      M.lineas[c.id]=new Polyline({map:M.mapa,path:M.rutas[c.id].map(([lat,lng])=>({lat,lng})),strokeColor:'#0f766e',strokeOpacity:0.3,strokeWeight:3});
     }
-    M.mapa.fitBounds(lim,40);
   }catch(e){wrap.innerHTML=`<div class="notice error">${e.message}</div>`;return false;}
   return true;
 }
@@ -55,4 +54,7 @@ export function moverCisternas(cisternas,ahora){
     m.position=pos;m.content.textContent=`🚛 ${c.id} · ${e.estado==='TRANSITO'?e.pct_fase+' %':e.texto}`;m.content.style.background=e.estado==='EN_CALIDAD'?'#d97706':e.estado==='DESCARGANDO'?'#16a34a':'#2563eb';
   }
   for(const [id,m] of M.marcas)if(!vivos.has(id)){m.map=null;M.marcas.delete(id);}
+  // La ruta de las cisternas en curso se resalta; las demás quedan tenues.
+  const activas=new Set(cisternas.map(c=>{const e=estadoCisterna({...c,cal:c.cal_id||c.cal},ahora);return e&&!['RECIBIDA','RECHAZADA'].includes(e.estado)?e.cal.id:null;}).filter(Boolean));
+  for(const [id,l] of Object.entries(M.lineas||{}))l.setOptions(activas.has(id)?{strokeColor:'#2563eb',strokeOpacity:0.95,strokeWeight:6,zIndex:5}:{strokeColor:'#0f766e',strokeOpacity:0.3,strokeWeight:3,zIndex:1});
 }

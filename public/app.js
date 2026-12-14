@@ -1,7 +1,7 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
-import {vistaAbas,vistaCxPAbas,htmlBOM,htmlNuevaOC,htmlCisternas} from './abas-ui.js?v=1';
-import {montarMapaAbas,moverCisternas} from './abas-mapa.js?v=1';
+import {vistaAbas,vistaCxPAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento} from './abas-ui.js?v=2';
+import {montarMapaAbas,moverCisternas} from './abas-mapa.js?v=2';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=2';
 import {montarMapa,dibujarGuia,moverCamion,calcularRutasGoogle} from './tms-mapa.js?v=1';
@@ -593,7 +593,8 @@ document.addEventListener('keydown',e=>{
  if(e.target.matches('[data-wms-ubicacion]')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();seleccionarUbicacionWMS(e.target.dataset.wmsUbicacion||'');render();return;}
  if(e.target.id==='chatMessage'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}
 });
-document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wms-ubicacion]');if(!el||el.disabled)return;
+document.addEventListener('click',e=>{const fila=e.target.closest('[data-abas-seg]');if(fila){const d=$('#abasModal');if(d&&app.abas){d.innerHTML=htmlSeguimiento(app.abas,fila.dataset.abasSeg,ahoraSim(),hUI);if(!d.open)d.showModal();}return;}
+  const el=e.target.closest('button,[data-wms-ubicacion]');if(!el||el.disabled)return;
  if(el.matches('[data-op-detalle]')){abrirDetalleOP(el.dataset.opDetalle);return;}
  if(el.matches('[data-mapa-entrega]')){const q=quote();abrirSelectorUbicacion({clave:app.datos?.maps_key,inicial:q?.lat?{lat:q.lat,lng:q.lng,direccion:q.direccion,distrito:q.distrito}:null,onConfirmar:enviarUbicacion});return;}
   if(el.dataset.wmsUbicacion!==undefined){seleccionarUbicacionWMS(el.dataset.wmsUbicacion);render();return;}
