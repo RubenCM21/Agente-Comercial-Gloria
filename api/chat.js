@@ -179,6 +179,9 @@ async function atender(req,res){
   const preguntaMantenimiento=esEscenarioPC3() && /\b(?:cerradora|mantenimiento|parada\s+de\s+2|por\s+que\s+falta\s+evaporada)\b/.test(d.textoNormalizado);
   const cerrado=q?.estado==='CONFIRMADA';
   const escalonando=!esEscenarioPC3()&&!!q&&!cerrado&&!!estado.escalera&&estado.esperando==='ACEPTAR_ENTREGA'&&!q.entrega_aceptada;
+  // El cliente puede responder solo con la letra de la alternativa (A, B o C).
+  const letra=escalonando?(d.textoNormalizado.match(/^(?:(?:la|el|opcion|alternativa|prefiero|elijo|escojo|quiero)\s+)*(?:la\s+|opcion\s+|alternativa\s+)?([abc])\b[\s.!)]*(?:$|por\s+favor|porfa|gracias)/)?.[1]?.toUpperCase()||null):null;
+  const eleccion=escalonando?(letra?estado.escalera.opciones?.[letra]||'NO_EXISTE':pideSoloDisponible(d.textoNormalizado)?'SOLO':pideTodoJunto(d.textoNormalizado)?'TODO':null):null;
   const precioIA=['deepseek','groq'].includes(interpretacion.proveedor_ia)&&interpretacion.accion==='precio'
     &&(/[¿?]/.test(texto)||/\b(?:dime|me dices|puedes decir|informame|cuanto|tarifa|precio|costo)\b/.test(d.textoNormalizado))
     &&!/\b(?:descuento|rebaja|credito|fecha|entrega|stock|inventario|disponib\w*)\b/.test(d.textoNormalizado);
@@ -253,7 +256,14 @@ async function atender(req,res){
      // Nunca se acepta ni se propone una fecha que ya pasó.
      if(q)estado.esperando='ELEGIR_FECHA';
      mensaje=`El ${fecha(d.fechaPasada)} ya pasó (hoy es ${fecha(estado.hoy)}). ¿Para qué día te gustaría recibirlo? Puedes decirme, por ejemplo, «mañana», «el viernes» o una fecha exacta.`;
-   } else if(escalonando && pideSoloDisponible(d.textoNormalizado) && (estado.escalera.listas||estado.escalera.solo_dos)){
+   } else if(escalonando && eleccion==='NO_EXISTE'){
+     mensaje=`Esa opción no está en la propuesta. Responde ${Object.keys(estado.escalera.opciones||{A:1}).join(', ').replace(/, ([^,]*)$/,' o $1')}.`;
+   } else if(escalonando && eleccion==='ACEPTAR'){
+     const r=await aceptarEntrega(q.id_cotizacion,true);q=r.cotizacion;estado.escalera=null;
+     mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;
+   } else if(escalonando && eleccion==='FECHA_RESTO'){
+     mensaje=`¿Qué fecha prefieres para la última parte? Puede ser desde el ${fecha(estado.escalera.T)}.`;
+   } else if(escalonando && eleccion==='SOLO' && (estado.escalera.listas||estado.escalera.solo_dos)){
      // Opción: recibir solo lo que está disponible (reduce las cantidades de la cotización).
      const partes=estado.escalera.nivel>=3&&estado.escalera.solo_dos?estado.escalera.solo_dos:estado.escalera.listas.map(x=>({...x,fecha:estado.escalera.F}));
      const total=new Map();for(const p of partes)total.set(p.id_producto,(total.get(p.id_producto)||0)+Number(p.cajas));
@@ -261,7 +271,7 @@ async function atender(req,res){
      const r=await proponerEntrega(q.id_cotizacion,{modo:'PERSONALIZADA',partes});q=r.cotizacion;
      estado.escalera=null;estado.esperando='ACEPTAR_ENTREGA';
      mensaje=`De acuerdo, ajusté tu cotización a ${q.cantidad} cajas (lo que tenemos disponible a tiempo). ${r.mensaje}`;
-   } else if(escalonando && pideTodoJunto(d.textoNormalizado) && estado.escalera.T){
+   } else if(escalonando && eleccion==='TODO' && estado.escalera.T){
      const partes=q.items.map(x=>({id_producto:x.id_producto,cajas:Number(x.cantidad),fecha:estado.escalera.T}));
      const r=await proponerEntrega(q.id_cotizacion,{modo:'PERSONALIZADA',partes});q=r.cotizacion;
      estado.esperando='ACEPTAR_ENTREGA';

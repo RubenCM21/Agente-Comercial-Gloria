@@ -289,7 +289,11 @@ function sugerenciasDelMomento(q){
   if(espera==='ACEPTAR_DESCUENTO')return [['Acepto descuento','Acepto el descuento'],['Consultar Jefatura','¿Qué decidió Jefatura?'],['Seguir negociando','Quiero negociar otro descuento']];
   if(espera==='ESPERAR_JEFATURA')return [['Estado de descuento','¿Ya respondió Jefatura?'],['Revisar cotización','¿Cómo va mi cotización?']];
   if(espera==='ACEPTAR_DIRECCION_NUEVA'||espera==='CONFIRMAR_DIRECCION')return [['Confirmar dirección','Sí']];
-  if(espera==='ACEPTAR_ENTREGA'&&estado.escalera)return [['Aceptar','Acepto la entrega'],['Lo necesito antes','Lo necesito antes'],['Todo junto','Prefiero todas juntas'],['Solo lo disponible','Solo lo que tengas listo']];
+  if(espera==='ACEPTAR_ENTREGA'&&estado.escalera){
+    const nombres={ACEPTAR:'Aceptar',SOLO:'Solo lo disponible',TODO:'Todo junto',FECHA_RESTO:'Elegir fecha del resto'};
+    const ops=Object.entries(estado.escalera.opciones||{A:'ACEPTAR'}).map(([l,a])=>[`${l}) ${nombres[a]||a}`,l]);
+    return Number(estado.escalera.nivel)<4?[...ops,['Lo necesito antes','Lo necesito antes']]:ops;
+  }
   if(espera==='ALCANCE_VENTANA')return [['Solo este pedido','Solo para este pedido'],['Todos mis pedidos','Para todos mis pedidos']];
   if(espera==='ACEPTAR_ENTREGA')return [['Aceptar entregas','Acepto la entrega'],['Quiero otra fecha','Quiero cambiar la fecha'],['Todo junto','Prefiero todo junto']];
   if(espera==='ELEGIR_PAGO')return [['Pagar a crédito','Con mi crédito aprobado'],['Pago al contado','Pagar al contado'],['Adelanto negociable','Quiero pagar con anticipo'],['Pago anticipado 100 %','Contado anticipado']];
