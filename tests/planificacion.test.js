@@ -28,13 +28,13 @@ test('Disponible estimado = fin + recepción WMS + Calidad (fresca 50 h, UHT 180
   assert.equal(tiemposOP('PRD-001',80,'2026-12-15T13:00:00').disponible,'2026-12-23T01:52:00');
 });
 
-test('Calendario de mantenimiento: semanal y mensual, sin duplicar el montacargas cuando hay mensual',()=>{
+test('Calendario de mantenimiento: semanal y mensual, solo líneas y silos',()=>{
   const ev=mantenimientos('2026-12-14','2026-12-20');
   assert.ok(ev.some(e=>e.codigo==='UHT-07'&&e.fecha==='2026-12-16'&&e.disponible==='2026-12-16T10:30:00'));
   // 2.º jueves de diciembre 2026 = 10/12; 3.er jueves = 17/12: esterilizador UHT.
   assert.ok(ev.some(e=>e.codigo==='UHT-04'&&e.fecha==='2026-12-17'&&e.disponible==='2026-12-17T11:30:00'));
-  const v1=mantenimientos('2026-12-04','2026-12-04').filter(e=>e.codigo==='MONTACARGAS');
-  assert.equal(v1.length,1);assert.equal(v1[0].frecuencia,'Mensual');
+  const todos=mantenimientos('2026-12-01','2026-12-31');
+  assert.ok(todos.every(e=>/^(?:FRE|UHT|EVA|MP)-/.test(e.codigo)),'PM no incluye almacén ni transporte');
   // Ejecutar el cálculo dos veces da las mismas OT (no se generan de nuevo al abrir la app).
   assert.deepEqual(mantenimientos('2026-12-14','2026-12-20'),ev);
 });

@@ -1,7 +1,7 @@
 // Producción (PP-PI): OP desde su emisión hasta la entrega y recepción del lote en almacén.
 // La tabla es la vista principal; los documentos (OP, SEM, RFC, ICO, TRP) y el detalle se abren con sus botones.
 // Reloj operativo: fecha de la simulación + hora actual de Lima.
-import {LINEAS_OP,HORIZONTE_DIAS,aMin} from './produccion-plan.js?v=4';
+import {LINEAS_OP,HORIZONTE_DIAS,aMin} from './produccion-plan.js?v=5';
 import {documentosOP,materialesOP,BOM} from './produccion-docs.js?v=2';
 import {svgMaquina} from './maquinas-svg.js?v=1';
 

@@ -4,7 +4,7 @@ import {vistaCompras,vistaCxP} from './compras-ui.js?v=2';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=3';
 import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=6';
-import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=3';
+import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=4';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];

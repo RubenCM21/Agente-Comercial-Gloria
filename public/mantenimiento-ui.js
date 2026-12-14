@@ -1,6 +1,6 @@
 // Mantenimiento de planta: calendario semanal de OT, máquinas con imagen, horarios, rendimiento mensual
 // y calendario mensual por máquina. Reloj operativo: fecha de la simulación + hora actual de Lima.
-import {LINEAS_OP,MTTO_SEMANAL,MTTO_MENSUAL,mantenimientos,estadoOT,detalleMaquinas,sumarDiasISO,aMin,horaDe} from './produccion-plan.js?v=4';
+import {LINEAS_OP,MTTO_SEMANAL,MTTO_MENSUAL,SILOS_COMPARTIDOS,mantenimientos,estadoOT,detalleMaquinas,sumarDiasISO,aMin,horaDe} from './produccion-plan.js?v=5';
 import {svgMaquina} from './maquinas-svg.js?v=1';
 import {ahoraOperativo,avisoSimulada} from './produccion-ui.js?v=6';
 
@@ -13,11 +13,9 @@ const diaSem=iso=>new Date(String(iso).slice(0,10)+'T12:00:00Z').getUTCDay();
 const lunesDe=iso=>sumarDiasISO(iso,-((diaSem(iso)+6)%7));
 const horas=m=>m>=60?`${Math.floor(m/60)} h${m%60?' '+m%60+' min':''}`:`${m} min`;
 
-// Maestro de equipos: máquinas de las tres líneas + equipos comunes de planta y de almacén con plan de mantenimiento.
-const AREAS={'LP-01':'Línea fresca · LP-01','LP-02':'Línea UHT · LP-02','LP-03':'Línea evaporada · LP-03',PLANTA:'Planta común y acopio',ALMACEN:'Almacén y CD'};
-const COMUNES=[['MP-01','Bomba sanitaria de descarga','PLANTA'],['MP-03','Clarificadora centrífuga','PLANTA'],['MP-05-R','Refrigeración de silos','PLANTA'],['MP-07','Estación CIP','PLANTA'],
-  ['ACO-01','Bomba fija de centro de acopio','PLANTA'],['MONTACARGAS','Montacargas propio','ALMACEN'],['TRANSPALETA','Transpaleta eléctrica','ALMACEN'],['CAMARA-FRIA','Cámara frigorífica','ALMACEN'],
-  ['BALANZA','Balanza industrial','ALMACEN'],['WMS-PF','Puertas de cámara fría','ALMACEN'],['WMS-RK','Racks de almacén','ALMACEN']];
+// Maestro de equipos PM: máquinas de las tres líneas + silos de leche cruda (único equipo compartido).
+const AREAS={'LP-01':'Línea fresca · LP-01','LP-02':'Línea UHT · LP-02','LP-03':'Línea evaporada · LP-03',PLANTA:'Silos de leche cruda (compartidos)'};
+const COMUNES=SILOS_COMPARTIDOS.map(([c,n])=>[c,n,'PLANTA']);
 export function equipos(){
   const lista=[];
   for(const [prod,c] of Object.entries(LINEAS_OP))for(const [codigo,nombre] of c.maquinas)lista.push({codigo,nombre,area:c.linea,producto:prod,velocidad:`${c.R*60} cajas/h (línea)`});

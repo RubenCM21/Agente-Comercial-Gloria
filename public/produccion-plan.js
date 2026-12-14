@@ -22,7 +22,22 @@ export const DIAS_OP={'PRD-003':[1,3,5,7,9],'PRD-001':[2,5,8,10],'PRD-002':[4,7,
 // Horas de inicio candidatas: se usa la primera compatible con mantenimiento, liberación y otras OP de la línea.
 export const HORAS_CANDIDATAS=['10:00','13:00','12:30','11:00','14:00','15:00','16:00','17:00','09:00','08:00','18:00','19:00','20:00'];
 
-// Mantenimiento de planta. [día (1=lunes … 5=viernes), hora, código, equipo, tipo, MTTO o inspección (min), liberación (min)]
+// Paradas técnicas internas de cada línea (nunca entre líneas): setup por cambio de formato de envase y CIP por fin de ciclo sanitario.
+// Rangos en minutos [mín, máx]. Referencia de datos; aún no se insertan como bloques en el calendario de OP.
+export const PARADAS_LINEA={
+  'PRD-003':{setup_min:[30,150],cip_min:[60,240]},
+  'PRD-001':{setup_min:[30,150],cip_min:[60,240]},
+  'PRD-002':{setup_min:[30,150],cip_min:[60,240]}
+};
+// Único equipo compartido antes de las tres líneas: zona de silos de leche cruda (MP-*).
+export const SILOS_COMPARTIDOS=[['MP-01','Bomba sanitaria de descarga'],['MP-03','Clarificadora centrífuga'],['MP-05','Silos de leche cruda'],['MP-05-R','Refrigeración de silos'],['MP-07','Estación CIP de silos']];
+// Eventos de mantenimiento reservados para el WMS (no son OT de planta PM).
+export const EVENTOS_WMS={
+  MONTACARGAS:{tipo:'MANTENIMIENTO_RECARGA_MONTACARGAS',efecto:'Reduce temporalmente los montacargas disponibles',campos:['id_montacargas','inicio','fin','motivo']},
+  CAMARA_FRIA:{tipo:'ALERTA_CAMARA_FRIA',umbral_c:6,efecto:'Si temperatura > 6 °C: bloqueo preventivo de lotes PRD-003 (leche fresca)',campos:['id_camara','temperatura_c','fecha_hora','estado']}
+};
+
+// Mantenimiento de planta (PM): solo máquinas de las tres líneas y zona de silos. Transporte (Raciemsa/terceros) y almacén no entran aquí. [día (1=lunes … 5=viernes), hora, código, equipo, tipo, MTTO o inspección (min), liberación (min)]
 export const MTTO_SEMANAL=[
   [1,'06:00','FRE-07','Llenadora higiénica','Preventivo',60,75],
   [2,'06:00','MP-03','Clarificadora','Por condición',20,0],
@@ -31,30 +46,22 @@ export const MTTO_SEMANAL=[
   [4,'06:00','EVA-08','Cerradora de latas','Preventivo',60,45],
   [4,'08:00','FRE-06','Refrigeración del tanque frío','Por condición',15,0],
   [5,'06:00','UHT-06','Tanque pulmón aséptico','Por condición',20,0],
-  [5,'07:00','EVA-04','Homogeneizador de evaporada','Por condición',20,0],
-  [5,'14:00','MONTACARGAS','Montacargas propio','Preventivo',30,15],
-  [5,'15:00','WMS-PF','Puertas de cámara fría','Por condición',15,0]
+  [5,'07:00','EVA-04','Homogeneizador de evaporada','Por condición',20,0]
 ];
 // [semana del mes (n-ésima ocurrencia del día), día, código, equipo, hora, MTTO (min), liberación (min), tipo]
 export const MTTO_MENSUAL=[
   [1,2,'MP-01','Bomba sanitaria','10:00',60,30,'Preventivo'],
   [1,4,'UHT-03','Homogeneizador UHT','07:00',120,120,'Preventivo'],
   [1,5,'FRE-09','Encajonadora de fresca','07:00',45,15,'Preventivo'],
-  [1,5,'MONTACARGAS','Montacargas propio (mensual)','14:00',90,15,'Preventivo'],
   [2,2,'FRE-04','Pasteurizador HTST','07:00',90,120,'Preventivo'],
   [2,4,'EVA-03','Evaporador al vacío','06:00',150,210,'Preventivo'],
-  [2,5,'ACO-01','Bomba fija de centro de acopio','11:00',60,75,'Preventivo'],
-  [2,5,'TRANSPALETA','Transpaleta eléctrica','14:00',45,15,'Preventivo'],
   [3,2,'FRE-03','Homogeneizador de fresca','07:00',120,120,'Preventivo'],
   [3,4,'UHT-04','Esterilizador tubular UHT','06:00',150,180,'Preventivo'],
   [3,5,'EVA-11','Etiquetadora','07:00',45,15,'Preventivo'],
-  [3,5,'CAMARA-FRIA','Cámara frigorífica','14:00',120,60,'Preventivo'],
   [4,2,'EVA-09','Autoclave continuo','06:00',180,90,'Preventivo'],
   [4,3,'UHT-08','Aplicadora de tapas','11:00',45,30,'Preventivo'],
   [4,4,'MP-07','Estación CIP','10:00',90,45,'Preventivo'],
-  [4,5,'MP-05-R','Refrigeración de silos','07:00',120,30,'Preventivo'],
-  [4,5,'BALANZA','Balanza industrial','13:00',30,15,'Preventivo'],
-  [4,5,'WMS-RK','Racks de almacén','14:00',30,15,'Por condición']
+  [4,5,'MP-05-R','Refrigeración de silos','07:00',120,30,'Preventivo']
 ];
 
 // ---------- fechas y horas (minutos desde época, sin zona) ----------
@@ -101,6 +108,7 @@ export function detalleMaquinas(producto,cajas,inicio){
 // Fin de fabricación, recepción WMS (cuarentena) y disponible estimado tras Calidad.
 export function tiemposOP(producto,cajas,inicio){
   const c=LINEAS_OP[producto],t0=aMin(inicio),fin=t0+duracionOP(producto,cajas);
+  // 1 OP completada = 1 lote único.
   return {inicio:deMin(t0),fin:deMin(fin),recepcion_fin:deMin(fin+c.recepcion),disponible:deMin(fin+c.recepcion+c.calidad_h*60)};
 }
 const solapa=(a1,a2,b1,b2)=>a1<b2&&b1<a2;
