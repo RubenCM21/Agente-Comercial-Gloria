@@ -19,7 +19,7 @@ import {explicarStockDeCotizacion} from '../lib/respuesta-stock.js';
 import {confirmacionFlexible} from '../lib/flexibilidad.js';
 import {fuentesProducto,asignarPorPrioridad} from '../lib/planificacion.js';
 import {normalizar,recuperarContexto,leerTurno,estadoAnterior,esAfirmacion,esNegacion,productoExplicito,esConfirmacionCorta,confirmaReduccion,esAceptacionDescuento,ultimaRespuestaPidePedido,ultimaRespuestaPideDescuento,esAceptacionEntrega,esAceptacionEntregaIA,esAceptacionDireccion,coincideFechaPropuesta,esConsultaStock,esTodoStock,esPreguntaFaltanteEntrega,mencionaRepartoConAceptacion,aceptaRepartoPropuesto,detectarProducto,pideAgregarProducto,direccionCompleta} from '../lib/dialogo.js';
-import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,ofertaEntrega,registrarUbicacion,registrarAbono,direccionDeEntrega,ventanaDeEntrega,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
+import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,ofertaEntrega,registrarUbicacion,registrarAbono,direccionDeEntrega,ventanaDeEntrega,reabrirPedido,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
 import {repartoSugerido,fechaLimaHoy,sumarDias,fechaCobertura,esDiaLaborable,siguienteLaborable,MAX_DESCUENTO_AGENTE,MAX_DESCUENTO_JEFATURA} from '../lib/rules.js';
 import {interpretarAnticipo,porcentajeAnticipo} from '../lib/pago-anticipado.js';
 import {interpretarVentana,mencionaHorario,validarVentana,ventanaPendiente} from '../lib/ventana-recepcion.js';
@@ -28,6 +28,7 @@ import {preguntaVentana,siguientePaso,estadoComercial,pendientesDescuento,resume
 let hoyRef=null;
 const fecha=x=>!x?null:fechaLarga(typeof x==='string'?x.slice(0,10):new Date(x).toISOString().slice(0,10),hoyRef);
 const nombres={'PRD-001':'leche UHT entera','PRD-002':'leche evaporada','PRD-003':'leche fresca'};
+const pideModificarPedido=t=>/\b(?:modific\w*|cambi\w*|corregi\w*|correg\w*|edit\w*|actualiz\w*|ajust\w*|agreg\w*|aument\w*|reduc\w*|quit\w*|reabr\w*)\b/.test(t)&&!/\b(?:otra|nueva)\s+cotizacion\b/.test(t);
 const fechasDe=q=>[...new Set((q?.entregas||[]).map(x=>String(x.fecha).slice(0,10)))].sort();
 const diceTodas=t=>/\b(?:tod[oa]s|ambas|las\s+dos|los\s+dos|misma|mismo|igual|iguales|si)\b/.test(t)&&!/\b(?:otr[oa]|diferente|distint[oa])\b/.test(t);
 const diceOtra=t=>/\b(?:otr[oa]|diferente|distint[oa]|cambi\w*|no)\b/.test(t);
@@ -286,6 +287,8 @@ async function atender(req,res){
      estado={cotizacion_anterior:previa?.id_cotizacion||estado.cotizacion_anterior,cotizaciones_anteriores:anteriores,esperando:'PEDIR_PRODUCTO',cantidad_pendiente:pedidoSinLeche,fecha_pendiente:d.fecha&&d.fecha>=estado.hoy?d.fecha:null,hoy:estado.hoy};
      q=null;
      mensaje=`Perfecto, ${pedidoSinLeche} cajas${estado.fecha_pendiente?` para el ${fecha(estado.fecha_pendiente)}`:''}. ¿De qué leche las quieres: UHT entera, evaporada o fresca?${previa?` (Tu cotización anterior de ${resumenLineas(previa)} se conserva.)`:''}`;
+   } else if(q&&!cerrado&&['DIRECCION_MULTI','DIRECCION_ELEGIR_FECHA'].includes(estado.esperando)&&!ubicacion){
+     mensaje=estado.esperando==='DIRECCION_MULTI'?`Antes del horario: ¿la dirección ${q.direccion||'registrada'} es para todas las entregas? Responde «la misma para todas» o «otra dirección para una entrega».`:`¿Para cuál entrega es la otra dirección: ${fechasDe(q).map(f=>'el '+fecha(f)).join(' o ')}?`;
    } else if(dosFechas){
      if(dosFechas.error){mensaje=dosFechas.error;delete estado.confirmacion_final;estado.esperando='ELEGIR_FECHA';}
      else if(dosFechas.aceptar&&!q.entrega_aceptada){const r=await aceptarEntrega(q.id_cotizacion,true);q=r.cotizacion;mensaje=r.mensaje+'\n'+siguienteNatural(q,estado);}
@@ -355,6 +358,13 @@ async function atender(req,res){
    } else if(preguntaMantenimiento){
      // Explicación del caso: puede pedirse antes o después de cerrar el pedido.
      mensaje=`En el caso de demostración, la cerradora de latas tiene una parada programada de 2 horas el ${fecha(fechaCortePC3())} (VEN-CIE-001). Con ella, la capacidad de la línea baja de 19,200 a 17,600 cajas frente a 18,000 de carga: una brecha total de 400 cajas. Para La Alameda eso se traduce en un faltante de 20 cajas de evaporada el ${fecha(primeraEntregaPC3())}, que se cubren con la orden de producción OP-EVA-1711 el ${fecha(segundaEntregaPC3())}. Las 400 cajas son la brecha de capacidad de toda la línea; no son 400 cajas faltantes del pedido.`;
+   } else if(cerrado && !esEscenarioPC3() && pideModificarPedido(d.textoNormalizado)){
+     // Pedido confirmado: se reabre para seguir negociando si aún no entró a picking.
+     try{
+       const r=await reabrirPedido(q.id_cotizacion);q=r.cotizacion;
+       estado={...estado,esperando:'MODIFICAR_PEDIDO',confirmacion_final:null,escalera:null,descuento_consultado:true,dir_multi:fechasDe(q).join(','),ven_multi:fechasDe(q).join(',')};
+       mensaje=r.mensaje;
+     }catch(err){if(!Number(err.status)||Number(err.status)>=500)throw err;mensaje=err.message;}
    } else if(cerrado && !precios){
      mensaje=consultaEstado||consultaFecha?estadoComercial({q,contexto,tema:d.consulta||'general'}):'Tu pedido ya está registrado y conserva sus condiciones. Para comprar más, podemos preparar otra cotización. Escribe «Nueva cotización» y dime las leches y cantidades.';
    } else if(iniciaNueva && !productoDicho && !d.cantidad){
