@@ -1,5 +1,5 @@
 import {posicionDemo,puntoDemo,puntosSvgDemo} from './seguimiento-demo.js?v=2';
-import {contenedorRutas} from './mapas.js?v=2';
+import {contenedorRutas} from './mapas.js?v=3';
 // Visualización de planificación y viaje académico, sin GPS.
 export function vistaTransporteEF(rec,h,n,chat){
  const e=h.esc, c=rec.carga_pendiente, g=rec.guia_pendiente||rec.guias.findLast(x=>x.estado==='DESPACHADA')||rec.guias.at(-1),t=g?.transporte||{};

@@ -37,12 +37,16 @@ export async function abrirSelectorUbicacion({clave,inicial,onConfirmar}){
   d.innerHTML=`<div class="modal-head"><h2>📍 Ubicación exacta de entrega</h2><button class="close-x" data-gmap-cerrar aria-label="Cerrar">×</button></div>
   <div class="modal-body"><p class="gmap-ayuda">Busca tu local o dirección, elige el resultado y mueve el marcador hasta la puerta exacta donde recibirán el pedido. También puedes tocar el mapa.</p>
   <div class="gmap-buscador" data-gmap-buscador></div><div class="gmap-mapa" data-gmap-mapa><p class="gmap-cargando">Cargando Google Maps…</p></div>
+  <label class="field">Dirección de entrega<input data-gmap-dir maxlength="200" placeholder="Se completa al elegir el punto; puedes corregirla"></label>
   <label class="field">Referencia para el conductor (opcional)<input data-gmap-ref maxlength="200" placeholder="Ej.: puerta lateral, frente al grifo"></label>
   <p class="gmap-elegido" data-gmap-elegido>Aún no has elegido una ubicación.</p></div>
   <div class="modal-foot"><button type="button" class="btn secondary" data-gmap-alcance="PEDIDO" disabled>Solo para este pedido</button><button type="button" class="btn primary" data-gmap-alcance="TODOS" disabled>Para todos mis pedidos</button></div>`;
   d.showModal();
   d.querySelector('[data-gmap-cerrar]').onclick=()=>d.close();
-  const elegido={};const pintar=()=>{
+  const elegido={};const campoDir=d.querySelector('[data-gmap-dir]');
+  campoDir.addEventListener('input',()=>{elegido.direccion=campoDir.value;elegido.editada=true;});
+  const pintar=()=>{
+    if(!elegido.editada)campoDir.value=elegido.direccion||'';
     d.querySelector('[data-gmap-elegido]').innerHTML=elegido.lat?`<b>${esc(elegido.direccion)}</b>${elegido.distrito?' · '+esc(elegido.distrito):''}<br><small>${elegido.lat.toFixed(6)}, ${elegido.lng.toFixed(6)}${elegido.ajustado?' · punto ajustado a mano':''}</small>`:'Aún no has elegido una ubicación.';
     d.querySelectorAll('[data-gmap-alcance]').forEach(b=>b.disabled=!elegido.lat);
   };
@@ -54,7 +58,20 @@ export async function abrirSelectorUbicacion({clave,inicial,onConfirmar}){
     const mapa=new Map(caja,{center:centro,zoom:inicial?.lat?17:12,mapId:'DEMO_MAP_ID',streetViewControl:false,mapTypeControl:true,fullscreenControl:true});
     const marcador=new AdvancedMarkerElement({map:mapa,position:inicial?.lat?centro:null,gmpDraggable:true,title:'Punto de entrega'});
     if(inicial?.lat)Object.assign(elegido,{lat:centro.lat,lng:centro.lng,direccion:inicial.direccion||'',distrito:inicial.distrito||''});
-    const mover=(pos,ajuste)=>{const p=typeof pos.lat==='function'?{lat:pos.lat(),lng:pos.lng()}:pos;marcador.position=p;Object.assign(elegido,{lat:p.lat,lng:p.lng});if(ajuste)elegido.ajustado=true;if(!elegido.direccion)elegido.direccion='Punto marcado en el mapa';pintar();};
+    const {Place,SearchNearbyRankPreference}=await maps.importLibrary('places');
+    let consulta=0;
+    // Al mover el marcador a mano, la dirección pasa a ser la del lugar más cercano a ese punto (no la anterior).
+    const buscarCerca=async p=>{
+      const n=++consulta;elegido.direccion='Buscando la dirección de este punto…';elegido.distrito='';elegido.place_id=null;elegido.editada=false;pintar();
+      try{
+        const {places}=await Place.searchNearby({fields:['displayName','formattedAddress','addressComponents','id'],locationRestriction:{center:p,radius:80},maxResultCount:1,rankPreference:SearchNearbyRankPreference.DISTANCE});
+        if(n!==consulta)return;const l=places?.[0];
+        if(l){const dir=l.formattedAddress||'';Object.assign(elegido,{direccion:l.displayName&&!dir.startsWith(l.displayName)?`${l.displayName}, ${dir}`:dir,distrito:distritoDe(l.addressComponents),place_id:l.id});}
+        else Object.assign(elegido,{direccion:`Punto marcado (${p.lat.toFixed(5)}, ${p.lng.toFixed(5)})`});
+      }catch{if(n===consulta)Object.assign(elegido,{direccion:`Punto marcado (${p.lat.toFixed(5)}, ${p.lng.toFixed(5)})`});}
+      if(n===consulta)pintar();
+    };
+    const mover=(pos,ajuste)=>{const p=typeof pos.lat==='function'?{lat:pos.lat(),lng:pos.lng()}:pos;marcador.position=p;Object.assign(elegido,{lat:p.lat,lng:p.lng});if(ajuste){elegido.ajustado=true;buscarCerca(p);}else pintar();};
     marcador.addListener('dragend',()=>mover(marcador.position,true));
     mapa.addListener('click',e=>mover(e.latLng,true));
     const auto=new PlaceAutocompleteElement({includedRegionCodes:['pe'],locationBias:{center:LIMA,radius:50000}});
@@ -64,13 +81,16 @@ export async function abrirSelectorUbicacion({clave,inicial,onConfirmar}){
       const lugar=placePrediction.toPlace();
       await lugar.fetchFields({fields:['displayName','formattedAddress','location','addressComponents','id']});
       const dir=lugar.formattedAddress||lugar.displayName||'';
-      Object.assign(elegido,{direccion:lugar.displayName&&!dir.startsWith(lugar.displayName)?`${lugar.displayName}, ${dir}`:dir,distrito:distritoDe(lugar.addressComponents),place_id:lugar.id,ajustado:false});
+      consulta++;Object.assign(elegido,{direccion:lugar.displayName&&!dir.startsWith(lugar.displayName)?`${lugar.displayName}, ${dir}`:dir,distrito:distritoDe(lugar.addressComponents),place_id:lugar.id,ajustado:false,editada:false});
       mapa.setCenter(lugar.location);mapa.setZoom(18);mover(lugar.location,false);
     });
     pintar();
   }catch(err){d.querySelector('[data-gmap-mapa]').innerHTML=`<div class="notice error">${esc(err.message)}</div>`;}
   d.querySelectorAll('[data-gmap-alcance]').forEach(b=>b.onclick=()=>{
     if(!elegido.lat)return;
+    const textoDir=campoDir.value.trim();
+    if(!textoDir||/^Buscando/.test(textoDir)){campoDir.focus();return;}
+    elegido.direccion=textoDir;
     const ref=d.querySelector('[data-gmap-ref]').value.trim();
     d.close();
     onConfirmar({direccion:String(elegido.direccion).slice(0,200),distrito:elegido.distrito||'',referencia:ref,lat:elegido.lat,lng:elegido.lng,place_id:elegido.place_id||null,alcance:b.dataset.gmapAlcance});
@@ -145,7 +165,7 @@ export async function hidratarRutas(clave){
 }
 export function contenedorRutas(idPedido,cliente){
   const destino=[cliente?.direccion,cliente?.distrito].filter(Boolean).join(', ');
-  return `<section class="card ef-panel gmap-transporte" data-gmap-ruta="${esc(idPedido)}" data-destino="${esc(destino)}" ${cliente?.lat&&cliente?.lng?`data-lat="${esc(cliente.lat)}" data-lng="${esc(cliente.lng)}"`:''}>
+  return `<section class="card ef-panel gmap-transporte" data-gmap-ruta="${esc(idPedido+'|'+(cliente?.lat||destino))}" data-destino="${esc(destino)}" ${cliente?.lat&&cliente?.lng?`data-lat="${esc(cliente.lat)}" data-lng="${esc(cliente.lng)}"`:''}>
   <h2>🗺️ Ruta real con tráfico en vivo</h2><p class="ef-muted" data-gmap-estado>Calculando rutas con Google Maps…</p>
   <div class="gmap-mapa" data-gmap-lienzo><p class="gmap-cargando">Cargando mapa…</p></div><div data-gmap-panel></div>
   <p class="ef-muted">Origen: ${esc(ALMACEN.nombre)} → ${esc(destino||'destino por confirmar')}. La línea roja más gruesa es la ruta seleccionada; los colores del mapa muestran el tráfico actual.</p></section>`;

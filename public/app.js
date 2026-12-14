@@ -1,8 +1,8 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaCompras,vistaCxP} from './compras-ui.js?v=2';
-import {vistaTransporteEF} from './transporte-ui.js?v=ef20';
-import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=2';
+import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
+import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=3';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
@@ -294,6 +294,10 @@ function sugerenciasDelMomento(q){
     const ops=Object.entries(estado.escalera.opciones||{A:'ACEPTAR'}).map(([l,a])=>[`${l}) ${nombres[a]||a}`,l]);
     return Number(estado.escalera.nivel)<4?[...ops,['Lo necesito antes','Lo necesito antes']]:ops;
   }
+  if(espera==='DIRECCION_MULTI')return [['Misma para todas','La misma para todas'],['Otra para una entrega','Otra dirección para una entrega']];
+  if(espera==='DIRECCION_ELEGIR_FECHA')return (estado.fechas_multi||[]).map(f=>[day(f),f]);
+  if(espera==='VENTANA_MULTI')return [['Mismo horario para todas','El mismo para todas'],['Otro horario para una','Otro horario para una entrega']];
+  if(espera==='DIRECCION_FECHA_MAPA')return [];
   if(espera==='ALCANCE_VENTANA')return [['Solo este pedido','Solo para este pedido'],['Todos mis pedidos','Para todos mis pedidos']];
   if(espera==='ACEPTAR_ENTREGA')return [['Aceptar entregas','Acepto la entrega'],['Quiero otra fecha','Quiero cambiar la fecha'],['Todo junto','Prefiero todo junto']];
   if(espera==='ELEGIR_PAGO')return [['Pagar a crédito','Con mi crédito aprobado'],['Pago al contado','Pagar al contado'],['Adelanto negociable','Quiero pagar con anticipo'],['Pago anticipado 100 %','Contado anticipado']];
@@ -332,10 +336,11 @@ function chatView(){
   if(!estado)return base;
   return `<div class="rc-cliente">${base}${estado}</div>`;
 }
+function esperaActual(){return [...app.mensajes].reverse().find(m=>m.rol==='agente'&&m.estado_chat)?.estado_chat?.esperando;}
 function pideUbicacion(q){
   if(!q||q.estado==='CONFIRMADA'||!app.datos?.maps_key)return false;
   const ultimo=[...app.mensajes].reverse().find(m=>m.rol==='agente'&&m.estado_chat);
-  return ['CONFIRMAR_DIRECCION','PEDIR_DIRECCION','ACEPTAR_DIRECCION_NUEVA'].includes(ultimo?.estado_chat?.esperando)||(!!q.entrega_aceptada&&q.forma_pago!=='SIN_DEFINIR'&&!q.direccion_confirmada);
+  return ['CONFIRMAR_DIRECCION','PEDIR_DIRECCION','ACEPTAR_DIRECCION_NUEVA','DIRECCION_FECHA_MAPA'].includes(ultimo?.estado_chat?.esperando)||(!!q.entrega_aceptada&&q.forma_pago!=='SIN_DEFINIR'&&!q.direccion_confirmada);
 }
 async function enviarUbicacion(u){
   if(app.busy)return;app.busy=true;
@@ -352,7 +357,7 @@ function chatBase(){
   return `${head('🤖','Atención Comercial con IA','Conversa, cotiza, negocia y gestiona pedidos.')}
   ${barCliente()}
   <section class="card chat-card" aria-label="Conversación"><div class="chat-messages" id="chatHistory">${mensajes.map(m=>`<div class="chat-row ${m.rol==='cliente'?'client':'agente'}">${m.rol==='cliente'?'':'<div class="avatar">🤖</div>'}<div class="bubble">${esc(m.texto)}<div class="msg-meta">${m.fecha?new Date(m.fecha).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',timeZone:'America/Lima'}):''}</div></div></div>`).join('')}${app.recorrido?mensajeCambioEntrega(app.recorrido,hUI,nombresProducto(app.datos.productos)):''}</div></section>
-  <div class="chat-actions">${qactions.map(([label,mensaje])=>`<button class="quick-btn" data-chat-suggest="${esc(mensaje)}">${esc(label)}</button>`).join('')}${pideUbicacion(q)?'<button class="quick-btn gmap-btn" data-mapa-entrega>📍 Elegir otra ubicación en el mapa</button>':''}</div>
+  <div class="chat-actions">${qactions.map(([label,mensaje])=>`<button class="quick-btn" data-chat-suggest="${esc(mensaje)}">${esc(label)}</button>`).join('')}${pideUbicacion(q)?`<button class="quick-btn gmap-btn" data-mapa-entrega>📍 ${esperaActual()==='DIRECCION_FECHA_MAPA'?'Marcar en el mapa la dirección de esta entrega':'Elegir otra ubicación en el mapa'}</button>`:''}</div>
   <form id="chatForm" class="composer"><textarea id="chatMessage" placeholder="Escribe tu mensaje al Agente Comercial Gloria..." aria-label="Mensaje" rows="1" maxlength="1200" required></textarea><button title="Enviar" aria-label="Enviar mensaje" type="submit" ${app.busy?'disabled':''}>➤</button></form>
   <p class="compact-note" data-solo="personal">${app.ultimoMotor==='groq'?`✓ ${app.ultimoProveedor==='deepseek'?'DeepSeek':'Groq'} respondió · Operaciones validadas por el backend`:app.ultimoMotor==='respaldo_groq'?`⚠ La IA no respondió (${esc(app.diagnosticoGroq||'causa por revisar')}). Modo guiado activo; revisa Vercel → Logs → /api/chat.`:app.ultimoMotor==='reglas_contextuales'?'✓ Consulta resuelta con reglas ERP/CRM verificadas (sin consumir cuota de IA).':app.ultimoMotor==='reglas_sin_groq'?'Modo guiado: falta configurar la clave de IA.':app.datos.con_groq?'IA configurada · Envía un mensaje para verificar la conexión':'Modo guiado: envía un mensaje para verificar la conexión.'}</p>
   ${creditoOferta()?creditoOferta():''}${mostrarResumenFinal(q)?summaryView(q):''}`;

@@ -19,15 +19,19 @@ import {explicarStockDeCotizacion} from '../lib/respuesta-stock.js';
 import {confirmacionFlexible} from '../lib/flexibilidad.js';
 import {fuentesProducto,asignarPorPrioridad} from '../lib/planificacion.js';
 import {normalizar,recuperarContexto,leerTurno,estadoAnterior,esAfirmacion,esNegacion,productoExplicito,esConfirmacionCorta,confirmaReduccion,esAceptacionDescuento,ultimaRespuestaPidePedido,ultimaRespuestaPideDescuento,esAceptacionEntrega,esAceptacionEntregaIA,esAceptacionDireccion,coincideFechaPropuesta,esConsultaStock,esTodoStock,esPreguntaFaltanteEntrega,mencionaRepartoConAceptacion,aceptaRepartoPropuesto,detectarProducto,pideAgregarProducto,direccionCompleta} from '../lib/dialogo.js';
-import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,ofertaEntrega,registrarUbicacion,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
+import {contextoCliente,crearCotizacion,crearCotizacionLineas,modificarCotizacion,detalleCotizacion,solicitarDescuento,proponerEntrega,ofertaEntrega,registrarUbicacion,registrarAbono,direccionDeEntrega,ventanaDeEntrega,confirmarDireccion,confirmarVentana,definirPago,confirmarPedido,clienteRespondeDescuento,clienteRespondeCredito,aceptarEntrega,disponibilidad,cambiarLinea,cambiarLineas} from '../lib/service.js';
 import {repartoSugerido,fechaLimaHoy,sumarDias,fechaCobertura,esDiaLaborable,siguienteLaborable,MAX_DESCUENTO_AGENTE,MAX_DESCUENTO_JEFATURA} from '../lib/rules.js';
 import {interpretarAnticipo,porcentajeAnticipo} from '../lib/pago-anticipado.js';
 import {interpretarVentana,mencionaHorario,validarVentana,ventanaPendiente} from '../lib/ventana-recepcion.js';
-import {preguntaVentana,siguientePaso,estadoComercial,pendientesDescuento,resumenHabilitado,firmaCondiciones,confirmacionVigente,creditoInsuficiente} from '../lib/negociacion.js';
+import {preguntaVentana,siguientePaso,estadoComercial,pendientesDescuento,resumenHabilitado,firmaCondiciones,confirmacionVigente,creditoInsuficiente,abonoPendiente} from '../lib/negociacion.js';
 
 let hoyRef=null;
 const fecha=x=>!x?null:fechaLarga(typeof x==='string'?x.slice(0,10):new Date(x).toISOString().slice(0,10),hoyRef);
 const nombres={'PRD-001':'leche UHT entera','PRD-002':'leche evaporada','PRD-003':'leche fresca'};
+const fechasDe=q=>[...new Set((q?.entregas||[]).map(x=>String(x.fecha).slice(0,10)))].sort();
+const diceTodas=t=>/\b(?:tod[oa]s|ambas|las\s+dos|los\s+dos|misma|mismo|igual|iguales|si)\b/.test(t)&&!/\b(?:otr[oa]|diferente|distint[oa])\b/.test(t);
+const diceOtra=t=>/\b(?:otr[oa]|diferente|distint[oa]|cambi\w*|no)\b/.test(t);
+const refAbono=t=>{const m=String(t||'').match(/(?:operaci[oó]n|op\.?|n[°ºo]\.?|nro\.?|n[uú]mero|ref(?:erencia)?\.?|c[oó]digo)\s*[:#]?\s*([A-Za-z0-9-]{4,30})/i)||String(t||'').trim().match(/^([0-9]{4,30})$/);return m?m[1]:null;};
 const pideSoloDisponible=t=>/\b(?:solo|solamente|nomas|nada mas)\b.*\b(?:lo que|las que|disponible|tengan|tienes|listas?|hay)\b|\bsolo\s+(?:el|la)\s+primer/.test(t);
 const pideTodoJunto=t=>/\b(?:tod[oa]s?\s+junt[oa]s?|todo\s+el\s+pedido\s+junto|en\s+una\s+sola\s+entrega|un\s+solo\s+viaje|todo\s+completo|complet[oa]\s+(?:el|para))\b/.test(t);
 const pideAntes=t=>/\b(?:antes|mas\s+pronto|lo\s+antes|mas\s+rapido|no\s+me\s+sirve|no\s+me\s+conviene|muy\s+tarde|es\s+tarde|necesito\s+(?:lo|las)\s+antes|otra\s+opcion|otras\s+opciones|alguna\s+otra)\b/.test(t);
@@ -109,6 +113,16 @@ function propuesta(q,estado){
   estado.esperando='ELEGIR_FECHA';
   return `Perfecto, anoté ${q.cantidad} cajas de ${q.producto_nombre}. ¿Para qué fecha las necesitas? Si quieres, podemos añadir otro tipo de leche a esta misma cotización.`;
 }
+const sol=x=>'S/ '+Number(x||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+// Desglose del precio: cajas × precio por línea, descuento si lo hay, IGV y total.
+function desglosePrecio(q){
+  const lineas=(q.items||[]).map(x=>`• ${x.cantidad} cajas de ${x.producto_nombre} × ${sol(x.precio_unitario)} = ${sol(Number(x.cantidad)*Number(x.precio_unitario))}`);
+  const bruto=(q.items||[]).reduce((a,x)=>a+Number(x.cantidad)*Number(x.precio_unitario),0);
+  const sub=Number(q.calculo?.subtotal??q.subtotal),igv=Number(q.calculo?.igv??q.igv),total=Number(q.calculo?.total??q.total);
+  const dcto=Math.round((bruto-sub)*100)/100;
+  const disp=Math.max(0,Number(q.linea_credito||0)-Number(q.deuda_vigente||0));
+  return `Precio de tu pedido:\n${lineas.join('\n')}${dcto>0?`\n• Descuento ${Number(q.descuento_pct)} %: − ${sol(dcto)}`:''}\nSubtotal: ${sol(sub)}\nIGV (18 %): ${sol(igv)}\nTotal: ${sol(total)}${Number(q.linea_credito)>0?`\n\nTu crédito disponible: ${sol(disp)} a ${Number(q.plazo_credito_dias||30)} días.`:''}`;
+}
 function siguienteNatural(q,estado){
   if(!q) return '¿Qué tipo de leche y cuántas cajas necesitas?';
   if(q.estado==='CONFIRMADA'){estado.esperando='PEDIDO_CONFIRMADO';return 'Tu pedido ya está registrado. Puedes consultarlo en Pedidos.';}
@@ -116,6 +130,7 @@ function siguienteNatural(q,estado){
   if(aprobacion){estado.esperando=aprobacion.estado==='OFERTADO'?'ACEPTAR_DESCUENTO':'ESPERAR_JEFATURA';return siguientePaso(q);}
   if(!q.entregas?.length){estado.esperando='ELEGIR_ENTREGA';return propuesta(q,estado);}
   if(!q.entrega_aceptada){estado.esperando='ACEPTAR_ENTREGA';return `La entrega propuesta es ${entregasCliente(q.entregas).map(x=>`${x.cajas} cajas de ${nombres[x.id_producto]||'leche'} el ${fecha(x.fecha)}`).join(' y ')}; ¿aceptas la programación?`;}
+  if(q.forma_pago==='SIN_DEFINIR'&&!esEscenarioPC3()){estado.esperando='ELEGIR_PAGO';return `${desglosePrecio(q)}\n\n¿Cómo prefieres pagar: al contado, con tu línea de crédito o con un adelanto del porcentaje que acordemos y el resto contra entrega?`;}
   if(q.forma_pago==='SIN_DEFINIR'){estado.esperando='ELEGIR_PAGO';return '¿Cómo prefieres pagar: al contado, con tu línea de crédito o con un adelanto del porcentaje que acordemos y el resto contra entrega?';}
   if(esEscenarioPC3()&&!estado.descuento_consultado&&!q.aprobaciones?.some(x=>x.estado!=='INVALIDADA')){estado.esperando='DESCUENTO_OPCIONAL';return '¿Quieres pedir algún descuento? Dime el porcentaje o escribe «sin descuento». Hasta 5 % lo puedo aplicar yo; si es más, lo consulto con Jefatura Comercial.';}
   if(!q.direccion_confirmada){
@@ -125,10 +140,16 @@ function siguienteNatural(q,estado){
     }
     estado.esperando='CONFIRMAR_DIRECCION';return `¿Te lo enviamos a ${q.direccion||'la dirección registrada'}, ${q.distrito||'Lima'}, o prefieres otra dirección?`;
   }
+  const fs=fechasDe(q),firma=fs.join(',');
+  if(!esEscenarioPC3()&&fs.length>1&&estado.dir_multi!==firma){estado.esperando='DIRECCION_MULTI';estado.fechas_multi=fs;return `Tu pedido llega en ${fs.length} entregas (${fs.map(f=>fecha(f)).join(' y ')}). ¿La dirección ${q.direccion||'registrada'} es para todas, o alguna entrega va a otra dirección?`;}
   if(ventanaPendiente(q)){estado.esperando=q.ventana_habitual_desde&&q.ventana_habitual_hasta?'CONFIRMAR_VENTANA':'PEDIR_VENTANA';return preguntaVentana(q);}
+  if(!esEscenarioPC3()&&fs.length>1&&q.ventana_confirmada&&estado.ven_multi!==firma){estado.esperando='VENTANA_MULTI';estado.fechas_multi=fs;return `¿El horario de ${q.ventana_desde} a ${q.ventana_hasta} vale para las ${fs.length} entregas, o alguna se recibe en otro horario?`;}
+  if(abonoPendiente(q)){estado.esperando='REGISTRAR_ABONO';return `Antes de confirmar, falta tu abono de ${sol(q.abono_requerido)} (la diferencia sobre tu crédito disponible). Cuando lo realices, envíame el número de operación; por ejemplo: «operación 004512».`;}
   if(creditoInsuficiente(q)){estado.esperando='REVISAR_CREDITO';return siguientePaso(q);}
   if(!resumenHabilitado(q)){estado.esperando='REVISAR_CONDICIONES';return siguientePaso(q);}
-  estado.esperando='CONFIRMAR_PEDIDO';estado.confirmacion_final={id:q.id_cotizacion,firma:firmaCondiciones(q)};return siguientePaso(q);
+  estado.esperando='CONFIRMAR_PEDIDO';estado.confirmacion_final={id:q.id_cotizacion,firma:firmaCondiciones(q)};
+  const porEntrega=!esEscenarioPC3()&&fs.length>1&&(q.entregas||[]).some(x=>x.id_direccion||x.ventana_desde)?`Entregas:\n${fs.map(f=>{const p=(q.entregas||[]).filter(x=>String(x.fecha).slice(0,10)===f);const v=p.find(x=>x.ventana_desde);return `• ${fecha(f)}: ${p.reduce((a,x)=>a+Number(x.cajas),0)} cajas · ${p.find(x=>x.direccion_texto)?.direccion_texto||(q.direccion||'dirección del pedido')} · ${v?v.ventana_desde+'–'+v.ventana_hasta:(q.ventana_desde||'')+'–'+(q.ventana_hasta||'')}`;}).join('\n')}\n`:'';
+  return porEntrega+siguientePaso(q);
 }
 async function encontrarSesion(id,idCliente){
  if(id&&/^[a-f0-9-]{36}$/i.test(id)){
@@ -226,13 +247,38 @@ async function atender(req,res){
    if(ubicacion){
      // Ubicación exacta elegida por el cliente en el mapa (Google Maps), con su alcance.
      if(!q||cerrado){mensaje='Primero preparemos tu cotización; luego podrás marcar la ubicación de entrega en el mapa.';}
-     else{const r=await registrarUbicacion(q.id_cotizacion,ubicacion);q=r.cotizacion;estado.direccion_borrador=null;mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;}
+     else{
+       const porFecha=estado.esperando==='DIRECCION_FECHA_MAPA'&&estado.dir_fecha?estado.dir_fecha:null;
+       const r=await registrarUbicacion(q.id_cotizacion,porFecha?{...ubicacion,fecha_entrega:porFecha}:ubicacion);q=r.cotizacion;estado.direccion_borrador=null;
+       if(porFecha){delete estado.dir_fecha;estado.dir_multi=fechasDe(q).join(',');}
+       mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;
+     }
+   } else if(q&&!cerrado&&estado.esperando==='DIRECCION_MULTI'&&diceTodas(d.textoNormalizado)){
+     estado.dir_multi=fechasDe(q).join(',');mensaje=`Perfecto, la misma dirección para todas las entregas.\n${siguienteNatural(q,estado)}`;
+   } else if(q&&!cerrado&&['DIRECCION_MULTI','DIRECCION_ELEGIR_FECHA'].includes(estado.esperando)&&(diceOtra(d.textoNormalizado)||d.fecha)){
+     const fs=fechasDe(q);const elegida=d.fecha&&fs.includes(d.fecha)?d.fecha:null;
+     if(elegida){estado.dir_fecha=elegida;estado.esperando='DIRECCION_FECHA_MAPA';mensaje=`De acuerdo. Marca en el mapa (botón 📍) la dirección para la entrega del ${fecha(elegida)}.`;}
+     else{estado.esperando='DIRECCION_ELEGIR_FECHA';estado.fechas_multi=fs;mensaje=`¿Para cuál entrega es la otra dirección: ${fs.map(f=>'el '+fecha(f)).join(' o ')}?`;}
+   } else if(q&&!cerrado&&estado.esperando==='VENTANA_MULTI'&&diceTodas(d.textoNormalizado)&&!mencionaHorario(texto)&&!interpretarVentana(textoCliente)?.desde){
+     estado.ven_multi=fechasDe(q).join(',');mensaje=`Perfecto, el mismo horario para todas las entregas.\n${siguienteNatural(q,estado)}`;
+   } else if(q&&!cerrado&&['VENTANA_MULTI','VENTANA_FECHA'].includes(estado.esperando)&&(diceOtra(d.textoNormalizado)||mencionaHorario(texto)||d.fecha||interpretarVentana(textoCliente)?.desde)){
+     const fs=fechasDe(q);const elegida=d.fecha&&fs.includes(d.fecha)?d.fecha:(fs.length===2&&mencionaHorario(texto)&&!d.fecha?null:null);
+     const v0=interpretarVentana(textoCliente),v=v0&&(v0.desde||v0.error)?v0:null;
+     if(elegida&&v&&!v.error){
+       try{const r=await ventanaDeEntrega(q.id_cotizacion,elegida,v.desde,v.hasta);q=r.cotizacion;estado.ven_multi=fs.join(',');mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;}
+       catch(e){if(!Number(e.status)||Number(e.status)>=500)throw e;estado.esperando='VENTANA_FECHA';mensaje=`${e.message} Dime la fecha y el horario, por ejemplo: «el ${fecha(fs.at(-1))} de 14:00 a 18:00».`;}
+     }else{estado.esperando='VENTANA_FECHA';estado.fechas_multi=fs;mensaje=`Dime la fecha de la entrega y su horario, por ejemplo: «el ${fecha(fs.at(-1))} de 14:00 a 18:00».`;}
    } else if(q&&!cerrado&&estado.esperando==='ALCANCE_VENTANA'&&estado.ventana_nueva&&alcanceDicho){
      const v=estado.ventana_nueva;delete estado.ventana_nueva;
      const r=await confirmarVentana(q.id_cotizacion,v.desde,v.hasta,{habitual:alcanceDicho==='TODOS'});q=r.cotizacion;
      mensaje=`${alcanceDicho==='TODOS'?'Listo, lo guardé como tu horario habitual en esta dirección.':'Listo, ese horario aplica solo a este pedido.'} ${r.mensaje}\n${siguienteNatural(q,estado)}`;
    } else if(q&&!cerrado&&estado.esperando==='ALCANCE_VENTANA'&&estado.ventana_nueva&&!mencionaHorario(texto)){
      mensaje='¿Ese horario es solo para este pedido o para todos tus pedidos en esta dirección?';
+   } else if(q&&!cerrado&&abonoPendiente(q)&&(estado.esperando==='REGISTRAR_ABONO'||/\b(?:abono|abone|deposit\w*|transfer\w*|operaci[oó]n)\b/.test(d.textoNormalizado))&&refAbono(textoCliente)){
+     const r=await registrarAbono(q.id_cotizacion,refAbono(textoCliente));q=r.cotizacion;
+     mensaje=`${r.mensaje}\n${siguienteNatural(q,estado)}`;
+   } else if(q&&!cerrado&&estado.esperando==='REGISTRAR_ABONO'&&abonoPendiente(q)&&!d.fecha&&!pedidoSinLeche&&!/\b(?:contado|anticipo|adelanto)\b/.test(d.textoNormalizado)){
+     mensaje=`Para continuar necesito el número de operación de tu abono de ${sol(q.abono_requerido)}. Si prefieres no usar crédito, puedes cambiar a pago al contado.`;
    } else if(pedidoSinLeche){
      // Pide cajas sin decir la leche: nunca se asume la leche de una cotización anterior. Se pregunta y se conserva cantidad y fecha.
      const anteriores=[...new Set([...(estado.cotizaciones_anteriores||[]),estado.cotizacion_anterior,q?.id_cotizacion].filter(Boolean))];
