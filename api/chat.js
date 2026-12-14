@@ -182,6 +182,13 @@ async function atender(req,res){
   // El cliente puede responder solo con la letra de la alternativa (A, B o C).
   const letra=escalonando?(d.textoNormalizado.match(/^(?:(?:la|el|opcion|alternativa|prefiero|elijo|escojo|quiero)\s+)*(?:la\s+|opcion\s+|alternativa\s+)?([abc])\b[\s.!)]*(?:$|por\s+favor|porfa|gracias)/)?.[1]?.toUpperCase()||null):null;
   const eleccion=escalonando?(letra?estado.escalera.opciones?.[letra]||'NO_EXISTE':pideSoloDisponible(d.textoNormalizado)?'SOLO':pideTodoJunto(d.textoNormalizado)?'TODO':null):null;
+  // «Quiero 300 cajas (para el 17)» sin decir la leche, con una cotización abierta: hay que preguntar la leche.
+  const pedidoSinLeche=(!esEscenarioPC3()&&!cerrado&&!productoDicho&&!estado.agregando_producto&&!estado.seleccion_productos
+    &&!/\b(?:uht|uth|entera|larga vida|evaporad\w*|fresc\w*|leche\s+(?:de|del)\s+tarro)\b/.test(d.textoNormalizado)
+    &&!/\b(?:mas|agrega\w*|añad\w*|anad\w*|suma\w*|cambi\w*|modific\w*|reduc\w*|baj\w*|sub\w*|quita\w*|solo|cada\s+una|de\s+cada)\b/.test(d.textoNormalizado)
+    &&!['PEDIR_CANTIDAD','CANTIDAD_ADICIONAL','CANTIDAD_SELECCION','AGREGAR_PRODUCTO','ELEGIR_CAMBIO_LINEA','MODIFICAR_LINEAS','REDUCIR_CANTIDAD','PEDIR_ANTICIPO'].includes(estado.esperando)
+    &&/\b(?:quiero|necesito|deseo|pedir|requiero|quisiera|me\s+(?:das|puedes\s+dar|envias|mandas))\b/.test(d.textoNormalizado))
+    ?Number(d.textoNormalizado.match(/\b(\d{1,5})\s*cajas?\b/)?.[1])||null:null;
   const precioIA=['deepseek','groq'].includes(interpretacion.proveedor_ia)&&interpretacion.accion==='precio'
     &&(/[¿?]/.test(texto)||/\b(?:dime|me dices|puedes decir|informame|cuanto|tarifa|precio|costo)\b/.test(d.textoNormalizado))
     &&!/\b(?:descuento|rebaja|credito|fecha|entrega|stock|inventario|disponib\w*)\b/.test(d.textoNormalizado);
@@ -226,6 +233,13 @@ async function atender(req,res){
      mensaje=`${alcanceDicho==='TODOS'?'Listo, lo guardé como tu horario habitual en esta dirección.':'Listo, ese horario aplica solo a este pedido.'} ${r.mensaje}\n${siguienteNatural(q,estado)}`;
    } else if(q&&!cerrado&&estado.esperando==='ALCANCE_VENTANA'&&estado.ventana_nueva&&!mencionaHorario(texto)){
      mensaje='¿Ese horario es solo para este pedido o para todos tus pedidos en esta dirección?';
+   } else if(pedidoSinLeche){
+     // Pide cajas sin decir la leche: nunca se asume la leche de una cotización anterior. Se pregunta y se conserva cantidad y fecha.
+     const anteriores=[...new Set([...(estado.cotizaciones_anteriores||[]),estado.cotizacion_anterior,q?.id_cotizacion].filter(Boolean))];
+     const previa=q;
+     estado={cotizacion_anterior:previa?.id_cotizacion||estado.cotizacion_anterior,cotizaciones_anteriores:anteriores,esperando:'PEDIR_PRODUCTO',cantidad_pendiente:pedidoSinLeche,fecha_pendiente:d.fecha&&d.fecha>=estado.hoy?d.fecha:null,hoy:estado.hoy};
+     q=null;
+     mensaje=`Perfecto, ${pedidoSinLeche} cajas${estado.fecha_pendiente?` para el ${fecha(estado.fecha_pendiente)}`:''}. ¿De qué leche las quieres: UHT entera, evaporada o fresca?${previa?` (Tu cotización anterior de ${resumenLineas(previa)} se conserva.)`:''}`;
    } else if(dosFechas){
      if(dosFechas.error){mensaje=dosFechas.error;delete estado.confirmacion_final;estado.esperando='ELEGIR_FECHA';}
      else if(dosFechas.aceptar&&!q.entrega_aceptada){const r=await aceptarEntrega(q.id_cotizacion,true);q=r.cotizacion;mensaje=r.mensaje+'\n'+siguienteNatural(q,estado);}
@@ -774,8 +788,10 @@ async function atender(req,res){
      else mensaje=interpretacion.respuesta_libre||'Con gusto te ayudo. ¿Qué leche te interesa (UHT, evaporada o fresca) y cuántas cajas necesitas?';
    }
    // Venta normal: si el cliente dijo la fecha en el mismo mensaje del pedido, se responde ya con la oferta para esa fecha.
-   if(!esEscenarioPC3()&&q&&q.estado!=='CONFIRMADA'&&d.fecha&&!q.entregas?.length&&!estado.escalera&&!solicitudMixta&&!repartoDetallado&&!estado.entrega_parcial&&!mensaje.startsWith('No realizamos')&&d.fecha>=estado.hoy&&esDiaLaborable(d.fecha)){
-     const r=await ofertaEntrega(q.id_cotizacion,d.fecha,1);q=r.cotizacion;estado.escalera=r.escalera.completo?null:r.escalera;estado.fecha_deseada=d.fecha;estado.esperando='ACEPTAR_ENTREGA';
+   const fechaOferta=d.fecha||(q&&!q.entregas?.length&&estado.fecha_pendiente&&estado.fecha_pendiente>=estado.hoy?estado.fecha_pendiente:null);
+   if(fechaOferta&&q)delete estado.fecha_pendiente;
+   if(!esEscenarioPC3()&&q&&q.estado!=='CONFIRMADA'&&fechaOferta&&!q.entregas?.length&&!estado.escalera&&!solicitudMixta&&!repartoDetallado&&!estado.entrega_parcial&&!mensaje.startsWith('No realizamos')&&fechaOferta>=estado.hoy&&esDiaLaborable(fechaOferta)){
+     const r=await ofertaEntrega(q.id_cotizacion,fechaOferta,1);q=r.cotizacion;estado.escalera=r.escalera.completo?null:r.escalera;estado.fecha_deseada=fechaOferta;estado.esperando='ACEPTAR_ENTREGA';
      mensaje=`Anoté ${resumenLineas(q)}. ${r.mensaje}`;
    }
    // Al aceptar la entrega termina la escalera de ofertas.
