@@ -2,8 +2,8 @@
 // La clave es de navegador y está restringida al dominio de la aplicación.
 // Para no gastar cupo, un mapa ya creado se reutiliza entre redibujos y las rutas se guardan 5 minutos.
 
-// Almacén de despacho (ubicación referencial de la demo, en Ate).
-export const ALMACEN={nombre:'Almacén Gloria · Ate (referencial)',lat:-12.0432,lng:-76.9426};
+// Almacén de despacho: el mismo origen para todos los clientes (Gloria S.A. – Planta Huachipa, La Capitana 190, Lurigancho-Chosica).
+export const ALMACEN={nombre:'Almacén Gloria · Planta Huachipa (La Capitana 190, Lurigancho-Chosica)',lat:-12.0053247,lng:-76.9062706};
 const LIMA={lat:-12.0464,lng:-77.0428};
 let cargando=null;
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));

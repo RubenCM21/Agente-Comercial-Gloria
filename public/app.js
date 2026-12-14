@@ -1,8 +1,8 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaCompras,vistaCxP} from './compras-ui.js?v=2';
-import {vistaTransporteEF} from './transporte-ui.js?v=ef19';
-import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=1';
+import {vistaTransporteEF} from './transporte-ui.js?v=ef20';
+import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=2';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
