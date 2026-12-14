@@ -16,7 +16,7 @@ async function prepararRelojTablas(sesion){
 }
 import {iniciarCasoS15} from '../lib/caso-s15.js';
 import {iniciarCasoPC4} from '../lib/caso-pc4.js';
-import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte,finalizarAlmacen,recibirYFacturar,revisarIncidenciaPicking,registrarAnticipo,validarAbonoConEvidencia,intentarFacturar} from '../lib/recorrido.js';
+import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte,finalizarAlmacen,recibirYFacturar,rutaTMS,incidenteTMS,aprobarDesvioTMS,pagoContraEntregaTMS,revisarIncidenciaPicking,registrarAnticipo,validarAbonoConEvidencia,intentarFacturar} from '../lib/recorrido.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const id=(v,nombre)=>{if(typeof v!=='string'||!UUID.test(v))falla(`${nombre} inválido.`);return v;};
@@ -42,7 +42,11 @@ const acciones={
   confirmar_recepcion:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía'),lineas:x.lineas,fecha:x.fecha,recibido_por:x.recibido_por,hora:x.hora}),
   facturar:x=>({...comunes(x),fecha:x.fecha,autoriza:x.autoriza===true}),
   registrar_cobro:x=>({...comunes(x),id_cxc:id(x.id_cxc,'Cuenta por cobrar'),monto:x.monto,fecha:x.fecha,referencia:x.referencia}),
-  conciliar:x=>comunes(x)
+  conciliar:x=>comunes(x),
+  tms_ruta:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía'),alternativas:Array.isArray(x.alternativas)?x.alternativas:[],leg2:x.leg2&&typeof x.leg2==='object'?x.leg2:null}),
+  tms_incidente:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía'),tipo:String(x.tipo||'')}),
+  tms_aprobar_desvio:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía')}),
+  tms_pago_contra_entrega:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía')})
 };
 const funciones={
   proyectar_cobro:proyectarCobro,
@@ -52,7 +56,8 @@ const funciones={
   embalar:confirmarEmbalaje,planificar_transporte:planificarTransporte,salida_guia:salirConGuia,retraso:reportarRetraso,chat_transporte:chatTransporte,
   chat_almacen:chatAlmacen,
   preparar:prepararPedido,proponer_cambio_entrega:proponerCambioEntrega,responder_cambio_entrega:responderClienteCambio,liberar_calidad:liberarProduccion,
-  decidir_cambio_entrega:decidirCambioEntrega,despachar:salirConGuia,confirmar_recepcion:recibirYFacturar,facturar:intentarFacturar,registrar_cobro:validarAbonoConEvidencia,conciliar:conciliarPedido
+  decidir_cambio_entrega:decidirCambioEntrega,despachar:salirConGuia,confirmar_recepcion:recibirYFacturar,facturar:intentarFacturar,registrar_cobro:validarAbonoConEvidencia,conciliar:conciliarPedido,
+  tms_ruta:rutaTMS,tms_incidente:incidenteTMS,tms_aprobar_desvio:aprobarDesvioTMS,tms_pago_contra_entrega:pagoContraEntregaTMS
 };
 
 async function atender(req,res){
@@ -99,6 +104,8 @@ async function atender(req,res){
     const args=acciones[accion](req.body||{});
     // Venta normal exige autorización de Finanzas; las rutas históricas conservan sus pruebas.
     args.requiere_autorizacion=!['pc3','pc4','s15-normal','s15-excepcion'].includes(req.headers['x-demo-scenario']);
+    // Venta normal: Transporte usa el TMS en vivo (flota multi-camión, Google Maps, telemetría por reloj simulado).
+    args.tms=args.requiere_autorizacion;
     // Consulta al proveedor fuera de la transacción de escritura; se revalidan todos los datos al ejecutar.
     let motor=null;
     if(accion==='chat_almacen'||accion==='chat_transporte'){

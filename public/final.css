@@ -251,3 +251,24 @@ body.modo-personal .side-footer{background:#293241;color:#e7ebf1;margin:0;paddin
 .wms3d-seguir .wms-mini{grid-column:1;margin:0;background:#334155}.wms3d-seguir button{grid-row:1/3;grid-column:2;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:8px;padding:6px 10px;font-weight:700;font-size:12px}
 .wms-acc .btn{margin:1px 0}
 .wms3d-seguir[hidden]{display:none}
+
+/* ---------- TMS ---------- */
+.tms-top{padding:14px 16px;margin-bottom:12px;display:grid;gap:10px}.tms-top-fila{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.tms-camiones{display:flex;gap:6px;flex-wrap:wrap}
+.tms-grid{display:grid;grid-template-columns:minmax(0,65fr) minmax(300px,35fr);gap:12px;align-items:start;margin-bottom:12px}
+.tms-mapa-card{padding:10px;overflow:hidden}.tms-incidentes{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}.tms-incidentes small{font-size:10.5px;letter-spacing:1px;font-weight:800;color:var(--muted);margin-right:4px}
+.tms-mapa-host{position:relative;height:min(62vh,620px);min-height:460px;border-radius:10px;overflow:hidden;background:#e5e7eb}.tms-mapa{position:absolute;inset:0}
+.tms-pin{color:#fff;font-size:11.5px;font-weight:800;padding:5px 9px;border-radius:999px;box-shadow:0 4px 12px #0004;white-space:nowrap;border:2px solid #fff}
+.tms-card{padding:14px 16px;display:grid;gap:10px}.tms-card small{font-size:10.5px;letter-spacing:1px;font-weight:800;color:var(--muted)}.tms-card h2{margin:0;font-size:20px}.tms-card h2 span{color:var(--blue)}
+.tms-kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tms-kpis div{background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:8px 10px}.tms-kpis b{display:block;font-size:15px;font-variant-numeric:tabular-nums;margin-top:2px}
+.tms-estado{font-size:12.5px}.tms-estado.DESVIO_INCIDENTE,.tms-estado.EN_RUTA_INCIDENTE{color:#b91c1c}.tms-estado.EN_DESCARGA,.tms-estado.DESCARGA_COMPLETA,.tms-estado.ENTREGADO{color:#15803d}
+.tms-botones{display:flex;gap:8px;flex-wrap:wrap}
+.tms-crew{display:flex;gap:8px;flex-wrap:wrap}.tms-crew div{flex:1;min-width:120px;background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;padding:7px 9px;display:grid}.tms-crew b{font-size:13px}.tms-crew span{font-size:11px;color:var(--muted)}
+.tms-pod{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.tms-pod .field{max-width:220px}
+.tms-interior{width:100%;height:auto;background:#fff;border:1px solid var(--border);border-radius:10px}
+.tms-leyenda{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;margin:6px 0}.tms-leyenda span{display:flex;gap:5px;align-items:center}.tms-leyenda i{width:11px;height:11px;border-radius:3px;display:inline-block}
+.tms-modal{width:min(760px,calc(100vw - 28px))}
+.tms-eventos{list-style:none;padding:0;margin:0;display:grid;gap:4px;font-size:12px}.tms-eventos li{display:grid;grid-template-columns:110px 1fr;gap:8px;background:#f8fafc;border-radius:7px;padding:5px 8px}.tms-eventos span{color:var(--muted);font-variant-numeric:tabular-nums}
+.tms-docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}.tms-docs div{border:1px solid var(--border);border-radius:10px;padding:8px 10px;display:grid;gap:3px;font-size:12px}.tms-docs .pend{opacity:.6}
+.data-table tr.sel td{background:#fef2f2}
+@media (max-width:1100px){.tms-grid{grid-template-columns:1fr}}

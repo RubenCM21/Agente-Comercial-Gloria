@@ -2,6 +2,8 @@ import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaCompras,vistaCxP} from './compras-ui.js?v=2';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
+import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=2';
+import {montarMapa,dibujarGuia,moverCamion,calcularRutasGoogle} from './tms-mapa.js?v=1';
 import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=3';
 import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=7';
 import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=5';
@@ -135,6 +137,7 @@ function recorridoView(v){
   if(v==='ag_mantenimiento')return app.datos?.escenario_pc3?vistaMantenimiento(app.datos,app.recorrido,hUI,n):vistaMantenimientoPlan(app.datos,hUI,fechaOperativa());
   if(!pedidoActual())return head(...t)+sinPedido(hUI);
   if(!app.recorrido)return head(...t)+avisoRecorrido();
+  if(v==='ag_transporte'&&!app.datos?.escenario_pc3&&(guiasTMS(app.recorrido).length||!app.recorrido.guias?.length))return vistaTMS(app.recorrido,hUI,n,chatsTransporte.get(app.recorrido.pedido.id_pedido),{ahora:ahoraSim(),sel:app.tmsSel,detalle:app.tmsDetalle,historico:enHistorico()});
   if(v==='ag_transporte')return vistaTransporteEF(app.recorrido,hUI,n,chatsTransporte.get(app.recorrido.pedido.id_pedido));
   if(v==='ag_almacen')return vistaAlmacenChat(app.recorrido,hUI,n,chatsAlmacen.get(app.recorrido.pedido.id_pedido),produccionCalidad);
   return {ag_orquestador:vistaOrquestador,ag_comercial:vistaSeguimientoPersonal,ag_almacen:vistaAlmacen,ag_transporte:vistaTransporte,ag_finanzas:vistaFinanzas,evidencia:vistaEvidencia}[v](app.recorrido,hUI,n);
@@ -270,6 +273,38 @@ function render(){menu();if(!app.datos)return;queueMicrotask(()=>{if(app.datos?.
   $('#workspace').innerHTML=selectorEscenario()+(v==='cxp'?vistaCxP(compras,hUI,comprasError):v==='compras'?vistaCompras(compras,hUI,comprasError):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='ag_almacen')montarAlmacen3D();
+  if(v==='ag_transporte'&&$('#tmsMapaHost'))montarTMS();
+}
+// ---- TMS: mapa en vivo, ruta óptima (Google una vez por guía), telemetría con el reloj simulado ----
+const rutasIntentadas=new Set();
+async function montarTMS(){
+  const g=guiaSeleccionada(app.recorrido,app.tmsSel);if(!g)return;
+  if(!await montarMapa($('#tmsMapaHost'),app.datos?.maps_key))return;
+  await dibujarGuia(g);
+  // Rutas reales: cada guía emitida sin ruta de Google la calcula una vez y el servidor elige la óptima por costo y ventana.
+  for(const x of guiasTMS(app.recorrido).filter(x=>x.estado==='EMITIDA'&&!x.transporte.ruta?.real&&!rutasIntentadas.has(x.id))){
+    rutasIntentadas.add(x.id);
+    try{const r=await calcularRutasGoogle(app.datos.maps_key,x);if(!r)continue;
+      const d=await api('/api/recorrido',{method:'POST',body:{accion:'tms_ruta',id_pedido:app.recorrido.pedido.id_pedido,id_guia:x.id,...r}});
+      app.recorrido=d.seguimiento;render();}
+    catch(e){toast('Rutas de Google: '+e.message+' Se usa la ruta estimada.',true);}
+  }
+  actualizarTMS(true);
+}
+function actualizarTMS(forzar=false){
+  if(app.view!=='ag_transporte'||!app.recorrido)return;
+  const g=guiaSeleccionada(app.recorrido,app.tmsSel);if(!g?.transporte?.tms)return;
+  const tel=telemetriaGuia(g,ahoraSim()),k=$('#tmsKpis');if(k)k.innerHTML=kpisTMS(tel,g);
+  moverCamion(tel,g.estado!=='EMITIDA');
+  // Llegada, fin de descarga: se redibuja una vez para habilitar el siguiente paso.
+  const marca=[g.id,g.estado,!!tel.llegada,!!tel.descarga?.completa].join('|');
+  if(!forzar&&app.tmsMarca&&marca!==app.tmsMarca&&!app.busy&&!document.activeElement?.matches?.('textarea,input'))render();
+  app.tmsMarca=marca;
+}
+setInterval(()=>actualizarTMS(),1000);
+async function accionTMS(accion,extra,mensaje){
+  const d=await api('/api/recorrido',{method:'POST',body:{accion,id_pedido:app.recorrido.pedido.id_pedido,...extra}});
+  app.recorrido=d.seguimiento;toast(mensaje(d.resultado));render();
 }
 // ---- Almacén WMS: escena 3D persistente, sincronización cada 8 s y decisiones de Calidad ----
 function datos3D(){return {wms:app.wms,rec:pedidoActual()?app.recorrido:null,ahora:ahoraSim()};}
@@ -550,6 +585,13 @@ document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wm
  if(el.matches('[data-mapa-entrega]')){const q=quote();abrirSelectorUbicacion({clave:app.datos?.maps_key,inicial:q?.lat?{lat:q.lat,lng:q.lng,direccion:q.direccion,distrito:q.distrito}:null,onConfirmar:enviarUbicacion});return;}
   if(el.dataset.wmsUbicacion!==undefined){seleccionarUbicacionWMS(el.dataset.wmsUbicacion);render();return;}
   if(el.dataset.wmsCam){vistaCamara(el.dataset.wmsCam);return;}
+  if(el.dataset.tmsCamion){app.tmsSel=el.dataset.tmsCamion;app.tmsMarca=null;render();return;}
+  if(el.dataset.tmsIncidente)return run(()=>accionTMS('tms_incidente',{id_guia:el.dataset.guia,tipo:el.dataset.tmsIncidente},r=>`Incidente simulado. ETA ${r.transporte.eta_actual}${r.transporte.riesgo_ventana?' · ventana en riesgo: Fernando Ruiz debe aprobar':''}.`));
+  if(el.dataset.tmsAccion==='aprobar')return run(()=>accionTMS('tms_aprobar_desvio',{id_guia:el.dataset.guia},r=>`Fernando Ruiz aprobó. Nueva ETA ${r.transporte.eta_actual}.`));
+  if(el.dataset.tmsAccion==='pago')return run(()=>accionTMS('tms_pago_contra_entrega',{id_guia:el.dataset.guia},()=>'Pago contra entrega confirmado.'));
+  if(el.dataset.tmsInterior){const g=guiaSeleccionada(app.recorrido,el.dataset.tmsInterior),d=$('#tmsModal');if(g&&d){d.innerHTML=htmlInterior(g,app.recorrido,telemetriaGuia(g,ahoraSim()),hUI);if(!d.open)d.showModal();}return;}
+  if(el.dataset.tmsCerrar!==undefined){$('#tmsModal')?.close();return;}
+  if(el.dataset.tmsDetalle!==undefined){const d=$('#tmsDetalle');if(d){d.open=!d.open;app.tmsDetalle=d.open;if(d.open)d.scrollIntoView({behavior:'smooth',block:'start'});}return;}
   if(el.dataset.wmsUbicar||el.dataset.wmsSeguir){const id=el.dataset.wmsUbicar||el.dataset.wmsSeguir;$('#wms3dHost')?.scrollIntoView({behavior:'smooth',block:'center'});
     if(!enfocarLote(id,el.dataset.wmsSeguir?'seguir':'ubicar'))toast('Ese lote no tiene una posición visible en este momento.',true);return;}
   if(el.dataset.wmsTiempo)return run(()=>cambiarHora(el.dataset.wmsTiempo));

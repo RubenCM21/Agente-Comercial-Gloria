@@ -122,7 +122,7 @@ try{
   const rec=await conRepo(repo=>seguimiento(repo,pid2),{lectura:true});assert.equal(capacidadPicking(rec,'PRD-003'),120);
   assert.ok(rec.bitacora.some(b=>b.detalle?.tipo==='LOTE_LIBERADO_WMS'));
   // Rechazo de otro lote completo (UHT en cuarentena): pasa a jaula segregada con su NC.
-  const t2=`${diaDisp}T23:59:59`,otro=(await conWMS(async q=>{await sincronizarWMS(q,t2);return leerWMS(q,t2);})).lotes.find(x=>x.puede_decidir&&x.id_lote!==planFre.lote);
+  const t2=`${sumarDias(hoy2,3)}T23:59:59`,otro=(await conWMS(async q=>{await sincronizarWMS(q,t2);return leerWMS(q,t2);})).lotes.find(x=>x.puede_decidir&&x.id_lote!==planFre.lote);
   assert.ok(otro,'hay un lote al 100 % de Calidad para decidir');
   await assert.rejects(()=>conWMS(q=>rechazarLoteTx(q,otro.id_lote,'x',t2)),/motivo/);
   {const nc=await conWMS(q=>rechazarLoteTx(q,otro.id_lote,'Acidez fuera de especificación',t2));assert.equal(nc.documento.tipo,'NC');
