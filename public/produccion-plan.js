@@ -70,6 +70,15 @@ function evento(fecha,hora,codigo,equipo,tipo,mtto,lib,frecuencia){
   const ini=aMin(`${fecha}T${hora}:00`);
   return {id:`OT-${codigo}-${fecha}-${hora.replace(':','')}`,codigo,equipo,tipo,frecuencia,fecha,inicio:deMin(ini),fin_tecnico:deMin(ini+mtto),disponible:deMin(ini+mtto+lib),mtto_min:mtto,liberacion_min:lib};
 }
+// Las inspecciones por condición no tienen un día fijo: rotan entre martes, miércoles y viernes según la semana del año
+// (variables técnicas: horas acumuladas, vibración, temperatura). El preventivo sí mantiene su día fijo.
+// Semanas de lunes a domingo, contadas desde un lunes fijo (5/1/1970): todos los días de una semana tienen el mismo número.
+export const semanaDelAnio=iso=>{const d=new Date(String(iso).slice(0,10)+'T12:00:00Z');const dias=Math.floor((d-Date.UTC(1970,0,5,12))/864e5);return Math.floor(dias/7);};
+export function diaSemanal(s,fecha){
+  if(s[4]!=='Por condición')return s[0];
+  const rot=[2,3,5],k=(rot.indexOf(s[0])>=0?rot.indexOf(s[0]):0)+semanaDelAnio(fecha);
+  return rot[((k%3)+3)%3];
+}
 // OT de mantenimiento entre dos fechas (inclusive). Deterministas: abrir la app no crea OT nuevas ni duplicadas.
 export function mantenimientos(desde,hasta){
   const ev=[];
@@ -78,7 +87,7 @@ export function mantenimientos(desde,hasta){
     const mensual=MTTO_MENSUAL.filter(m=>m[0]===n&&m[1]===dia);
     for(const m of mensual)ev.push(evento(f,m[4],m[2],m[3],m[7],m[5],m[6],'Mensual'));
     // Si el mismo equipo tiene su mensual ese día, el mensual incorpora el semanal (alcance compatible).
-    for(const s of MTTO_SEMANAL.filter(s=>s[0]===dia&&!mensual.some(m=>m[2]===s[2])))ev.push(evento(f,s[1],s[2],s[3],s[4],s[5],s[6],'Semanal'));
+    for(const s of MTTO_SEMANAL.filter(s=>diaSemanal(s,f)===dia&&!mensual.some(m=>m[2]===s[2])))ev.push(evento(f,s[1],s[2],s[3],s[4],s[5],s[6],s[4]==='Por condición'?'Semanal (por condición)':'Semanal'));
   }
   return ev.sort((a,b)=>a.inicio.localeCompare(b.inicio));
 }

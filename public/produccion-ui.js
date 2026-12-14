@@ -1,84 +1,102 @@
-// Vista del plan de producción (OP con horario, máquinas y avance en vivo) y calendario de mantenimiento de planta.
-// Usa el reloj operativo: fecha de la simulación + hora actual de Lima.
-import {LINEAS_OP,HORIZONTE_DIAS,detalleMaquinas,estadoOP,estadoOT,mantenimientos,sumarDiasISO,aMin,horaDe} from './produccion-plan.js?v=2';
+// Producción (PP-PI): OP desde el inicio hasta la entrega del lote a almacén.
+// La cuarentena, la recepción en almacén y la liberación de Calidad se ven en Almacén, no aquí.
+// Reloj operativo: fecha de la simulación + hora actual de Lima.
+import {LINEAS_OP,HORIZONTE_DIAS,detalleMaquinas,aMin,horaDe} from './produccion-plan.js?v=3';
+import {svgMaquina} from './maquinas-svg.js?v=1';
 
 export function ahoraOperativo(fecha){
   const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
   return `${fecha}T${p.hour==='24'?'00':p.hour}:${p.minute}:${p.second}`;
 }
+const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const hms=iso=>{const t=String(iso||'').slice(11,19);return t.endsWith(':00')?t.slice(0,5):t;};
+const dmy=iso=>{const d=String(iso||'').slice(0,10).split('-');return d.length===3?`${d[2]}/${d[1]}/${d[0]}`:'—';};
+const DIAS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+const diaNombre=iso=>DIAS[new Date(String(iso).slice(0,10)+'T12:00:00Z').getUTCDay()];
 const dur=min=>{const s=Math.round(min*60),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return `${h?h+' h ':''}${m} min${r?` ${r} s`:''}`;};
-const horasDe=iso=>String(iso||'').slice(11,19);
 const esOP=p=>p.inicio&&!String(p.id_plan).startsWith('INSP-');
-const claseFase={PROGRAMADA:'neutral',EN_PROCESO:'success',RECEPCION:'warn',CUARENTENA:'warn',DISPONIBLE:'success'};
 
-function maquinaActiva(op,ahora){
-  const t=aMin(ahora);
-  return detalleMaquinas(op.id_producto,op.cajas,op.inicio).filter(m=>t>=aMin(m.ingreso)&&t<aMin(m.ultima_salida)).map(m=>m.nombre);
+// Estado de producción (solo fabricación): programada, en proceso o entregada a almacén.
+export function estadoProduccion(op,ahora){
+  const t=aMin(ahora),ini=aMin(op.inicio),fin=aMin(op.fin),c=LINEAS_OP[op.id_producto];
+  if(t<ini)return {fase:'PROGRAMADA',texto:'Programada',pct:0,fabricadas:0};
+  if(t<fin){const fab=Math.max(0,Math.min(Number(op.cajas),Math.floor((t-ini-c.transito)*c.R)));return {fase:'EN_PROCESO',texto:'En proceso',pct:(t-ini)/(fin-ini),fabricadas:fab};}
+  return {fase:'ENTREGADA',texto:'Entregada a almacén',pct:1,fabricadas:Number(op.cajas)};
 }
-function textoVivo(op,ahora){
-  const e=estadoOP(op,ahora);
-  const extra=e.fase==='EN_PROCESO'?` · ${Math.round(e.pct*100)} % · ${e.fabricadas}/${op.cajas} cajas paletizadas${maquinaActiva(op,ahora).length?` · en ${maquinaActiva(op,ahora).join(', ')}`:''}`
-    :e.fase==='CUARENTENA'?` · Calidad ${Math.round(e.pct_calidad*100)} %`:'';
-  return {e,texto:e.texto+extra,pct:e.fase==='CUARENTENA'?e.pct_calidad:e.pct};
-}
-function filaOP(op,h,ahora){
-  const c=LINEAS_OP[op.id_producto],v=textoVivo(op,ahora),asig=Number(op.asignadas||0),libres=Math.max(0,Number(op.cajas)-asig);
-  const maq=detalleMaquinas(op.id_producto,op.cajas,op.inicio).map(m=>`<tr data-maq="${h.esc(op.id_plan)}|${h.esc(m.codigo)}"><td>${h.esc(m.codigo)}</td><td>${h.esc(m.nombre)}</td><td>${horasDe(m.ingreso)}</td><td>${horasDe(m.ultima_salida)}</td><td>${dur(m.ventana_min)}</td><td data-maq-estado></td></tr>`).join('');
-  return `<section class="card op-card" data-op-live="${h.esc(op.id_plan)}">
-    <div class="op-head"><div><b>${h.esc(op.referencia_pp_pi||op.id_plan)}</b> · ${h.esc(c?.nombre||op.producto)} · ${h.esc(op.linea||c?.linea||'')}<br><small>Lote ${h.esc(op.lote||'por asignar')}</small></div>
-      <span class="badge ${claseFase[v.e.fase]||'neutral'}" data-op-fase>${h.esc(v.e.texto)}</span></div>
-    <div class="op-grid">
-      <span><small>Horario</small><b>${horaDe(op.inicio)} – ${horasDe(op.fin)}</b><em>${dur(aMin(op.fin)-aMin(op.inicio))}</em></span>
-      <span><small>Cajas</small><b>${op.cajas}</b><em>${asig} reservadas · ${libres} libres</em></span>
-      <span><small>Recepción WMS (cuarentena)</small><b>${horasDe(op.recepcion_fin)}</b><em>${h.day(op.recepcion_fin)}</em></span>
-      <span><small>Disponible estimado</small><b>${h.day(op.disponible_estimado)} ${horaDe(op.disponible_estimado)}</b><em>Calidad ${c?.calidad_h||'—'} h</em></span>
-      <span><small>Entrega comercial desde</small><b>${h.day(op.entrega_desde)}</b><em>1 día después del disponible</em></span>
-    </div>
-    <div class="op-barra"><i data-op-barra style="width:${Math.round(v.pct*100)}%"></i></div><p class="op-vivo" data-op-texto>${h.esc(v.texto)}</p>
-    <details><summary>Máquinas de la ruta (${c?.maquinas.length||0})</summary><div class="table-wrap"><table class="data-table"><thead><tr><th>Código</th><th>Máquina</th><th>Ingreso</th><th>Última salida</th><th>Ventana del lote</th><th>Ahora</th></tr></thead><tbody>${maq}</tbody></table></div></details>
-  </section>`;
-}
+const claseFase={PROGRAMADA:'neutral',EN_PROCESO:'warn',ENTREGADA:'success'};
+const estadoMaquina=(m,t)=>t<aMin(m.ingreso)?['espera','En espera']:t<aMin(m.ultima_salida)?['activa','Procesando']:['lista','Terminado'];
+
+let ultimo={datos:null,fecha:null,abierta:null};
+
 export function vistaProduccion(datos,h,fecha){
-  const ahora=ahoraOperativo(fecha),planes=datos.planes||[];
-  const ops=planes.filter(esOP).sort((a,b)=>a.inicio.localeCompare(b.inicio));
-  const cuarentena=planes.filter(p=>String(p.id_plan).startsWith('INSP-')&&Number(p.cajas)>0);
-  const sinHorario=planes.filter(p=>!p.inicio&&!String(p.id_plan).startsWith('INSP-'));
-  const dias=[...new Set(ops.map(o=>o.inicio.slice(0,10)))];
-  const ot=mantenimientos(fecha,sumarDiasISO(fecha,HORIZONTE_DIAS));
-  const porDia=dias.map(d=>{
-    const delDia=ops.filter(o=>o.inicio.slice(0,10)===d),mt=ot.filter(e=>e.fecha===d);
-    return `<h2 class="section-title">${h.day(d)} <small class="op-dia-nota">${delDia.length} OP${mt.length?` · ${mt.length} OT de mantenimiento ese día (sin cruce con las OP)`:''}</small></h2>${delDia.map(o=>filaOP(o,h,ahora)).join('')}`;
-  }).join('');
-  const cuar=cuarentena.length?`<h2 class="section-title">Lotes en cuarentena</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Lote</th><th>Producto</th><th>Cajas</th><th>Fabricado</th><th>Disponible estimado</th><th>Entrega desde</th></tr></thead><tbody>${cuarentena.map(p=>`<tr><td>${h.esc(p.lote||p.id_plan)}</td><td>${h.esc(p.producto)}</td><td>${p.cajas}</td><td>${p.fin?h.day(p.fin)+' '+horaDe(p.fin):'—'}</td><td>${p.disponible_estimado?h.day(p.disponible_estimado)+' '+horaDe(p.disponible_estimado):h.day(p.fecha_disponibilidad)}</td><td>${h.day(p.entrega_desde)}</td></tr>`).join('')}</tbody></table></div>`:'';
-  return `${h.head('▥','Plan de producción (PP-PI)','Órdenes de producción de los próximos días, con horario por máquina, avance en vivo y disponible estimado.')}
-  <div class="card op-reloj"><span>🕒 Reloj operativo: <b data-reloj-op>${h.day(ahora)} ${horasDe(ahora)}</b></span><span>Horizonte: ${HORIZONTE_DIAS} días · Las OP se programan en horarios sin cruce con mantenimientos ni liberaciones.</span></div>
-  ${porDia||'<div class="notice">No hay OP programadas en el horizonte.</div>'}${sinHorario.length?`<div class="notice warn">${sinHorario.length} OP sin horario asignado (sesión anterior a la programación detallada).</div>`:''}${cuar}
-  <div class="notice warn" style="margin-top:14px">Terminar una OP no libera el lote: entra a cuarentena y Calidad lo libera tras su análisis (fresca 50 h, UHT 180 h, evaporada 192 h). Comercial ofrece la entrega desde el día hábil siguiente al disponible estimado. Parámetros académicos de simulación.</div>`;
-}
-export function vistaMantenimientoPlan(h,fecha){
-  const ahora=ahoraOperativo(fecha),ot=mantenimientos(fecha,sumarDiasISO(fecha,HORIZONTE_DIAS));
-  return `${h.head('🛠','Mantenimiento de planta','Calendario semanal y mensual de mantenimiento preventivo e inspecciones por condición.')}
-  <div class="card op-reloj"><span>🕒 Reloj operativo: <b data-reloj-op>${h.day(ahora)} ${horasDe(ahora)}</b></span><span>Las OP de producción se programan fuera de estas ventanas (mantenimiento + liberación posterior).</span></div>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Fecha</th><th>OT</th><th>Equipo</th><th>Tipo</th><th>Inicio</th><th>Fin técnico</th><th>Disponible</th><th>Estado</th></tr></thead><tbody>${ot.map(e=>{const s=estadoOT(e,ahora);return `<tr data-ot-live="${h.esc(e.id)}" data-ot-ini="${e.inicio}" data-ot-fin="${e.fin_tecnico}" data-ot-disp="${e.disponible}" data-ot-tipo="${h.esc(e.tipo)}"><td>${h.day(e.fecha)}</td><td>${h.esc(e.codigo)} <small>${h.esc(e.frecuencia)}</small></td><td>${h.esc(e.equipo)}</td><td>${h.esc(e.tipo)}</td><td>${horaDe(e.inicio)}</td><td>${horaDe(e.fin_tecnico)} <small>(${e.mtto_min} min)</small></td><td>${horaDe(e.disponible)} <small>(+${e.liberacion_min} min)</small></td><td data-ot-estado>${h.esc(s.texto)}</td></tr>`;}).join('')}</tbody></table></div>
-  <div class="notice" style="margin-top:14px">El mantenimiento mecánico de camiones y cisternas corresponde a Raciemsa o a los transportistas; no figura en este calendario. Las inspecciones por condición registran resultado conforme en el escenario normal.</div>`;
-}
-// Actualiza en vivo (cada segundo) la vista abierta, sin volver a dibujarla.
-export function actualizarEnVivo(datos,fecha){
+  ultimo={...ultimo,datos,fecha};
   const ahora=ahoraOperativo(fecha);
-  document.querySelectorAll('[data-reloj-op]').forEach(x=>{const d=ahora.slice(0,10).split('-');x.textContent=`${d[2]}/${d[1]}/${d[0]} ${horasDe(ahora)}`;});
-  for(const el of document.querySelectorAll('[data-op-live]')){
-    const op=(datos.planes||[]).find(p=>p.id_plan===el.dataset.opLive);if(!op)continue;
-    const v=textoVivo(op,ahora);
-    el.querySelector('[data-op-texto]').textContent=v.texto;el.querySelector('[data-op-barra]').style.width=Math.round(v.pct*100)+'%';
-    const b=el.querySelector('[data-op-fase]');b.textContent=v.e.texto;b.className='badge '+(claseFase[v.e.fase]||'neutral');
-    const t=aMin(ahora);
-    for(const m of detalleMaquinas(op.id_producto,op.cajas,op.inicio)){
-      const td=el.querySelector(`[data-maq="${CSS.escape(op.id_plan+'|'+m.codigo)}"] [data-maq-estado]`);
-      if(td)td.textContent=t<aMin(m.ingreso)?'—':t<aMin(m.ultima_salida)?'● Procesando':'✓ Terminado';
-    }
+  const ops=(datos.planes||[]).filter(esOP).sort((a,b)=>a.inicio.localeCompare(b.inicio));
+  const sinHorario=(datos.planes||[]).filter(p=>!p.inicio&&!String(p.id_plan).startsWith('INSP-'));
+  const resumen=Object.entries(LINEAS_OP).map(([id,c])=>{const o=ops.filter(x=>x.id_producto===id);return `<div class="pp-kpi"><span class="pp-dot pp-${c.cod.toLowerCase()}"></span><div><small>${esc(c.linea)} · ${esc(c.nombre)}</small><b>${o.length} OP · ${o.reduce((a,x)=>a+Number(x.cajas),0)} cajas</b><em>${c.R*60} cajas/h · OP ${c.min}–${c.max} cajas</em></div></div>`;}).join('');
+  let diaPrevio='';
+  const filas=ops.map(op=>{
+    const c=LINEAS_OP[op.id_producto],e=estadoProduccion(op,ahora),dia=op.inicio.slice(0,10);
+    const sep=dia!==diaPrevio?`<tr class="pp-sep"><td colspan="9">${diaNombre(dia)} ${dmy(dia)}</td></tr>`:'';diaPrevio=dia;
+    return `${sep}<tr data-op-fila="${esc(op.id_plan)}">
+      <td><b>${esc(op.referencia_pp_pi||op.id_plan)}</b><small class="pp-sub">${esc(op.lote||'')}</small></td>
+      <td><span class="pp-dot pp-${c.cod.toLowerCase()}"></span>${esc(c.nombre)}<small class="pp-sub">${esc(op.linea||c.linea)}</small></td>
+      <td class="pp-num">${hms(op.inicio)} – ${hms(op.fin)}</td>
+      <td class="pp-num">${dur(aMin(op.fin)-aMin(op.inicio))}</td>
+      <td class="pp-num">${op.cajas}</td>
+      <td class="pp-num" data-op-fab>${e.fabricadas}</td>
+      <td><span class="badge ${claseFase[e.fase]}" data-op-estado>${e.texto}</span></td>
+      <td><div class="pp-barra"><i data-op-barra style="width:${Math.round(e.pct*100)}%"></i></div><small class="pp-sub" data-op-pct>${Math.round(e.pct*100)} %</small></td>
+      <td><button type="button" class="btn sm secondary" data-op-detalle="${esc(op.id_plan)}">Detalle</button></td></tr>`;
+  }).join('');
+  return `${h.head('▥','Producción · Órdenes de producción','Programación de las OP de los próximos días y su avance hasta la entrega del lote a almacén.')}
+  <div class="card pp-reloj"><div><small>RELOJ OPERATIVO</small><b data-reloj-op>${diaNombre(ahora)} ${dmy(ahora)} · ${String(ahora).slice(11,19)}</b></div><div><small>HORIZONTE</small><b>${HORIZONTE_DIAS} días</b></div><div><small>REGLA</small><b>Sin cruces con mantenimiento ni liberaciones</b></div></div>
+  <div class="pp-kpis">${resumen}</div>
+  <div class="table-wrap pp-tabla"><table class="data-table"><thead><tr><th>OP · Lote</th><th>Producto · Línea</th><th>Horario</th><th>Duración</th><th>Cajas plan.</th><th>Cajas fabricadas</th><th>Estado</th><th>Avance</th><th></th></tr></thead><tbody>${filas||'<tr><td colspan="9">No hay OP programadas.</td></tr>'}</tbody></table></div>
+  ${sinHorario.length?`<div class="notice warn" style="margin-top:12px">${sinHorario.length} OP sin horario (simulación anterior a la programación detallada). Abre una simulación nueva.</div>`:''}
+  <p class="pp-nota">Al terminar la OP, el lote se entrega a almacén. Su recepción, cuarentena y liberación de Calidad se siguen en Almacén.</p>`;
+}
+
+function htmlDetalle(op,ahora){
+  const c=LINEAS_OP[op.id_producto],e=estadoProduccion(op,ahora),t=aMin(ahora);
+  const maq=detalleMaquinas(op.id_producto,op.cajas,op.inicio),ini=aMin(op.inicio),fin=aMin(op.fin),total=fin-ini;
+  const pos=x=>((aMin(x)-ini)/total*100).toFixed(2);
+  const marcador=t>=ini&&t<=fin?`<span class="pp-ahora" style="left:${((t-ini)/total*100).toFixed(2)}%"></span>`:'';
+  const filas=maq.map(m=>{const [cl,tx]=estadoMaquina(m,t);return `<div class="pp-gantt-fila"><div class="pp-gantt-maq">${svgMaquina(m.nombre,'sm')}<div><b>${esc(m.codigo)}</b><small>${esc(m.nombre)}</small></div></div>
+    <div class="pp-gantt-pista">${marcador}<span class="pp-gantt-barra ${cl}" style="left:${pos(m.ingreso)}%;width:${(pos(m.ultima_salida)-pos(m.ingreso)).toFixed(2)}%"></span></div>
+    <div class="pp-gantt-hora">${hms(m.ingreso)} → ${hms(m.ultima_salida)}<small>${dur(m.ventana_min)} · <span class="pp-est ${cl}">${tx}</span></small></div></div>`;}).join('');
+  return `<div class="modal-head"><h2>${esc(op.referencia_pp_pi||op.id_plan)} · ${esc(c.nombre)}</h2><button class="close-x" data-op-cerrar aria-label="Cerrar">×</button></div>
+  <div class="modal-body">
+    <div class="pp-det-resumen">
+      <div><small>Lote</small><b>${esc(op.lote||'—')}</b></div><div><small>Línea</small><b>${esc(op.linea||c.linea)}</b></div>
+      <div><small>Fecha</small><b>${diaNombre(op.inicio)} ${dmy(op.inicio)}</b></div><div><small>Horario</small><b>${hms(op.inicio)} – ${hms(op.fin)}</b></div>
+      <div><small>Cajas planificadas</small><b>${op.cajas}</b></div><div><small>Cajas fabricadas</small><b>${e.fabricadas}</b></div>
+      <div><small>Velocidad</small><b>${c.R} cajas/min</b></div><div><small>Duración</small><b>${dur(total)}</b><em>tránsito ${c.transito} min + ${dur(op.cajas/c.R)} de flujo</em></div>
+    </div>
+    <div class="pp-det-estado"><span class="badge ${claseFase[e.fase]}">${e.texto}</span><div class="pp-barra grande"><i style="width:${Math.round(e.pct*100)}%"></i></div><b>${Math.round(e.pct*100)} %</b></div>
+    <h3 class="pp-h3">Recorrido del lote por máquina</h3>
+    <div class="pp-gantt"><div class="pp-gantt-escala"><span>${hms(op.inicio).slice(0,5)}</span><span>${hms(op.fin).slice(0,5)}</span></div>${filas}</div>
+    <p class="pp-nota">Las máquinas trabajan en flujo continuo y se superponen: el lote entra a cada una con su desfase y sale tras su tránsito más el tiempo de flujo (Q/R). ${e.fase==='ENTREGADA'?'El lote ya fue entregado a almacén.':'Al salir de la paletizadora, el lote se entrega a almacén.'}</p>
+  </div>`;
+}
+export function abrirDetalleOP(id){
+  const op=(ultimo.datos?.planes||[]).find(p=>p.id_plan===id);if(!op)return;
+  let d=document.getElementById('opDialog');
+  if(!d){d=document.createElement('dialog');d.id='opDialog';d.className='modal pp-dialog';document.body.appendChild(d);
+    d.addEventListener('click',e=>{if(e.target.closest('[data-op-cerrar]'))d.close();});d.addEventListener('close',()=>{ultimo.abierta=null;});}
+  ultimo.abierta=id;d.innerHTML=htmlDetalle(op,ahoraOperativo(ultimo.fecha));if(!d.open)d.showModal();
+}
+// Actualización en vivo (cada segundo) de la tabla y del detalle abierto.
+export function actualizarProduccion(datos,fecha){
+  ultimo={...ultimo,datos,fecha};
+  const ahora=ahoraOperativo(fecha);
+  document.querySelectorAll('[data-reloj-op]').forEach(x=>{x.textContent=`${diaNombre(ahora)} ${dmy(ahora)} · ${String(ahora).slice(11,19)}`;});
+  for(const tr of document.querySelectorAll('[data-op-fila]')){
+    const op=(datos.planes||[]).find(p=>p.id_plan===tr.dataset.opFila);if(!op)continue;
+    const e=estadoProduccion(op,ahora),b=tr.querySelector('[data-op-estado]');
+    b.textContent=e.texto;b.className='badge '+claseFase[e.fase];
+    tr.querySelector('[data-op-barra]').style.width=Math.round(e.pct*100)+'%';tr.querySelector('[data-op-pct]').textContent=Math.round(e.pct*100)+' %';tr.querySelector('[data-op-fab]').textContent=e.fabricadas;
   }
-  for(const tr of document.querySelectorAll('[data-ot-live]')){
-    const s=estadoOT({inicio:tr.dataset.otIni,fin_tecnico:tr.dataset.otFin,disponible:tr.dataset.otDisp,tipo:tr.dataset.otTipo},ahora);
-    tr.querySelector('[data-ot-estado]').textContent=s.texto;
-  }
+  const d=document.getElementById('opDialog');
+  if(d?.open&&ultimo.abierta){const op=(datos.planes||[]).find(p=>p.id_plan===ultimo.abierta);if(op)d.innerHTML=htmlDetalle(op,ahora);}
 }
