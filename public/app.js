@@ -2,6 +2,7 @@ import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaAbas,vistaCxPAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL} from './abas-ui.js?v=3';
 import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=3';
+import {vistaFinanzasModulo} from './fin-ui.js?v=2';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=2';
 import {montarMapa,dibujarGuia,moverCamion,calcularRutasGoogle} from './tms-mapa.js?v=1';
@@ -51,6 +52,10 @@ const rolInicial=(()=>{try{const r=new URLSearchParams(location.search).get('vis
 const app={sesionId:sesionActual,view:rolInicial==='personal'?'ag_orquestador':'chat',rol:rolInicial,clienteId:'CLI-LA-001',cotizacionId:null,conversacionId:null,mensajes:[],datos:null,staff:{finanzas:[],jefatura:[]},ultimoMotor:null,ultimoProveedor:null,diagnosticoGroq:null,busy:false,recorrido:null,recorridoError:null};
 let compras=[],comprasError='';
 // Abastecimiento (MRP, acopio, compras) y Finanzas → CxP: estado a la hora simulada.
+// Finanzas operativas y gerenciales (P&L, tesorería, CxC/CxP, radiografía del pedido).
+const fin={tab:'general',det:{},error:''};
+async function cargarFinanzas(){try{const d=await api('/api/recorrido?fin=1');app.fin=d.finanzas;fin.error='';}catch(e){fin.error=e.message;}}
+async function accionFin(body,msg){const d=await api('/api/recorrido',{method:'POST',body});if(d.finanzas)app.fin=d.finanzas;else await cargarFinanzas();if(pedidoActual())await cargarRecorrido();toast(msg?msg(d.resultado):d.resultado?.mensaje||'Listo.');render();}
 async function cargarCompras(){try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;comprasError='';}catch(e){comprasError=e.message;}render();}
 const ceo={pedidos:[],seleccion:'',mensajes:[],cargando:false,error:null};
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -137,6 +142,8 @@ function recorridoView(v){
   if(v==='ag_orquestador')return panelCEO(ceo,hUI)+(app.recorrido?.pedido.id_pedido===ceo.seleccion&&ceo.seleccion?vistaOrquestador(app.recorrido,hUI):head('↔','Centro de orquestación','Consulta los pedidos registrados en esta sesión.'));
   if(v==='ag_almacen'&&!app.datos?.escenario_pc3)return vistaAlmacenChat(pedidoActual()?app.recorrido:null,hUI,n,app.recorrido?chatsAlmacen.get(app.recorrido.pedido.id_pedido):null,produccionCalidad,app.wms,{ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()});
   if(v==='ag_mantenimiento')return app.datos?.escenario_pc3?vistaMantenimiento(app.datos,app.recorrido,hUI,n):vistaMantenimientoPlan(app.datos,hUI,fechaOperativa())+htmlRedCAL(app.abas,hUI);
+  if(v==='ag_finanzas'&&!app.datos?.escenario_pc3)return vistaFinanzasModulo(app.fin,app.recorrido,hUI,{tab:fin.tab,error:fin.error,id_pedido:pedidoActual()?.id_pedido,...fin.det,
+    operacion:app.recorrido?`<details class="card wms-detalle-pedido" ${fin.det.det_op?'open':''} data-fin-det="op"><summary>+ Más detalle · operación del pedido: facturación, adelantos, CxC, proyección de cobros y conciliación</summary>${vistaFinanzas(app.recorrido,{...hUI,head:()=>''},n)}</details>`:''});
   if(!pedidoActual())return head(...t)+sinPedido(hUI);
   if(!app.recorrido)return head(...t)+avisoRecorrido();
   if(v==='ag_transporte'&&!app.datos?.escenario_pc3&&(guiasTMS(app.recorrido).length||!app.recorrido.guias?.length))return vistaTMS(app.recorrido,hUI,n,chatsTransporte.get(app.recorrido.pedido.id_pedido),{ahora:ahoraSim(),sel:app.tmsSel,detalle:app.tmsDetalle,historico:enHistorico()});
@@ -209,6 +216,7 @@ async function cargar({silencioso=false,recorridoListo=false}={}){
     if(!recorridoListo)await cargarRecorrido();
     if(app.view==='ag_orquestador'){await cargarPedidosCEO();if(ceo.seleccion&&app.recorrido?.pedido.id_pedido!==ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}}
     if(['compras','cxp','ag_mantenimiento'].includes(app.view))await cargarCompras();
+    if(app.view==='ag_finanzas')await cargarFinanzas();
     if(app.view==='ag_almacen'&&!d.escenario_pc3)await cargarWMS();
     render();
   }catch(err){
@@ -235,6 +243,7 @@ async function elegirVista(view){
   app.view=view;render();
   if(['finanzas','jefatura'].includes(view))cargarStaff(view);
   if(['compras','cxp','ag_mantenimiento'].includes(view))await cargarCompras();
+  if(view==='ag_finanzas'){await cargarFinanzas();render();}
   if(view==='ag_almacen'&&!app.datos?.escenario_pc3){await cargarWMS();render();}
   if(necesitaRecorrido()){await cargarRecorrido();render();}
   if(view==='ag_orquestador'){await cargarPedidosCEO();if(ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}render();}
@@ -273,6 +282,7 @@ async function enviarAlmacen(mensaje){
 function render(){menu();if(!app.datos)return;queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
   const v=app.view;
   $('#workspace').innerHTML=selectorEscenario()+(v==='cxp'?vistaCxPAbas(app.abas,hUI,{error:comprasError}):v==='compras'?vistaAbas(app.abas,hUI,{ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
+  if(v==='ag_finanzas'){const box=$('.fin-chat');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='ag_almacen')montarAlmacen3D();
   if(v==='ag_transporte'&&$('#tmsMapaHost'))montarTMS();
@@ -280,11 +290,13 @@ function render(){menu();if(!app.datos)return;queueMicrotask(()=>{if(app.datos?.
 }
 async function accionAbas(body){
   const d=await api('/api/recorrido',{method:'POST',body});app.abas=d.abas;$('#abasModal')?.close();
+  if(app.view==='ag_finanzas')await cargarFinanzas();
   if(body.accion==='chat_abastecimiento')render();else{toast(d.resultado.mensaje);render();}
 }
 const enfocado=()=>document.activeElement?.matches?.('textarea,input,select');
 setInterval(()=>{if(app.view!=='compras'||!app.abas)return;moverVehiculos(app.abas,ahoraSim());
   const c=$('#abasCisternas');if(c&&!c.contains(document.activeElement))c.innerHTML=htmlCisternas(app.abas,ahoraSim(),hUI);},1000);
+setInterval(async()=>{if(app.view!=='ag_finanzas'||app.busy||document.hidden||enfocado())return;try{await cargarFinanzas();if(!enfocado())render();}catch{}},12000);
 setInterval(async()=>{if(!['compras','cxp','ag_mantenimiento'].includes(app.view)||app.busy||document.hidden||enfocado())return;
   try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(!enfocado())render();}catch{}},8000);
 // ---- TMS: mapa en vivo, ruta óptima (Google una vez por guía), telemetría con el reloj simulado ----
@@ -557,7 +569,9 @@ async function sendChat(){const textarea=$('#chatMessage');const msg=textarea?.v
 }
 async function run(fn){if(app.busy)return;app.busy=true;try{await fn();}catch(err){toast(err.message,true);}finally{app.busy=false;$('#chatForm button[type="submit"]')?.removeAttribute('disabled');}}
 function enviarDatos(form){return Object.fromEntries(new FormData(form).entries());}
+document.addEventListener('toggle',ev=>{const d=ev.target;if(d?.dataset?.finDet)fin.det['det_'+d.dataset.finDet]=d.open;},true);
 document.addEventListener('change',ev=>{
+ if(ev.target.matches?.('[data-fin-sel]')){app.pedidoOperativo=ev.target.value;app.recorrido=null;render();return run(async()=>{await cargarRecorrido();render();});}
  if(ev.target.id==='selectCliente')cambiarCliente(ev.target.value);
  if(ev.target.matches('[data-wms-filtro]')){setFiltroInventario(ev.target.value);render();}
  if(ev.target.matches('[data-wms-buscar]')){setBusquedaInventario(ev.target.value);render();}
@@ -577,6 +591,7 @@ document.addEventListener('change',ev=>{
 document.addEventListener('submit',e=>{const form=e.target;e.preventDefault();
   if(form.id==='chatForm'){sendChat();return;}
   if(form.id==='ceoChatForm'){const m=form.elements.mensaje.value;return run(()=>consultarCEO(m));}
+  if(form.id==='finChatForm'){const m=$('#finChatMsg')?.value.trim();if(!m)return;return run(()=>accionFin({accion:'chat_finanzas',mensaje:m,id_pedido:pedidoActual()?.id_pedido},()=>'Finanzas respondió en el chat.'));}
   if(form.id==='abasChatForm'){const m=form.elements.mensaje.value;return run(()=>accionAbas({accion:'chat_abastecimiento',mensaje:m}));}
   if(form.id==='transporteChatForm'){return run(()=>enviarTransporte(form.elements.mensaje.value));}
   if(form.id==='almacenChatForm'){const m=form.elements.mensaje.value;return run(()=>enviarAlmacen(m));}
@@ -591,9 +606,18 @@ document.addEventListener('submit',e=>{const form=e.target;e.preventDefault();
 });
 document.addEventListener('keydown',e=>{
  if(e.target.matches('[data-wms-ubicacion]')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();seleccionarUbicacionWMS(e.target.dataset.wmsUbicacion||'');render();return;}
- if(e.target.id==='chatMessage'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}
+ if(['chatMessage','finChatMsg'].includes(e.target.id)&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}
 });
-document.addEventListener('click',e=>{const doc=e.target.closest('[data-abas-doc]');if(doc){const d=$('#abasModal');if(d&&app.abas){d.innerHTML=htmlDocumento(app.abas,doc.dataset.abasDoc,ahoraSim(),hUI);if(!d.open)d.showModal();}return;}
+document.addEventListener('click',e=>{const fb=e.target.closest('[data-fin-tab],[data-fin-pedido],[data-fin-msg],[data-fin-accion]');if(fb&&!fb.disabled){
+    if(fb.dataset.finTab){fin.tab=fb.dataset.finTab;render();return;}
+    if(fb.dataset.finPedido){fin.tab='pedido';app.pedidoOperativo=fb.dataset.finPedido;app.recorrido=null;render();return run(async()=>{await cargarRecorrido();render();});}
+    if(fb.dataset.finMsg)return run(()=>accionFin({accion:'chat_finanzas',mensaje:fb.dataset.finMsg,id_pedido:pedidoActual()?.id_pedido},()=>'Finanzas respondió en el chat.'));
+    const a=fb.dataset.finAccion,idp=fb.dataset.pedido;
+    if(a==='cobro')return run(()=>accionFin({accion:'registrar_cobro',id_pedido:idp,id_cxc:fb.dataset.id,monto:Number($(`[data-fin-monto="${fb.dataset.id}"]`)?.value),referencia:$(`[data-fin-ref="${fb.dataset.id}"]`)?.value||''},r=>r?.bloqueado?r.mensaje:'Cobro registrado. La caja y la CxC se actualizaron.'));
+    if(a==='adelanto')return run(()=>accionFin({accion:'registrar_anticipo',id_pedido:idp,monto:Number(fb.dataset.monto),referencia:$(`[data-fin-ref="ADEL-${idp}"]`)?.value||''},r=>'Adelanto validado'+(r?.factura?` · factura ${r.factura.numero}`:'')+'. Transporte puede confirmar la salida.'));
+    if(a==='facturar')return run(()=>accionFin({accion:'facturar',id_pedido:idp,autoriza:true},r=>r?.bloqueado?r.mensaje:r?.factura?`Factura ${r.factura.numero} emitida por ${money(r.factura.total)}.`:'Sin factura nueva.'));
+  }
+  const doc=e.target.closest('[data-abas-doc]');if(doc){const d=$('#abasModal');if(d&&app.abas){d.innerHTML=htmlDocumento(app.abas,doc.dataset.abasDoc,ahoraSim(),hUI);if(!d.open)d.showModal();}return;}
   const fila=e.target.closest('[data-abas-seg]');if(fila){const d=$('#abasModal');if(d&&app.abas){d.innerHTML=htmlSeguimiento(app.abas,fila.dataset.abasSeg,ahoraSim(),hUI);if(!d.open)d.showModal();}return;}
   const el=e.target.closest('button,[data-wms-ubicacion]');if(!el||el.disabled)return;
  if(el.matches('[data-op-detalle]')){abrirDetalleOP(el.dataset.opDetalle);return;}

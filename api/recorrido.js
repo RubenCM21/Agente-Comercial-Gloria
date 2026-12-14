@@ -7,6 +7,7 @@ import {ahoraWMS,conWMS,sincronizarWMS,leerWMS,liberarLoteTx,rechazarLoteTx,ID_L
 import {TABLAS_SIM} from '../lib/recorrido-db.js';
 import {prepararAbas,sincronizarAbas,leerAbas,accionAbas,chatAbas} from '../lib/abastecimiento.js';
 import {relojActual} from '../lib/reloj-ctx.js';
+import {leerFinanzas,chatFinanzas} from '../lib/finanzas.js';
 import {modoHistorico} from '../lib/reloj-ctx.js';
 // Hora simulada de cada registro del recorrido (una vez por simulación y por instancia).
 const conHoraSim=new Set();
@@ -74,6 +75,8 @@ async function atender(req,res){
       if(req.query?.wms==='1')return respuesta(res,200,{ok:true,wms:await conWMS(async q=>{if(!modoHistorico())await sincronizarWMS(q,ahora);return leerWMS(q,ahora);})});
       // Abastecimiento (MRP, acopio, compras): sincroniza solo en el presente y devuelve el estado a la hora consultada.
       if(req.query?.abas==='1')return respuesta(res,200,{ok:true,abas:await conWMS(async q=>{await prepararAbas(q,req.headers['x-demo-session']);if(!modoHistorico())await sincronizarAbas(q,ahora);const r=relojActual();return leerAbas(q,ahora,{historico:modoHistorico(),frontera:r?.frontera});})});
+      // Finanzas operativas y gerenciales: P&L, caja, CxC/CxP, presupuesto y radiografía de cada pedido.
+      if(req.query?.fin==='1')return respuesta(res,200,{ok:true,finanzas:await leerFinanzas({ahora,historico:modoHistorico(),sesion:req.headers['x-demo-session']})});
       if(req.query?.listar==='1'){
         const pedidos=await consulta('SELECT p.id_pedido,p.id_cliente,p.estado,p.total,p.creado_en,c.razon_social FROM pedidos p JOIN clientes c ON c.id_cliente=p.id_cliente WHERE p.estado<>\'ANULADO\' ORDER BY p.creado_en DESC,p.id_pedido');
         return respuesta(res,200,{ok:true,pedidos});
@@ -106,6 +109,11 @@ async function atender(req,res){
           if(txt){await q('INSERT INTO abas_chat(rol,texto,ahora_sim) VALUES($1,$2,$3)',['usuario',txt,ahora]);await q('INSERT INTO abas_chat(rol,texto,ahora_sim) VALUES($1,$2,$3)',['agente',resultado.mensaje,ahora]);}}
         return {resultado,abas:await leerAbas(q,ahora)};});
       return respuesta(res,200,{ok:true,...r});
+    }
+    if(accion==='chat_finanzas'){
+      const idp=req.body?.id_pedido&&UUID.test(req.body.id_pedido)?req.body.id_pedido:null;
+      const resultado=await chatFinanzas({mensaje:req.body?.mensaje,id_pedido:idp,ahora,sesion:req.headers['x-demo-session'],requiere_autorizacion:!['pc3','pc4','s15-normal','s15-excepcion'].includes(req.headers['x-demo-scenario'])});
+      return respuesta(res,200,{ok:true,resultado,finanzas:await leerFinanzas({ahora,sesion:req.headers['x-demo-session']})});
     }
     // Calidad (OP-QM-01) decide sobre el lote completo: la persona pulsa el botón; el servidor fija actor y reloj.
     if(accion==='wms_liberar_lote'||accion==='wms_rechazar_lote'){
