@@ -62,14 +62,20 @@ function bloqueSuperior(rec,wms,lotes,h,n,ui,principal){
 }
 
 // ---------- inventario ----------
-export function htmlInventario(wms,h,n,ahora){
+// «Seguimiento» solo para lotes en movimiento: recepción/putaway, o los del pedido activo hasta su salida.
+export function accionesLote(l,rec){
+  const delPedido=!!rec&&(l.pedidos||[]).some(p=>p.id_pedido===rec.pedido.id_pedido)&&rec.cifras.despachado<rec.cifras.pedido;
+  return {seguir:l.estado_wms==='EN_RECEPCION'||delPedido,ubicar:['LIBERADO','RESERVADO','EN_INSPECCION','BLOQUEADO'].includes(l.estado_wms)};
+}
+export function htmlInventario(wms,h,n,ahora,rec=null){
   const e=h.esc;
   if(!wms)return '<p class="ef-muted">Cargando inventario del almacén…</p>';
   const lotes=lotesAhora(wms,ahora).filter(l=>l.estado_wms!=='DESPACHADO').sort((a,b)=>ORDEN[a.estado_wms]-ORDEN[b.estado_wms]||String(a.fecha_vencimiento).localeCompare(String(b.fecha_vencimiento)));
   const fila=l=>{const [t,c]=ESTADO_UI[l.estado_wms]||[l.estado_wms,'neutral'];
     const barra=['EN_RECEPCION','EN_INSPECCION'].includes(l.estado_wms)?`<div class="wms-mini" title="${e(l.etapa)} ${l.estado_wms==='EN_INSPECCION'?l.pct_calidad:l.pct} %"><i style="width:${l.estado_wms==='EN_INSPECCION'?l.pct_calidad:l.pct}%"></i></div>`:'';
     const acc=l.puede_decidir?`${h.button('Liberar lote',`data-wms-decidir="liberar" data-lote="${e(l.id_lote)}"`,'primary sm')} ${h.button('Rechazar / Retener',`data-wms-decidir="rechazar" data-lote="${e(l.id_lote)}"`,'outline sm')}`:'';
-    return `<tr><td><b>${e(l.id_lote)}</b></td><td>${e(nomP(n,l.id_producto))}</td><td class="num">${l.cajas}${l.reservadas?`<small class="ef-muted"> · ${l.reservadas} res.</small>`:''}</td><td>${h.badge(t,c)}${barra}</td><td>${e(l.posicion||(l.subfase?'Muelle de recepción':'—'))}</td><td>${dm(l.fecha_vencimiento)}</td><td class="wms-acc">${h.button('Detalle',`data-wms-detalle="${e(l.id_lote)}"`,'outline sm')} ${acc}</td></tr>`;};
+    const ac=accionesLote(l,rec),mov=(ac.ubicar?h.button('📍 Ubicar',`data-wms-ubicar="${e(l.id_lote)}"`,'outline sm'):'')+' '+(ac.seguir?h.button('👁 Seguimiento',`data-wms-seguir="${e(l.id_lote)}"`,'secondary sm'):'');
+    return `<tr><td><b>${e(l.id_lote)}</b></td><td>${e(nomP(n,l.id_producto))}</td><td class="num">${l.cajas}${l.reservadas?`<small class="ef-muted"> · ${l.reservadas} res.</small>`:''}</td><td>${h.badge(t,c)}${barra}</td><td>${e(l.posicion||(l.subfase?'Muelle de recepción':'—'))}</td><td>${dm(l.fecha_vencimiento)}</td><td class="wms-acc">${mov} ${h.button('Detalle',`data-wms-detalle="${e(l.id_lote)}"`,'outline sm')} ${acc}</td></tr>`;};
   const otros=Object.entries(wms.otros?.totales||{}).map(([alm,t])=>`<tr class="wms-otros"><td colspan="2">Otros productos · ${e(NAVES[alm].nombre)}</td><td class="num">${t.cajas}</td><td colspan="4"><small>${t.lotes} lotes · ${t.recepcion} recepción · ${t.inspeccion} inspección · ${t.liberados} liberados · ${t.staging} staging (ciclo automático)</small></td></tr>`).join('');
   const oc=Object.entries(wms.ocupacion||{}).map(([alm,o])=>`<span>${e(NAVES[alm].nombre)}: racks ${o.libre_pct}% libres · staging ${o.staging.libre_pct}% libre</span>`).join('');
   return `<div class="table-wrap"><table class="data-table wms-tabla"><thead><tr><th>Lote</th><th>Producto</th><th>Cajas</th><th>Estado</th><th>Posición</th><th>Vencimiento</th><th></th></tr></thead><tbody>${lotes.map(fila).join('')||'<tr><td colspan="7" class="ef-muted">Sin lotes de leche en el almacén.</td></tr>'}${otros}</tbody></table></div><p class="wms-ocupacion">${oc} · Reserva mínima 30 % para pedidos de leche</p>`;
@@ -106,7 +112,7 @@ export function describirSeleccion(u,datos,h,n){
     const l=lotesAhora(wms,ahora).find(x=>x.id_lote===u.id_lote);if(!l)return '';
     const [t]=ESTADO_UI[l.estado_wms]||[l.estado_wms];const p=l.estado_wms==='EN_INSPECCION'?l.pct_calidad:l.estado_wms==='EN_RECEPCION'?l.pct:100;
     return `<small>LOTE</small><h4>${e(l.id_lote)}</h4><p>${e(nomP(n,l.id_producto))} · ${l.cajas} cajas</p><p><b>${e(t)}</b> · ${e(l.etapa||'')}</p><div class="wms-mini grande"><i style="width:${p}%"></i></div><small>${p} % de su etapa</small>
-      <button class="btn outline sm" data-wms-mas>Más detalle</button><div class="wms-pop-mas"><p>Posición: ${e(l.posicion||'Muelle de recepción')}</p><p>Vence: ${dm(l.fecha_vencimiento)}</p><p>OP: ${e(l.referencia_op||'—')}</p><p>Documentos: ${(l.documentos||[]).map(d=>e(d.codigo)).join(', ')||'—'}</p></div>`;
+      <button class="btn outline sm" data-wms-mas>Más detalle</button>${(()=>{const ac=accionesLote(l,rec);return (ac.ubicar?` <button class="btn outline sm" data-wms-ubicar="${e(l.id_lote)}">📍 Ubicar</button>`:'')+(ac.seguir?` <button class="btn secondary sm" data-wms-seguir="${e(l.id_lote)}">👁 Seguimiento</button>`:'');})()}<div class="wms-pop-mas"><p>Posición: ${e(l.posicion||'Muelle de recepción')}</p><p>Vence: ${dm(l.fecha_vencimiento)}</p><p>OP: ${e(l.referencia_op||'—')}</p><p>Documentos: ${(l.documentos||[]).map(d=>e(d.codigo)).join(', ')||'—'}</p></div>`;
   }
   if(u.tipo==='operario'){
     const o=OPERARIOS.find(x=>x.id===u.id);if(!o)return '';
@@ -167,6 +173,6 @@ export function vistaAlmacenChat(rec,h,n,chat,calidad,wms=null,ui={}){
   return h.head('▦','Almacén · WMS','Simulación en vivo: recepción de Producción, Calidad, picking del pedido y despacho')+
     bloqueSuperior(rec,wms,lotes,h,n,ui,principal)+panelIncPend+embalajeVisible+
     `<section class="wms3d-host" id="wms3dHost" aria-label="Simulación 3D del almacén">${ui.error?`<div class="notice warn">${e(ui.error)}</div>`:''}</section>`+
-    `<div class="wms-inferior"><section class="card ef-panel"><h2>Inventario · stock_lotes</h2><div id="wmsInventario">${htmlInventario(wms,h,n,ahora)}</div></section>${chatHtml}</div>`+
+    `<div class="wms-inferior"><section class="card ef-panel"><h2>Inventario · stock_lotes</h2><div id="wmsInventario">${htmlInventario(wms,h,n,ahora,rec)}</div></section>${chatHtml}</div>`+
     detalle+'<dialog class="wms-modal" id="wmsModal"></dialog>';
 }

@@ -9,8 +9,8 @@ const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef19';
-import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora} from './almacen-ui.js?v=ef24';
-import {montar3D,actualizar3D,vistaCamara} from './almacen-wms3d.js?v=2';
+import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora} from './almacen-ui.js?v=ef25';
+import {montar3D,actualizar3D,vistaCamara,enfocarLote} from './almacen-wms3d.js?v=3';
 import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha,setAhora,moverMinutos,horaReal,irAFrontera,enHistorico,fronteraIso,minimoPermitido} from './reloj-sim.js?v=1';
 import {produccionCalidad} from './recorrido-ui.js?v=ef19';
 const chatsAlmacen=new Map();
@@ -285,7 +285,7 @@ async function cargarWMS(){
 function refrescarAlmacenDOM(){
   if(app.view!=='ag_almacen')return;
   const n=nombresProducto(app.datos.productos),inv=$('#wmsInventario'),b=$('#wmsBadges');
-  if(inv)inv.innerHTML=htmlInventario(app.wms,hUI,n,ahoraSim());
+  if(inv)inv.innerHTML=htmlInventario(app.wms,hUI,n,ahoraSim(),pedidoActual()?app.recorrido:null);
   if(b)b.innerHTML=htmlBadges(app.wms,ahoraSim());
   actualizar3D(datos3D());
 }
@@ -550,6 +550,8 @@ document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wm
  if(el.matches('[data-mapa-entrega]')){const q=quote();abrirSelectorUbicacion({clave:app.datos?.maps_key,inicial:q?.lat?{lat:q.lat,lng:q.lng,direccion:q.direccion,distrito:q.distrito}:null,onConfirmar:enviarUbicacion});return;}
   if(el.dataset.wmsUbicacion!==undefined){seleccionarUbicacionWMS(el.dataset.wmsUbicacion);render();return;}
   if(el.dataset.wmsCam){vistaCamara(el.dataset.wmsCam);return;}
+  if(el.dataset.wmsUbicar||el.dataset.wmsSeguir){const id=el.dataset.wmsUbicar||el.dataset.wmsSeguir;$('#wms3dHost')?.scrollIntoView({behavior:'smooth',block:'center'});
+    if(!enfocarLote(id,el.dataset.wmsSeguir?'seguir':'ubicar'))toast('Ese lote no tiene una posición visible en este momento.',true);return;}
   if(el.dataset.wmsTiempo)return run(()=>cambiarHora(el.dataset.wmsTiempo));
   if(el.dataset.wmsVel){setVelocidad(Number(el.dataset.wmsVel));$$('[data-wms-vel]').forEach(b=>b.className='btn sm '+(Number(b.dataset.wmsVel)===velocidad()?'primary':'outline'));toast(`Velocidad de simulación ${velocidad()}x.`);return;}
   if(el.dataset.wmsDetalle){abrirLoteWMS(el.dataset.wmsDetalle);return;}

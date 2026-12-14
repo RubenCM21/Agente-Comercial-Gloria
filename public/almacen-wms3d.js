@@ -70,7 +70,13 @@ function operario({nombre=null,casco=0xfacc15,chaleco='naranja'}={}){
   if(nombre){const e=etiqueta(nombre,{escala:0.62,fondo:'rgba(15,23,42,.78)',color:'#f8fafc',borde:'rgba(255,255,255,.2)'});e.position.y=2.6;g.add(e);g.userData.etiqueta=e;}
   return g;
 }
+// Postura sentada (conductor de montacargas): muslos hacia adelante y brazos al volante.
+function sentar(o,si){
+  const m=o.userData.miembros;if(!m||o.userData.sentado===si)return;o.userData.sentado=si;
+  m.pi.rotation.x=m.pd.rotation.x=si?-1.45:0;m.bi.rotation.x=m.bd.rotation.x=si?-0.95:0;
+}
 function caminar(o,p,y=0,dt=0.016){
+  if(o.userData.sentado)return;
   const prev=o.userData.prev,d=prev?Math.hypot(p.x-prev.x,p.z-prev.z):0;
   o.position.set(p.x,y,p.z);if(p.dir!==undefined&&d>0.002)o.rotation.y=p.dir;
   o.userData.prev={x:p.x,z:p.z};
@@ -110,6 +116,7 @@ function montacargas(id,{reservado=false}={}){
   g.userData={tipo:'montacargas',id,carro,carga,ruedas,giro,domo,prev:null};
   return g;
 }
+function colocarConductor(m,c){m.add(c);c.position.set(0,0.45,0.45);c.rotation.y=Math.PI;c.userData.prev=null;sentar(c,true);}
 function moverMontacargas(m,p,alturaCarro=0,cargado=false,colorCarga=null){
   const prev=m.userData.prev,d=prev?Math.hypot(p.x-prev.x,p.z-prev.z):0;
   m.position.set(p.x,0,p.z);if(p.dir!==undefined&&d>0.002)m.rotation.y=p.dir+Math.PI;
@@ -196,7 +203,16 @@ function construir(){
   const fichas=[['OP-WMS-REC','Carlos Mendoza',0xfacc15,'naranja'],['OP-QM-01','Dra. Elena Ríos',0xffffff,'lima'],['OP-WMS-SEB','Sebastián',0xfacc15,'naranja'],['OP-WMS-DES','Pedro Salazar',0xfacc15,'lima']];
   for(const [id,nombre,c,ch] of fichas){const o=operario({nombre,casco:c,chaleco:ch});o.traverse(x=>{if(x.isMesh)x.userData={tipo:'operario',id};});A[id]=o;scene.add(o);S0.pick.push(...meshes(o));}
   for(let i=0;i<8;i++){const o=operario({casco:i%3?0xfacc15:0xf97316,chaleco:i%2?'naranja':'lima'});o.traverse(x=>{if(x.isMesh)x.userData={tipo:'otros_operario'};});A['GRIS-'+i]=o;scene.add(o);S0.pick.push(...meshes(o));}
-  for(const n of Object.values(NAVES))for(const id of n.montacargas){const m=montacargas(id,{reservado:n.reservados.includes(id)});m.traverse(x=>{if(x.isMesh&&!x.userData.tipo)x.userData={tipo:'montacargas',id};});A[id]=m;scene.add(m);S0.pick.push(...meshes(m));}
+  for(const n of Object.values(NAVES))for(const id of n.montacargas){const m=montacargas(id,{reservado:n.reservados.includes(id)});m.traverse(x=>{if(x.isMesh&&!x.userData.tipo)x.userData={tipo:'montacargas',id};});A[id]=m;scene.add(m);S0.pick.push(...meshes(m));
+    // Los montacargas de Otros productos llevan su operador sentado (anónimo); los de la leche, a Carlos cuando hace el putaway.
+    {const c=operario({casco:0xf97316,chaleco:'naranja'});c.traverse(x=>{if(x.isMesh)x.userData={tipo:'otros_operario'};});colocarConductor(m,c);m.userData.conductor=c;S0.pick.push(...meshes(c));}}
+  // Pallets sueltos: el que se ve en las horquillas, el que queda donde se deja y la marca de «Ubicar».
+  S0.sueltos=[];S0.guardadas=new Map();
+  S0.marca=new THREE.Group();{const haz=new THREE.Mesh(new THREE.CylinderGeometry(0.7,0.7,12,24,1,true),new THREE.MeshBasicMaterial({color:0x22d3ee,transparent:true,opacity:0.35,side:THREE.DoubleSide,depthWrite:false}));haz.position.y=6.5;
+    const aro=new THREE.Mesh(new THREE.TorusGeometry(0.95,0.1,10,36),new THREE.MeshBasicMaterial({color:0x06b6d4,depthTest:false}));aro.rotation.x=Math.PI/2;aro.renderOrder=12;
+    const flecha=new THREE.Mesh(new THREE.ConeGeometry(0.55,1.1,20),new THREE.MeshBasicMaterial({color:0x0891b2,depthTest:false}));flecha.rotation.x=Math.PI;flecha.position.y=2.2;flecha.renderOrder=12;
+    S0.marca.add(haz,aro,flecha);S0.marca.userData={aro,flecha};}
+  S0.marca.visible=false;scene.add(S0.marca);
   const tp=new THREE.Group();{const b=caja(0.7,0.18,1.5,mat(0xef4444,{roughness:0.5}));b.position.y=0.15;const m=caja(0.25,1.1,0.2,mat(0x1f2937));m.position.set(0,0.75,0.75);tp.add(b,m);}A.transpaleta=tp;scene.add(tp);
   S0.camiones=[];
   for(const [alm,n] of Object.entries(NAVES))for(let i=0;i<n.muelles;i++){const c=camion(alm==='ALM-FRIO');const x=n.x0+(n.x1-n.x0)*(i+1)/(n.muelles+1);c.position.set(x,0,n.z0-6.2);c.userData={alm,x,i};scene.add(c);S0.camiones.push(c);}
@@ -393,7 +409,8 @@ function instalarControles(S0){
     if(!drag){S0.hover={x:e.clientX,y:e.clientY};return;}
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;movido+=Math.abs(dx)+Math.abs(dy);S0.objetivo=null;
     const o=S0.orbita;if(drag.pan){const k=o.r/700,s=Math.sin(o.th),c=Math.cos(o.th);o.target.x-=(dx*c-dy*s)*k;o.target.z-=(dx*s+dy*c)*k;}
-    else{o.th-=dx*0.005;o.ph=Math.max(0.2,Math.min(1.38,o.ph-dy*0.004));}});
+    else{o.th-=dx*0.005;o.ph=Math.max(0.2,Math.min(1.38,o.ph-dy*0.004));}
+    if(S0.seguir&&movido>40)dejarDeSeguir();});
   el.addEventListener('pointerup',e=>{const fue=drag&&movido<6;drag=null;if(fue)seleccionar(e);});
   el.addEventListener('pointerleave',()=>{S0.hover=null;});
   el.addEventListener('contextmenu',e=>e.preventDefault());
@@ -433,7 +450,7 @@ function lotesPropiosAhora(ahora){
   return (S.datos?.wms?.lotes||[]).map(l=>loteCausal(l,ahora)).filter(l=>l&&Number(l.cajas)>0).map(l=>{const e=estadoLote(l,ahora);return {...l,estado_wms:e.estado,subfase:e.subfase||null,pct:e.pct,pct_calidad:e.pct_calidad};});
 }
 function reconstruir(ahora){
-  let n=0;S.instInfo=[];S.lotesPos=[];
+  let n=0;S.instInfo=[];S.lotesPos=[];S.instPorPos=new Map();S.guardadas=new Map();
   const poner=(x,y,z,color,alto,info)=>{if(n>=MAX_PALLETS)return;
     vQ.identity();vPos.set(x,y+0.07,z);vEsc.set(1,1,1);m4.compose(vPos,vQ,vEsc);S.pBase.setMatrixAt(n,m4);
     vPos.set(x,y+0.14+alto/2,z);vEsc.set(1,alto,1);m4.compose(vPos,vQ,vEsc);S.pCarga.setMatrixAt(n,m4);
@@ -459,8 +476,14 @@ function reconstruir(ahora){
     const z=zonas(l.almacen),info={tipo:'otros',almacen:l.almacen},alto=0.85+(l.cajas%3)*0.15;
     if(String(l.posicion).startsWith('ST-')){const i=st[l.almacen]++,w=NAVES[l.almacen].x1-NAVES[l.almacen].x0-16;poner(z.staging.x-w/2+(i%12)*(w/11),0.1,z.staging.z-1.4+Math.floor(i/12)*1.6,COLOR.OTROS,alto,info);}
     else if(l.estado==='EN_RECEPCION'){const i=rc[l.almacen]++;poner(z.recepcion.x+3+(i%5)*1.5,0.1,z.recepcion.z+0.6+Math.floor(i/5)*1.3,COLOR.OTROS,alto,info);}
-    else{const c=coordPosicion(l.posicion);if(c)poner(c.x,c.y,c.z,COLOR.OTROS,alto,info);}
+    else{const c=coordPosicion(l.posicion);if(c){if(l.base)S.instPorPos.set(l.posicion,n);poner(c.x,c.y,c.z,COLOR.OTROS,alto,info);}}
   }
+  // Pallets de Otros que la flota puede mover (stock base, estable) y huecos libres de N2–N4 por nave.
+  const ocupTodas=new Set([...ocupadas,...otros.lotes.map(l=>l.posicion)]);
+  S.basePorNave={};S.libresPorNave={};
+  for(const alm of Object.keys(NAVES)){const pre=NAVES[alm].prefijo+'-';
+    S.basePorNave[alm]=[...S.instPorPos.keys()].filter(p=>p.startsWith(pre));
+    S.libresPorNave[alm]=[];for(let k=1;k<=NAVES[alm].racks;k++)for(let h=1;h<=NAVES[alm].bahias*NIVELES;h++){const p=`${pre}${String(k).padStart(2,'0')}-${String(h).padStart(2,'0')}`;if((h-1)%NIVELES>0&&!ocupTodas.has(p))S.libresPorNave[alm].push(p);}}
   for(const im of [S.pBase,S.pCarga,S.pBanda]){im.count=n;im.instanceMatrix.needsUpdate=true;im.computeBoundingSphere();im.computeBoundingBox?.();}
   S.pBanda.instanceColor.needsUpdate=true;
   const idPed=S.datos?.rec?.pedido?.id_pedido;
@@ -476,25 +499,43 @@ function animarOtrosMC(ms,id,alm,i,franja,recarga){
   const m=S.actores[id],n=NAVES[alm],z=zonas(alm);
   if(recarga.includes(id)){moverMontacargas(m,{x:n.x0+4+i*2.2,z:n.z1-14.5,dir:Math.PI},0,false);m.userData.domo.material.color.setHex(0x22c55e);m.userData.domo.material.emissive.setHex(0x22c55e);return;}
   m.userData.domo.material.color.setHex(0xf59e0b);m.userData.domo.material.emissive.setHex(0xf59e0b);
-  const periodo=38000+i*5000,f=ciclo(ms,periodo,i*9000),vuelta=Math.floor((ms+i*9000)/periodo);
-  const rack=1+((vuelta+i)%n.racks),bahia=1+((vuelta*7+i*5)%n.bahias),nivel=1+((vuelta+i)%3);
-  const destino=coordPosicion(`${n.prefijo}-${String(rack).padStart(2,'0')}-${String((bahia-1)*NIVELES+nivel+1).padStart(2,'0')}`);
-  let a,b,subeEnB=true;
-  if(franja==='RECEPCION'){a={x:z.recepcion.x+5,z:z.recepcion.z};b=destino;}
-  else if(franja==='STAGING'||franja==='DESPACHO'){a=destino;b={x:z.staging.x+(i-1.5)*6,z:z.staging.z};subeEnB=false;}
-  else if(franja==='NOCTURNO'){a=destino;const c2=coordPosicion(`${n.prefijo}-${String(1+((rack)%n.racks)).padStart(2,'0')}-${String((bahia-1)*NIVELES+2).padStart(2,'0')}`);b=c2;}
-  else{a=destino;b=coordPosicion(`${n.prefijo}-${String(1+((rack+1)%n.racks)).padStart(2,'0')}-${String(((bahia+3)%n.bahias)*NIVELES+nivel+1).padStart(2,'0')}`)||destino;}
-  const pts=ruta(a,{x:b.x,z:b.z,pasillo_z:b.pasillo_z},alm);
-  // Ida cargado (0–0.42), elevación/descarga (0.42–0.58), vuelta vacío (0.58–1).
-  let p,alt=0.1,carga=true;
-  if(f<0.42)p=puntoEnRuta(pts,f/0.42);
-  else if(f<0.58){p=puntoEnRuta(pts,1);const g=(f-0.42)/0.16;alt=(subeEnB&&b.y?b.y:0.1)*Math.sin(Math.min(1,g)*Math.PI);carga=g<0.5;}
-  else{p=puntoEnRuta([...pts].reverse(),(f-0.58)/0.42);carga=false;}
-  if(a.y&&f<0.08)alt=a.y*Math.sin(f/0.08*Math.PI);
+  if(m.userData.conductor)m.userData.conductor.visible=true;
+  const periodo=38000+i*5000,f=ciclo(ms,periodo,i*9000),vuelta=Math.floor((ms+i*9000)/periodo),par=Math.floor(vuelta/2),ida=vuelta%2===0;
+  // Par de ciclos: ida lleva el pallet de A a B; la vuelta lo regresa de B a A. Así nunca aparece ni desaparece de golpe.
+  const base=S.basePorNave?.[alm]||[],libres=S.libresPorNave?.[alm]||[],sel=(lista,k)=>lista.length?lista[(par*7+i*13+k)%lista.length]:null;
+  const codA=sel(base,0);let A=codA?{...coordPosicion(codA),cod:codA}:null,B;
+  if(franja==='RECEPCION'){A={x:z.recepcion.x+3+i*3,z:z.recepcion.z+1.5};const c=sel(libres,3);B=c?{...coordPosicion(c)}:null;}
+  else if(franja==='STAGING'||franja==='DESPACHO'){B={x:z.staging.x-8+i*5+(par%3)*2,z:z.staging.z-1};}
+  else{const c=sel(franja==='NOCTURNO'?libres.filter(p=>(Number(p.slice(-2))-1)%NIVELES===1):libres,5)||sel(libres,5);B=c?{...coordPosicion(c)}:null;}
+  if(!A||!B){moverMontacargas(m,{x:n.x0+4+i*2.2,z:n.z1-14.5,dir:Math.PI},0,false);return;}
+  const O=ida?A:B,D=ida?B:A,pts=ruta(O,{x:D.x,z:D.z,pasillo_z:D.pasillo_z},alm);
+  // Levanta en origen (0–0.1), viaja cargado (0.1–0.45), eleva y deja en destino (0.45–0.6), vuelve vacío (0.6–1).
+  let p,alt=0.1,carga;
+  if(f<0.1){p=puntoEnRuta(pts,0);alt=(O.y||0)*Math.sin(f/0.1*Math.PI)+0.1;carga=f>=0.05;}
+  else if(f<0.45){p=puntoEnRuta(pts,(f-0.1)/0.35);carga=true;}
+  else if(f<0.6){p=puntoEnRuta(pts,1);const g=(f-0.45)/0.15;alt=(D.y||0)*Math.sin(g*Math.PI)+0.1;carga=g<0.5;}
+  else{p=puntoEnRuta([...pts].reverse(),(f-0.6)/0.4);carga=false;}
   moverMontacargas(m,p,alt,carga,COLOR.OTROS);
+  // ¿Dónde está el pallet ahora? en A, en las horquillas o en B.
+  const enA=ida?f<0.05:f>=0.525,enB=ida?f>=0.525:f<0.05;
+  if(A.cod)ocultarInstancia(S.instPorPos.get(A.cod),!enA);
+  else if(enA)suelto(A.x,0.1,A.z,COLOR.OTROS);
+  if(enB)suelto(B.x,B.y??0.1,B.z,COLOR.OTROS);
   return p;
 }
+const mOculta=new THREE.Matrix4().makeScale(0,0,0);
+function ocultarInstancia(idx,ocultar){
+  if(idx===undefined)return;const g=S.guardadas.get(idx);
+  if(ocultar&&!g){const m=[new THREE.Matrix4(),new THREE.Matrix4(),new THREE.Matrix4()];[S.pBase,S.pCarga,S.pBanda].forEach((im,k)=>{im.getMatrixAt(idx,m[k]);im.setMatrixAt(idx,mOculta);im.instanceMatrix.needsUpdate=true;});S.guardadas.set(idx,m);}
+  else if(!ocultar&&g){[S.pBase,S.pCarga,S.pBanda].forEach((im,k)=>{im.setMatrixAt(idx,g[k]);im.instanceMatrix.needsUpdate=true;});S.guardadas.delete(idx);}
+}
+let sueltoN=0;
+function suelto(x,y,z,color){
+  if(sueltoN>=S.sueltos.length){const p=palletSuelto(color);S.scene.add(p);S.sueltos.push(p);}
+  const p=S.sueltos[sueltoN++];p.visible=true;p.position.set(x,y,z);p.userData.banda.material.color.setHex(color);return p;
+}
 function animar(ms){
+  sueltoN=0;
   const ahora=ahoraSim(),t=ahoraSimMin(),A=S.actores,rec=S.datos?.rec,act=actividadTurno(ahora),dt=0.016;
   if(!S.ultimo||Math.abs(t-S.ultimo)>=1||S.sucio){reconstruir(ahora);S.ultimo=t;S.sucio=false;}
   // Día / noche: sol, cielo y luces de trabajo.
@@ -510,7 +551,8 @@ function animar(ms){
   // Montacargas reservados a la leche: estacionados o haciendo el putaway real (Carlos).
   const parquear=(id,i,alm)=>{const n=NAVES[alm];moverMontacargas(A[id],{x:n.x0+4+i*2.2,z:n.z1-14.5,dir:Math.PI},0,false);};
   parquear('MC-F1',0,'ALM-FRIO');parquear('MC-A1',0,'ALM-ATE');parquear('MC-A2',1,'ALM-ATE');
-  const carlos=A['OP-WMS-REC'];let carlosOcupado=false;
+  for(const id of ['MC-F1','MC-A1','MC-A2'])A[id].userData.conductor.visible=false;
+  const carlos=A['OP-WMS-REC'];let carlosOcupado=false;S.posDinamica={};
   for(const pw of S.putaways||[]){
     if(!pw.destino)continue;
     const {lote,alm,destino,desde,color}=pw,mcId=alm==='ALM-FRIO'?'MC-F1':lote.id_producto==='PRD-002'?'MC-A2':'MC-A1',ing=TIEMPOS_INGRESO[lote.id_producto];
@@ -519,8 +561,13 @@ function animar(ms){
     let p,alt=0.1,carga=true;
     if(f<0.55)p=puntoEnRuta(pts,f/0.55);else if(f<0.75){p=puntoEnRuta(pts,1);const g=(f-0.55)/0.2;alt=destino.y*Math.sin(Math.min(1,g)*Math.PI)+0.1;carga=g<0.5;}else{p=puntoEnRuta([...pts].reverse(),(f-0.75)/0.25);carga=false;}
     moverMontacargas(A[mcId],p,alt,carga,color);
-    if(!carlosOcupado){caminar(carlos,{x:p.x+Math.sin(p.dir)*0.45,z:p.z+Math.cos(p.dir)*0.45,dir:p.dir},0.75);carlosOcupado=true;}
+    S.posDinamica[lote.id_lote]={x:p.x,y:carga?alt+1:1,z:p.z,etapa:f<0.55?'Putaway · trasladando al rack':f<0.75?'Putaway · elevando al nivel N'+(destino.nivel+1):'Putaway · lote dejado en '+(lote.posicion||'rack'),pct:Math.round(f*100)};
+    if(f>=0.65)suelto(destino.x,destino.y,destino.z,COLOR.EN_INSPECCION);
+    // Carlos conduce el primer putaway; si hay otro a la vez, lo lleva un operador de recepción.
+    if(!carlosOcupado){if(carlos.parent!==A[mcId])colocarConductor(A[mcId],carlos);carlosOcupado=true;}
+    else A[mcId].userData.conductor.visible=true;
   }
+  if(!carlosOcupado&&carlos.parent!==S.scene){S.scene.add(carlos);sentar(carlos,false);carlos.rotation.set(0,0,0);carlos.userData.prev=null;}
   if(!carlosOcupado){const enRec=lotesPropiosAhora(ahora).find(l=>l.subfase==='RECEPCION'),z=zonas(enRec?enRec.almacen:'ALM-ATE');
     const pts=[{x:z.recepcion.x-3,z:z.recepcion.z+2},{x:z.recepcion.x+4,z:z.recepcion.z+2}];caminar(carlos,idaVuelta(pts,ciclo(ms,enRec?6000:14000)));}
   // Dra. Elena: entre mesas, incubadoras y microscopio si hay lotes en cuarentena.
@@ -545,12 +592,11 @@ function animar(ms){
   if(enMuelle)caminar(pedro,idaVuelta([{x:zp.staging.x,z:zp.staging.z},{x:muelleX,z:zp.staging.z},{x:muelleX,z:nP.z0+1}],ciclo(ms,14000)));
   else caminar(pedro,idaVuelta([{x:muelleX-3,z:nP.z0+2},{x:muelleX+3,z:nP.z0+2}],ciclo(ms,18000)));
   // Flota de Otros productos (24 h, 3 turnos): MC-F2, MC-F3, MC-A3, MC-A4 siempre en movimiento.
-  const pos=[['MC-F2','ALM-FRIO',0],['MC-F3','ALM-FRIO',1],['MC-A3','ALM-ATE',0],['MC-A4','ALM-ATE',1]].map(([id,alm,i])=>animarOtrosMC(ms,id,alm,i,act.franja,recarga));
+  [['MC-F2','ALM-FRIO',0],['MC-F3','ALM-FRIO',1],['MC-A3','ALM-ATE',0],['MC-A4','ALM-ATE',1]].map(([id,alm,i])=>animarOtrosMC(ms,id,alm,i,act.franja,recarga));
   // Cuadrilla de fondo según la franja horaria.
   for(let i=0;i<8;i++){
     const o=A['GRIS-'+i],alm=i<3?'ALM-FRIO':'ALM-ATE',n=NAVES[alm],z=zonas(alm),k=1+(i%n.racks),zr=zRack(alm,k)+2.5;
     let pts;
-    if(i<4&&pos[i]&&i%2===0){caminar(o,{x:pos[i].x+1.2,z:pos[i].z+1.2,dir:pos[i].dir},0);continue;}
     if(act.franja==='RECEPCION')pts=[{x:z.recepcion.x-4,z:z.recepcion.z+1},{x:z.recepcion.x+6,z:z.recepcion.z+1},{x:z.recepcion.x+6,z:z.recepcion.z-2}];
     else if(act.franja==='ROTACION')pts=i===7?[{x:zonas('ALM-ATE').recepcion.x,z:NAVES['ALM-ATE'].z1+3},{x:LAB.x+4,z:NAVES['ALM-ATE'].z1+3},{x:LAB.x+4,z:LAB.z+5}]:[{x:z.lateral_x,z:zr},{x:n.x1-7,z:zr}];
     else if(act.franja==='STAGING'||act.franja==='DESPACHO'){const mx=n.x0+(n.x1-n.x0)*(1+(i%n.muelles))/(n.muelles+1);pts=[{x:z.staging.x-8+(i%4)*4,z:z.staging.z},{x:mx,z:z.staging.z},{x:mx,z:n.z0+1}];}
@@ -584,6 +630,10 @@ function animar(ms){
     pintarAnillo(a,pct,insp?'#fbbf24':'#60a5fa');
   }
   for(;k<S.anillos.length;k++)S.anillos[k].visible=false;
+  for(let k2=sueltoN;k2<S.sueltos.length;k2++)S.sueltos[k2].visible=false;
+  // Ubicar: haz y aro pulsante sobre el pallet. Seguimiento: la cámara acompaña al lote, al montacargas o al operario.
+  if(S.marcaHasta&&ms<S.marcaHasta){S.marca.visible=true;S.marca.userData.aro.scale.setScalar(1+0.25*Math.sin(ms/160));S.marca.userData.flecha.position.y=2.2+0.4*Math.sin(ms/220);}else S.marca.visible=false;
+  if(S.seguir)seguirLote(ms,rec,preparado);
   // Cámara (transición suave entre vistas).
   const o=S.orbita;
   if(S.objetivo){const g=S.objetivo,f=0.07;o.target.lerp(g.target,f);o.r+=(g.r-o.r)*f;o.th+=(g.th-o.th)*f;o.ph+=(g.ph-o.ph)*f;if(Math.abs(g.r-o.r)<0.2&&o.target.distanceTo(g.target)<0.1)S.objetivo=null;}
@@ -620,4 +670,39 @@ export function montar3D(host,opciones={}){
   return true;
 }
 export function actualizar3D(datos){if(!S)return;S.datos=datos;S.sucio=true;}
+// Posición actual de un lote propio (rack, recepción, jaula o montacargas si va en putaway).
+function posLote(id){return S.posDinamica?.[id]||S.lotesPos?.find(x=>x.l.id_lote===id)?.p||null;}
+// «Ubicar»: lleva la cámara al lugar exacto del lote y lo marca unos segundos.
+export function enfocarLote(id,modo='ubicar'){
+  if(!S)return false;
+  if(modo==='seguir'){S.seguir={id};S.objetivo=null;mostrarSeguimiento();return true;}
+  dejarDeSeguir();
+  const p=posLote(id);if(!p)return false;
+  S.objetivo={target:new THREE.Vector3(p.x,Math.max(1,p.y-1),p.z),r:13,th:S.orbita.th*0.3+0.25,ph:0.95};
+  S.marca.position.set(p.x,p.y-0.3,p.z);S.marcaHasta=performance.now()+12000;
+  return true;
+}
+export function dejarDeSeguir(){if(!S)return;S.seguir=null;const b=S.wrap.querySelector('.wms3d-seguir');if(b)b.hidden=true;}
+function mostrarSeguimiento(){
+  let b=S.wrap.querySelector('.wms3d-seguir');
+  if(!b){b=document.createElement('div');b.className='wms3d-seguir';b.innerHTML='<span data-seg-txt></span><div class="wms-mini grande"><i data-seg-bar></i></div><button type="button" data-seg-fin>Dejar de seguir</button>';
+    b.querySelector('[data-seg-fin]').addEventListener('click',dejarDeSeguir);S.wrap.appendChild(b);}
+  b.hidden=false;
+}
+function seguirLote(ms,rec,preparado){
+  const id=S.seguir.id,l=lotesPropiosAhora(ahoraSim()).find(x=>x.id_lote===id),A=S.actores;
+  let p=null,txt='',pct=0;
+  if(!l){txt=`${id} · ya no está en el almacén (despachado)`;pct=100;}
+  else if(S.posDinamica?.[id]){const d=S.posDinamica[id];p=d;txt=`${id} · ${d.etapa}`;pct=d.pct;}
+  else if(l.subfase==='RECEPCION'){p=posLote(id);txt=`${id} · Recepción y conteo (VI)`;pct=l.pct;}
+  else if(rec&&S.lotesPedido?.has(id)){
+    const ped=rec.cifras.pedido,rep=(rec.picking_borrador||[]).reduce((s,b)=>s+Number(b.cajas),0);
+    if(rec.guia_pendiente||(rec.embalaje&&rec.carga_pendiente)){p=A['OP-WMS-DES'].position;txt=`${id} · ${rec.guia_pendiente?'Guía emitida · esperando salida':'Plan de carga en el muelle'} (Pedro)`;pct=rec.guia_pendiente?85:70;}
+    else if(rec.carga_pendiente){p=A['OP-WMS-SEB'].position;txt=`${id} · Embalaje en staging (Sebastián)`;pct=55;}
+    else if(!preparado){p=A['OP-WMS-SEB'].position;txt=`${id} · Picking · ${rep}/${ped} cajas (Sebastián)`;pct=Math.round(40*rep/Math.max(1,ped));}
+    else{p=posLote(id);txt=`${id} · Preparado`;pct=50;}
+  }else{p=posLote(id);txt=`${id} · ${l.estado_wms==='EN_INSPECCION'?`Cuarentena · Calidad ${l.pct_calidad} %`:l.estado_wms.toLowerCase().replace('_',' ')}`;pct=l.estado_wms==='EN_INSPECCION'?l.pct_calidad:100;}
+  if(p){const o=S.orbita,t=new THREE.Vector3(p.x,1.2,p.z);o.target.lerp(t,0.08);o.r+=(16-o.r)*0.05;o.ph+=(0.9-o.ph)*0.05;}
+  if(!S.ultSeg||ms-S.ultSeg>300){S.ultSeg=ms;const b=S.wrap.querySelector('.wms3d-seguir');if(b){b.querySelector('[data-seg-txt]').textContent='👁 Siguiendo '+txt;b.querySelector('[data-seg-bar]').style.width=pct+'%';}}
+}
 export const hay3D=()=>!!S;
