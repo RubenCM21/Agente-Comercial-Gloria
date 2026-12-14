@@ -11,6 +11,8 @@ import {leerFinanzas,chatFinanzas,anotarBotonFin} from '../lib/finanzas.js';
 import {redactarNatural} from '../lib/ia-chat.js';
 import {leerPendientes} from '../lib/pendientes.js';
 import {estadoCuenta} from '../lib/cuenta-cliente.js';
+import {leerTorre} from '../lib/torre-control.js';
+import {chatTorre} from '../lib/torre-chat.js';
 import {modoHistorico} from '../lib/reloj-ctx.js';
 // Hora simulada de cada registro del recorrido (una vez por simulación y por instancia).
 const conHoraSim=new Set();
@@ -79,6 +81,7 @@ async function atender(req,res){
       // Abastecimiento (MRP, acopio, compras): sincroniza solo en el presente y devuelve el estado a la hora consultada.
       if(req.query?.abas==='1')return respuesta(res,200,{ok:true,abas:await conWMS(async q=>{await prepararAbas(q,req.headers['x-demo-session']);if(!modoHistorico())await sincronizarAbas(q,ahora);const r=relojActual();return leerAbas(q,ahora,{historico:modoHistorico(),frontera:r?.frontera});})});
       // Finanzas operativas y gerenciales: P&L, caja, CxC/CxP, presupuesto y radiografía de cada pedido.
+      if(req.query?.torre==='1')return respuesta(res,200,{ok:true,torre:await leerTorre({ahora,historico:modoHistorico(),sesion:req.headers['x-demo-session'],id_pedido:UUID.test(req.query?.id_pedido||'')?req.query.id_pedido:null})});
       if(req.query?.cuenta==='1')return respuesta(res,200,{ok:true,cuenta:await estadoCuenta(String(req.query.id_cliente||'').slice(0,40),ahora)});
       if(req.query?.pendientes==='1')return respuesta(res,200,{ok:true,pendientes:await leerPendientes({ahora,historico:modoHistorico(),sesion:req.headers['x-demo-session']})});
       if(req.query?.fin==='1')return respuesta(res,200,{ok:true,finanzas:await leerFinanzas({ahora,historico:modoHistorico(),sesion:req.headers['x-demo-session'],id_pedido:UUID.test(req.query?.id_pedido||'')?req.query.id_pedido:null})});
@@ -116,6 +119,7 @@ async function atender(req,res){
         return {resultado,abas:await leerAbas(q,ahora)};});
       return respuesta(res,200,{ok:true,...r});
     }
+    if(accion==='chat_orquestador')return respuesta(res,200,{ok:true,resultado:await chatTorre({mensaje:req.body?.mensaje,id_pedido:UUID.test(req.body?.id_pedido||'')?req.body.id_pedido:null,ahora,sesion:req.headers['x-demo-session']})});
     if(accion==='chat_finanzas'){
       const idp=req.body?.id_pedido&&UUID.test(req.body.id_pedido)?req.body.id_pedido:null;
       const resultado=await chatFinanzas({mensaje:req.body?.mensaje,id_pedido:idp,ahora,sesion:req.headers['x-demo-session'],requiere_autorizacion:!['pc3','pc4','s15-normal','s15-excepcion'].includes(req.headers['x-demo-scenario'])});
