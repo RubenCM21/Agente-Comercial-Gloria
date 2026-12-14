@@ -16,7 +16,7 @@ const db=new pg.Client({connectionString:process.env.DATABASE_URL});
 await db.connect();
 try{
  await db.query('CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;');
- for(const name of ['01_esquema','02_datos_demo','03_simulaciones_aisladas','04_cotizaciones_multiproducto','05_escenario_pc3_360','06_recorrido_postpedido','08_ventana_recepcion','09_calendario_operativo','10_compras_insumos','11_ubicacion_mapa','12_abono_excedente']){
+ for(const name of ['01_esquema','02_datos_demo','03_simulaciones_aisladas','04_cotizaciones_multiproducto','05_escenario_pc3_360','06_recorrido_postpedido','08_ventana_recepcion','09_calendario_operativo','10_compras_insumos','11_ubicacion_mapa','12_abono_excedente','13_programacion_op']){
    await db.query(await readFile(new URL('../sql/'+name+'.sql',import.meta.url),'utf8'));
  }
 }finally{await db.end();}
@@ -48,7 +48,9 @@ try{
   // Físico UHT: 250 liberadas + 40 que salieron de cuarentena + 10 producidas (no se duplican las 40).
   assert.equal(s.inventario.filter(l=>l.id_producto===id).reduce((n,l)=>n+l.cajas,0),300);
   assert.match(s.picking_guia.texto,/A-03-01/);
-  const plan=(await consulta("SELECT cajas FROM plan_produccion WHERE id_plan='PPPI-UHT-01'"))[0];assert.equal(plan.cajas,40);
+  // Las 10 cajas salen de la OP UHT más próxima (estándar de 80 cajas), que queda con 70.
+  const m10=r.movimientos.find(m=>m.cajas===10);assert.ok(!String(m10.id_plan).startsWith('INSP-'));
+  const plan=(await consulta('SELECT cajas FROM plan_produccion WHERE id_plan=$1',[m10.id_plan]))[0];assert.equal(plan.cajas,70);
   assert.equal((await consulta("SELECT cajas FROM stock_lotes WHERE id_lote='LOT-UHT-02'"))[0].cajas,0);
   await assert.rejects(()=>op(liberarProduccion,{fecha:liberacion}));
   const p=await op(chatAlmacen,{mensaje:'Encontré las 50 cajas restantes de UHT'});assert.match(p.mensaje,/300 de 300/);
