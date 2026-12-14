@@ -299,3 +299,31 @@ body.modo-personal .side-footer{background:#293241;color:#e7ebf1;margin:0;paddin
 .abas-pasos li.done::before{background:#16a34a;color:#fff;content:'✓'}.abas-pasos li.actual{border-color:var(--blue);box-shadow:0 0 0 3px #b91c2b14}.abas-pasos li.actual::before{background:var(--blue);color:#fff}.abas-pasos span{color:var(--muted);font-size:11.5px}
 @media (max-width:700px){.abas-datos{grid-template-columns:repeat(2,1fr)}}
 .abas-form-body input{width:100%;box-sizing:border-box}
+/* Abastecimiento v3: cabecera de 6 tarjetas, documentos y red nacional de CAL */
+.abas-cabecera{display:grid;grid-template-columns:1.5fr repeat(5,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.abas-inv{background:#fff;border:1px solid var(--border);border-radius:12px;padding:11px 12px;display:grid;gap:6px;align-content:start;box-shadow:var(--shadow)}
+.abas-inv header b{display:block;font-size:13px}.abas-inv header small{font-size:11px;color:var(--muted)}
+.abas-inv-num strong{font-size:18px;font-variant-numeric:tabular-nums}.abas-inv-num span{display:block;font-size:11px;color:var(--muted)}
+.abas-inv p{margin:0;font-size:11.5px;color:#334155;display:flex;gap:6px;align-items:center}
+.abas-inv .sem{width:9px;height:9px;border-radius:50%;background:#16a34a;flex:none}.abas-inv.ambar .sem{background:#d97706}.abas-inv.rojo .sem,.abas-inv.alerta .sem{background:#dc2626}
+.abas-inv.alerta{border-color:#fca5a5;background:#fff7f7}
+.abas-barra{position:relative;height:8px;background:#eef2f6;border-radius:99px}.abas-barra i{display:block;height:100%;border-radius:99px;background:#2563eb;transition:width .6s}
+.abas-inv.alerta .abas-barra i{background:#dc2626}.abas-barra b{position:absolute;top:-3px;width:2px;height:14px;background:#1f2937}
+.abas-silos-mini{display:flex;gap:6px;height:54px;align-items:flex-end}.abas-silos-mini div{flex:1;height:100%;border:1px solid #cbd5e1;border-radius:6px 6px 3px 3px;position:relative;overflow:hidden;background:#f8fafc}
+.abas-silos-mini i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#e0f2fe,#93c5fd);transition:height 1s}.abas-silos-mini small{position:absolute;inset:auto 0 2px;text-align:center;font-size:10px;font-weight:700;color:#1e3a8a}
+.abas-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.abas-toolbar>span{flex:1;min-width:240px}
+.abas-docs{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:6px}.abas-docs small{font-size:11px;color:var(--muted)}
+.abas-doc-btn{border:1px solid #cbd5e1;background:#f8fafc;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;cursor:pointer;color:#1f2937}.abas-doc-btn:hover{background:#eff6ff;border-color:#93c5fd}
+.abas-docum{border:1px solid var(--border);border-radius:10px;padding:16px;background:#fff;max-width:720px}
+.abas-docum>header{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #b91c2b;padding-bottom:10px;margin-bottom:12px}
+.abas-docum>header b{color:#b91c2b;font-size:16px}.abas-docum>header small{display:block;font-size:11px;color:var(--muted)}
+.abas-docum-num{text-align:right;border:1px solid var(--border);border-radius:8px;padding:6px 10px}.abas-docum-num b{display:block;color:#1f2937!important;font-size:14px!important}.abas-docum-num span{font-size:11px}
+.abas-doc-tabla{width:100%;border-collapse:collapse;font-size:12.5px}.abas-doc-tabla th{text-align:left;width:38%;color:var(--muted);font-weight:600;padding:5px 6px;border-bottom:1px solid #eef2f6}.abas-doc-tabla td{padding:5px 6px;border-bottom:1px solid #eef2f6}
+.abas-firmas{display:flex;gap:24px;margin-top:26px}.abas-firmas div{flex:1;text-align:center}.abas-firmas i{display:block;border-top:1px solid #1f2937;margin-bottom:4px}.abas-firmas small{font-size:11px;color:var(--muted)}
+.abas-redcal{margin-top:14px}.abas-redcal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.abas-cal-card{border:1px solid var(--border);border-radius:12px;padding:11px 12px;display:grid;gap:6px;align-content:start;background:#fff}.abas-cal-card.bloqueado{border-color:#fbbf24;background:#fffbeb}
+.abas-cal-card header{display:grid;gap:4px}.abas-cal-card>small{font-size:11px;color:var(--muted)}
+.abas-tag{justify-self:start;font-size:10.5px;font-weight:700;border-radius:99px;padding:2px 8px}.abas-tag.huachipa{background:#dbeafe;color:#1d4ed8}.abas-tag.otra{background:#f1f5f9;color:#64748b}
+.abas-equipos{list-style:none;margin:0;padding:0;font-size:11.5px;display:grid;gap:2px}.abas-ok{margin:0;font-size:12px;color:#15803d;font-weight:700}
+@media (max-width:1250px){.abas-cabecera{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:700px){.abas-cabecera{grid-template-columns:1fr 1fr}}

@@ -1,7 +1,7 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
-import {vistaAbas,vistaCxPAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento} from './abas-ui.js?v=2';
-import {montarMapaAbas,moverCisternas} from './abas-mapa.js?v=2';
+import {vistaAbas,vistaCxPAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL} from './abas-ui.js?v=3';
+import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=3';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=2';
 import {montarMapa,dibujarGuia,moverCamion,calcularRutasGoogle} from './tms-mapa.js?v=1';
@@ -136,7 +136,7 @@ function recorridoView(v){
   const n=nombresProducto(app.datos.productos),t=TITULOS_REC[v];
   if(v==='ag_orquestador')return panelCEO(ceo,hUI)+(app.recorrido?.pedido.id_pedido===ceo.seleccion&&ceo.seleccion?vistaOrquestador(app.recorrido,hUI):head('↔','Centro de orquestación','Consulta los pedidos registrados en esta sesión.'));
   if(v==='ag_almacen'&&!app.datos?.escenario_pc3)return vistaAlmacenChat(pedidoActual()?app.recorrido:null,hUI,n,app.recorrido?chatsAlmacen.get(app.recorrido.pedido.id_pedido):null,produccionCalidad,app.wms,{ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()});
-  if(v==='ag_mantenimiento')return app.datos?.escenario_pc3?vistaMantenimiento(app.datos,app.recorrido,hUI,n):vistaMantenimientoPlan(app.datos,hUI,fechaOperativa());
+  if(v==='ag_mantenimiento')return app.datos?.escenario_pc3?vistaMantenimiento(app.datos,app.recorrido,hUI,n):vistaMantenimientoPlan(app.datos,hUI,fechaOperativa())+htmlRedCAL(app.abas,hUI);
   if(!pedidoActual())return head(...t)+sinPedido(hUI);
   if(!app.recorrido)return head(...t)+avisoRecorrido();
   if(v==='ag_transporte'&&!app.datos?.escenario_pc3&&(guiasTMS(app.recorrido).length||!app.recorrido.guias?.length))return vistaTMS(app.recorrido,hUI,n,chatsTransporte.get(app.recorrido.pedido.id_pedido),{ahora:ahoraSim(),sel:app.tmsSel,detalle:app.tmsDetalle,historico:enHistorico()});
@@ -208,7 +208,7 @@ async function cargar({silencioso=false,recorridoListo=false}={}){
     if(!d.cliente && d.clientes.length)app.clienteId=d.clientes[0].id_cliente;
     if(!recorridoListo)await cargarRecorrido();
     if(app.view==='ag_orquestador'){await cargarPedidosCEO();if(ceo.seleccion&&app.recorrido?.pedido.id_pedido!==ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}}
-    if(['compras','cxp'].includes(app.view))await cargarCompras();
+    if(['compras','cxp','ag_mantenimiento'].includes(app.view))await cargarCompras();
     if(app.view==='ag_almacen'&&!d.escenario_pc3)await cargarWMS();
     render();
   }catch(err){
@@ -234,7 +234,7 @@ async function elegirVista(view){
   if(!permitida(view))view=vistaInicial();
   app.view=view;render();
   if(['finanzas','jefatura'].includes(view))cargarStaff(view);
-  if(['compras','cxp'].includes(view))await cargarCompras();
+  if(['compras','cxp','ag_mantenimiento'].includes(view))await cargarCompras();
   if(view==='ag_almacen'&&!app.datos?.escenario_pc3){await cargarWMS();render();}
   if(necesitaRecorrido()){await cargarRecorrido();render();}
   if(view==='ag_orquestador'){await cargarPedidosCEO();if(ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}render();}
@@ -276,16 +276,16 @@ function render(){menu();if(!app.datos)return;queueMicrotask(()=>{if(app.datos?.
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='ag_almacen')montarAlmacen3D();
   if(v==='ag_transporte'&&$('#tmsMapaHost'))montarTMS();
-  if(v==='compras'&&$('#abasMapaHost'))montarMapaAbas($('#abasMapaHost'),app.datos?.maps_key).then(ok=>{if(ok&&app.abas)moverCisternas(app.abas.cisternas||[],ahoraSim());});
+  if(v==='compras'&&$('#abasMapaHost'))montarMapaAbas($('#abasMapaHost'),app.datos?.maps_key).then(ok=>{if(ok&&app.abas)moverVehiculos(app.abas,ahoraSim());});
 }
 async function accionAbas(body){
   const d=await api('/api/recorrido',{method:'POST',body});app.abas=d.abas;$('#abasModal')?.close();
   if(body.accion==='chat_abastecimiento')render();else{toast(d.resultado.mensaje);render();}
 }
 const enfocado=()=>document.activeElement?.matches?.('textarea,input,select');
-setInterval(()=>{if(app.view!=='compras'||!app.abas)return;moverCisternas(app.abas.cisternas||[],ahoraSim());
+setInterval(()=>{if(app.view!=='compras'||!app.abas)return;moverVehiculos(app.abas,ahoraSim());
   const c=$('#abasCisternas');if(c&&!c.contains(document.activeElement))c.innerHTML=htmlCisternas(app.abas,ahoraSim(),hUI);},1000);
-setInterval(async()=>{if(!['compras','cxp'].includes(app.view)||app.busy||document.hidden||enfocado())return;
+setInterval(async()=>{if(!['compras','cxp','ag_mantenimiento'].includes(app.view)||app.busy||document.hidden||enfocado())return;
   try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(!enfocado())render();}catch{}},8000);
 // ---- TMS: mapa en vivo, ruta óptima (Google una vez por guía), telemetría con el reloj simulado ----
 const rutasIntentadas=new Set();
@@ -593,7 +593,8 @@ document.addEventListener('keydown',e=>{
  if(e.target.matches('[data-wms-ubicacion]')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();seleccionarUbicacionWMS(e.target.dataset.wmsUbicacion||'');render();return;}
  if(e.target.id==='chatMessage'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}
 });
-document.addEventListener('click',e=>{const fila=e.target.closest('[data-abas-seg]');if(fila){const d=$('#abasModal');if(d&&app.abas){d.innerHTML=htmlSeguimiento(app.abas,fila.dataset.abasSeg,ahoraSim(),hUI);if(!d.open)d.showModal();}return;}
+document.addEventListener('click',e=>{const doc=e.target.closest('[data-abas-doc]');if(doc){const d=$('#abasModal');if(d&&app.abas){d.innerHTML=htmlDocumento(app.abas,doc.dataset.abasDoc,ahoraSim(),hUI);if(!d.open)d.showModal();}return;}
+  const fila=e.target.closest('[data-abas-seg]');if(fila){const d=$('#abasModal');if(d&&app.abas){d.innerHTML=htmlSeguimiento(app.abas,fila.dataset.abasSeg,ahoraSim(),hUI);if(!d.open)d.showModal();}return;}
   const el=e.target.closest('button,[data-wms-ubicacion]');if(!el||el.disabled)return;
  if(el.matches('[data-op-detalle]')){abrirDetalleOP(el.dataset.opDetalle);return;}
  if(el.matches('[data-mapa-entrega]')){const q=quote();abrirSelectorUbicacion({clave:app.datos?.maps_key,inicial:q?.lat?{lat:q.lat,lng:q.lng,direccion:q.direccion,distrito:q.distrito}:null,onConfirmar:enviarUbicacion});return;}
@@ -609,8 +610,10 @@ document.addEventListener('click',e=>{const fila=e.target.closest('[data-abas-se
     x==='facturar_oc'?{id_oc:oc,referencia:$(`[data-ref="${oc}"]`)?.value||''}:
     x==='dictamen'?{id_cisterna:cis,aprobar:el.dataset.aprobar==='1',motivo:$(`[data-motivo-cis="${cis}"]`)?.value||''}:
     x==='programar'?{cal:el.dataset.cal}:
+    x==='ot_abrir'?{cal:el.dataset.cal,equipo:$(`[data-ot-equipo="${el.dataset.cal}"]`)?.value,descripcion:$(`[data-ot-desc="${el.dataset.cal}"]`)?.value||''}:
+    x==='ot_cerrar'?{id:el.dataset.ot}:
     x==='abonar'?{id_cxp:el.dataset.cxp,monto:Number($(`[data-abono-monto="${el.dataset.cxp}"]`)?.value),referencia:$(`[data-abono-ref="${el.dataset.cxp}"]`)?.value||''}:{};
-    return run(()=>accionAbas({accion:'abas_'+x,...body}));}
+    return run(()=>accionAbas({accion:'abas_'+({programar:'programar_cisterna'}[x]||x),...body}));}
   if(el.dataset.tmsCamion){app.tmsSel=el.dataset.tmsCamion;app.tmsMarca=null;render();return;}
   if(el.dataset.tmsIncidente)return run(()=>accionTMS('tms_incidente',{id_guia:el.dataset.guia,tipo:el.dataset.tmsIncidente},r=>`Incidente simulado. ETA ${r.transporte.eta_actual}${r.transporte.riesgo_ventana?' · ventana en riesgo: Fernando Ruiz debe aprobar':''}.`));
   if(el.dataset.tmsAccion==='aprobar')return run(()=>accionTMS('tms_aprobar_desvio',{id_guia:el.dataset.guia},r=>`Fernando Ruiz aprobó. Nueva ETA ${r.transporte.eta_actual}.`));

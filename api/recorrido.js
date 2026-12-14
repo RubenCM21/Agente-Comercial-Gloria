@@ -102,7 +102,7 @@ async function atender(req,res){
           // Auditoría conversacional: el clic queda en el chat SIE con su resultado.
           const b=req.body||{},txt={abas_aprobar_oc:`[Botón] Aprobar ${b.id_oc}`,abas_rechazar_oc:`[Botón] Rechazar ${b.id_oc}`,abas_recibir_oc:`[Botón] Registrar recepción de ${b.id_oc}: ${b.conformes} conformes, ${b.danadas} dañadas/faltantes${b.incidente?' · '+b.incidente:''}`,
             abas_facturar_oc:`[Botón] Validar factura ${b.referencia} de ${b.id_oc} (cruce de 3 vías)`,abas_dictamen:`[Botón] ${b.aprobar?'Aprobar calidad':'Rechazar'} cisterna ${b.id_cisterna}${b.aprobar?'':' por '+(b.motivo||'')}`,
-            abas_programar_cisterna:`[Botón] Programar cisterna desde ${b.cal}`,abas_nueva_oc:`[Botón] Nueva OC manual: ${b.cantidad} ${b.insumo}`,abas_abonar:`[Botón] Finanzas registra pago de ${b.id_cxp} (${b.referencia})`}[accion];
+            abas_programar_cisterna:`[Botón] Programar cisterna desde ${b.cal}`,abas_nueva_oc:`[Botón] Nueva OC manual: ${b.cantidad} ${b.insumo}`,abas_abonar:`[Botón] Finanzas registra pago de ${b.id_cxp} (${b.referencia})`,abas_aprobar_cisternas:'[Botón] Aprobar todas las cisternas listas',abas_ot_abrir:`[Mantenimiento] Abrir OT en ${b.cal} (${b.equipo})`,abas_ot_cerrar:`[Mantenimiento] Cerrar ${b.id}`}[accion];
           if(txt){await q('INSERT INTO abas_chat(rol,texto,ahora_sim) VALUES($1,$2,$3)',['usuario',txt,ahora]);await q('INSERT INTO abas_chat(rol,texto,ahora_sim) VALUES($1,$2,$3)',['agente',resultado.mensaje,ahora]);}}
         return {resultado,abas:await leerAbas(q,ahora)};});
       return respuesta(res,200,{ok:true,...r});

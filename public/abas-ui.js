@@ -1,12 +1,14 @@
 // Vista de Abastecimiento (MRP + acopio + compras) y Finanzas → CxP. Diseño: cabecera con silos y cobertura,
 // mapa de acopio (55 %) + tarjetas de cisternas y OC (45 %), «Más detalle» y chat de abastecimiento.
-import {INSUMOS,ENVASES,BOM_ABAS,CALS,FASES_CIS,estadoCisterna,estadoOC} from './abas-modelo.js?v=2';
+import {INSUMOS,ENVASES,BOM_ABAS,CALS_HUACHIPA,FASES_CIS,FASES_OC,PLANTA_HUACHIPA,MIN_CALIDAD,MIN_DESCARGA,totalCent,estadoCisterna,estadoOC} from './abas-modelo.js?v=3';
 
 const S=c=>'S/ '+(Number(c||0)/100).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fmt=n=>Number(n||0).toLocaleString('es-PE');
+const fmtMin=m=>m>=60?`${Math.floor(m/60)} h ${m%60?String(m%60).padStart(2,'0')+' min':''}`.trim():`${m} min`;
 const fh=iso=>iso?`${String(iso).slice(8,10)}/${String(iso).slice(5,7)} ${String(iso).slice(11,16)}`:'—';
-const ESTADO_OC={PENDIENTE_APROBACION:['Pendiente de aprobación','warn'],RECHAZADA:['Rechazada','error'],ESPERANDO_ADELANTO:['Espera adelanto 50 %','warn'],EN_TRANSITO:['En tránsito','info'],EN_MUELLE:['Lista para recepción','warn'],EN_RECEPCION:['En recepción / QA','info'],RECIBIDA:['Pendiente de factura','success'],RECIBIDA_PARCIAL:['Recibida parcial · pendiente de factura','warn'],PENDIENTE_PAGO:['CxP pendiente','info'],PAGADA:['Pagada','success']};
-export const cisternasAhora=(abas,ahora)=>(abas?.cisternas||[]).map(c=>{const e=estadoCisterna({...c,cal:c.cal_id||c.cal},ahora);return e&&{...c,...e};}).filter(Boolean);
+const ESTADO_OC={PENDIENTE_APROBACION:['Pendiente de aprobación','warn'],RECHAZADA:['Rechazada','error'],ESPERANDO_ADELANTO:['Espera adelanto 50 %','warn'],EN_TRANSITO:['En tránsito','info'],EN_MUELLE:['Lista para recepción','warn'],EN_RECEPCION:['En recepción / QA','info'],RECIBIDA:['Pendiente de factura','success'],DESCARGA_ALM:['Descarga a almacén','info'],RECIBIDA_PARCIAL:['Recibida parcial · pendiente de factura','warn'],PENDIENTE_PAGO:['CxP pendiente','info'],PAGADA:['Pagada','success']};
+const otsDe=abas=>abas?.ots||[];
+export const cisternasAhora=(abas,ahora)=>(abas?.cisternas||[]).map(c=>{const e=estadoCisterna({...c,cal:c.cal_id||c.cal?.id||c.cal},ahora,otsDe(abas));return e&&{...c,...e};}).filter(Boolean);
 export const ocsAhora=(abas,ahora)=>(abas?.ocs||[]).map(o=>estadoOC(o,ahora)).filter(Boolean);
 
 export function htmlBOM(h){
@@ -21,41 +23,80 @@ export function htmlNuevaOC(h){
   <label class="field">Cantidad<input id="abasCantidad" type="number" min="1" step="1" value="5000"></label>
   <p class="ef-muted">Queda como propuesta y requiere la aprobación de Compras para emitirse.</p>${h.button('Crear propuesta de OC','data-abas="nueva_oc"','primary')}`;
 }
+// ---------- cabecera: 6 tarjetas de inventario en vivo ----------
 function cabecera(abas,h){
-  const inv=abas.inventario,cob=abas.cobertura;
-  const silos=inv.silos.map(s=>`<div class="abas-silo" title="${s.id}: ${fmt(s.litros)} de ${fmt(s.capacidad)} L"><div class="abas-silo-tanque"><i style="height:${s.pct}%"></i></div><b>${s.id}</b><small>${fmt(s.litros)} L · ${s.pct} %</small></div>`).join('');
-  const lec=inv['INS-LECHE'];
-  const sem=ENVASES.map(k=>{const c=cob[k],i=inv[k];return `<div class="abas-sem ${c.semaforo}" title="${h.esc(INSUMOS[k].nombre)} · reorden ${fmt(INSUMOS[k].reorden)}"><i></i><b>${k.replace('INS-','')}</b><span>${fmt(i.stock)} ${INSUMOS[k].unidad}</span><small>cubre ${c.ops}/${c.total} OP${i.asignado?` · ${fmt(i.asignado)} a pie de máquina`:''}</small></div>`;}).join('');
-  return `<section class="card abas-top"><div class="abas-silos"><div><small>SILOS DE LECHE CRUDA</small><strong>${fmt(lec.stock)} L</strong><span class="${lec.bajo?'abas-alerta':''}">${lec.bajo?'Bajo el punto de reorden (35 000 L)':'Reorden < 35 000 L'} · 120 000 L de capacidad</span></div>${silos}</div>
-    <div class="abas-semaforos">${sem}</div><div class="abas-botones">${h.button('Ver fórmulas BOM','data-abas-modal="bom"','outline sm')}${h.button('+ Nueva OC manual','data-abas-modal="oc"','primary sm')}</div></section>`;
+  const e=h.esc,inv=abas.inventario,cob=abas.cobertura,lec=inv['INS-LECHE'],L=INSUMOS['INS-LECHE'];
+  const pctLeche=Math.round(100*lec.stock/L.capacidad);
+  const silos=`<article class="abas-inv abas-inv-leche ${lec.bajo?'alerta':''}"><header><b>🥛 ${e(L.nombre)}</b><small>Silos MP-01 · MP-03 · MP-05 · MP-07</small></header>
+    <div class="abas-inv-num"><strong>${fmt(lec.stock)} L</strong><span>de ${fmt(L.capacidad)} L · ${pctLeche} %</span></div>
+    <div class="abas-silos-mini">${inv.silos.map(s=>`<div title="${s.id}: ${fmt(s.litros)} L"><i style="height:${s.pct}%"></i><small>${s.id.slice(3)}</small></div>`).join('')}</div>
+    <p>${lec.bajo?'⚠️ Bajo el punto de reorden (35 000 L)':`Cubre ~${fmt(inv.horas_leche)} h de planta`} · reorden ${fmt(L.reorden)} L</p></article>`;
+  const tarjeta=k=>{const i=INSUMOS[k],s=inv[k],c=cob[k],max=Math.max(i.reorden*3,s.stock,1),enCamino=(abas.ocs||[]).some(o=>o.insumo===k&&['EN_TRANSITO','EN_MUELLE','EN_RECEPCION','DESCARGA_ALM','PENDIENTE_APROBACION'].includes(o.estado));
+    const etiqueta=s.bajo?(enCamino?'⚠️ Bajo mínimo: OC en camino':'⚠️ Bajo mínimo: falta OC'):c.total?`Alcanza para ${c.ops} de ${c.total} OP programadas`:'Sin OP que lo usen en el plan';
+    return `<article class="abas-inv ${c.semaforo} ${s.bajo?'alerta':''}"><header><b>${e(i.corto)}</b><small>${e(i.proveedor)}</small></header>
+      <div class="abas-inv-num"><strong>${fmt(s.stock)}</strong><span>${i.unidad}${s.asignado?` · ${fmt(s.asignado)} a pie de máquina`:''}</span></div>
+      <div class="abas-barra"><i style="width:${Math.min(100,100*s.stock/max)}%"></i><b style="left:${Math.min(100,100*i.reorden/max)}%" title="Punto de reorden ${fmt(i.reorden)}"></b></div>
+      <p><span class="sem"></span>${e(etiqueta)}</p></article>`;};
+  return `<section class="abas-cabecera">${silos}${ENVASES.map(tarjeta).join('')}</section>
+    <div class="abas-toolbar"><span class="ef-muted">Recepción de proveedores hoy: <b>${e(abas.recepcion?.texto||'')}</b> · ${abas.recepcion?.abierto?'🟢 muelle abierto':'🔴 muelle cerrado'} · Cisternas de leche 24/7</span>${h.button('Ver fórmulas BOM','data-abas-modal="bom"','outline sm')}${h.button('+ Nueva OC manual','data-abas-modal="oc"','primary sm')}</div>`;
 }
+const docs=(lista,h)=>lista?.length?`<div class="abas-docs"><small>📄 Ver documentos:</small>${lista.map(d=>`<button type="button" class="abas-doc-btn" data-abas-doc="${h.esc(d.codigo)}">${h.esc(d.codigo)}</button>`).join('')}</div>`:'';
+const barraFases=(fases,fase)=>`<div class="abas-fases">${fases.map(([,t],i)=>`<span class="${i<fase?'done':''} ${i===fase?'actual':''}">${i+1}. ${t}</span>`).join('')}</div>`;
+// ---------- bloque A: cisternas ----------
 export function htmlCisternas(abas,ahora,h){
-  const cs=cisternasAhora(abas,ahora).filter(c=>!['RECIBIDA','RECHAZADA'].includes(c.estado)||c.id===cisternasAhora(abas,ahora).at(-1)?.id);
-  if(!cs.length)return `<p class="ef-muted">Sin cisternas en curso. El MRP despacha una cuando los silos proyectados a 12 h bajan de 35 000 L.</p>`;
-  return cs.map(c=>{const e=h.esc;
-    const fases=FASES_CIS.map(([k,t],i)=>`<span class="${i<c.fase?'done':''} ${i===c.fase?'actual':''}">${t}</span>`).join('');
-    const pct=Math.round((Math.min(4,c.fase)+(c.fase<4?c.pct_fase/100:0))*25);
-    const acc=c.estado==='EN_CALIDAD'?(c.pct_fase>=100?`<div class="abas-acc">${h.button('✅ Aprobar calidad (Ing. Raúl)','data-abas="dictamen" data-aprobar="1" data-cis="'+e(c.id)+'"','primary sm')}<input data-motivo-cis="${e(c.id)}" placeholder="Motivo: acidez, antibióticos…" maxlength="120">${h.button('❌ Rechazar cisterna','data-abas="dictamen" data-cis="'+e(c.id)+'"','danger sm')}</div>`:'<p class="ef-muted">Toma de muestra y análisis en curso (15 min) · Ing. Raúl Medina.</p>'):'';
-    const datos=`<div class="abas-datos"><span><small>Origen</small>${e(c.cal.nombre)}</span><span><small>Litros</small>${fmt(c.litros)} L</span><span><small>Temperatura</small>${String((c.temp||3.8).toFixed(1)).replace('.',',')} °C</span><span><small>Ciclo</small>${Math.round((Math.min(4,c.fase)+(c.fase<4?c.pct_fase/100:0))*25)} %</span><span><small>ETA plataforma</small>${fh(c.llegada)}</span></div>`;
+  const e=h.esc,todas=cisternasAhora(abas,ahora);
+  const activas=todas.filter(c=>!['RECIBIDA','RECHAZADA','PROGRAMADA'].includes(c.estado)),ultimas=todas.filter(c=>c.estado==='RECIBIDA').slice(-1),prox=todas.filter(c=>c.estado==='PROGRAMADA').slice(0,1);
+  const cs=[...activas,...ultimas,...prox];
+  if(!cs.length)return '<p class="ef-muted">Sin cisternas en curso.</p>';
+  const listas=activas.filter(c=>c.estado==='EN_CALIDAD'&&c.puede_dictaminar).length;
+  return (listas>1?`<div class="abas-acc">${h.button(`✅ Aprobar las ${listas} cisternas listas (Ing. Raúl)`,'data-abas="aprobar_cisternas"','primary sm')}</div>`:'')+cs.map(c=>{
+    const pct=c.fase<0?0:Math.round((Math.min(4,c.fase)+(c.fase<4?c.pct_fase/100:0))*25),t=c.tiempos||{};
+    const acc=c.estado==='EN_CALIDAD'?(c.puede_dictaminar?`<div class="abas-acc">${h.button('✅ Aprobar calidad (Ing. Raúl)','data-abas="dictamen" data-aprobar="1" data-cis="'+e(c.id)+'"','primary sm')}<input data-motivo-cis="${e(c.id)}" placeholder="Motivo: acidez, antibióticos…" maxlength="120">${h.button('❌ Rechazar cisterna','data-abas="dictamen" data-cis="'+e(c.id)+'"','danger sm')}</div>`:'<p class="ef-muted">Toma de muestra y análisis en curso (15 min).</p>'):'';
     const an=c.analisis&&c.fase>=2?`<p class="ef-muted">Muestra: ${c.analisis.temperatura_c.toFixed(1)} °C · acidez ${c.analisis.acidez_d.toFixed(1)} °D · densidad ${c.analisis.densidad.toFixed(3)} · alcohol ${e(c.analisis.alcohol)} · antibióticos ${e(c.analisis.antibioticos)}</p>`:'';
-    return `<article class="abas-card"><div class="abas-card-head"><b>${e(c.id)}</b><span>${e(c.cal.nombre)} · ${fmt(c.litros)} L</span>${h.badge(c.estado==='RECHAZADA'?'Rechazada':c.estado==='RECIBIDA'?'Recibida':c.texto,c.estado==='RECHAZADA'?'error':c.estado==='RECIBIDA'?'success':c.estado==='EN_CALIDAD'?'warn':'info')}</div>
-      ${datos}<div class="abas-fases">${fases}</div><div class="wms-mini grande"><i style="width:${pct}%"></i></div><small>${pct} % del ciclo · ${c.estado==='TRANSITO'?`ETA ${fh(c.eta)} · ${String(c.temp.toFixed(1)).replace('.',',')} °C`:c.estado==='DESCARGANDO'?`${fmt(c.litros_descargados)} L ya en silos`:c.texto}</small>${an}${acc}</article>`;}).join('');
+    return `<article class="abas-card ${c.estado==='EN_CALIDAD'?'destacada':''}"><div class="abas-card-head"><b>🚛 ${e(c.id)}</b><span>${e(c.cal.nombre)} → Planta Huachipa · placa ${e(c.placa)}</span>${h.badge(c.texto,c.estado==='RECHAZADA'||c.estado==='SUSPENDIDA'?'error':c.estado==='RECIBIDA'?'success':c.estado==='EN_CALIDAD'?'warn':'info')}</div>
+      <div class="abas-datos"><span><small>Litros</small>${fmt(c.litros)} L</span><span><small>Temperatura</small>${String((c.temp||3.8).toFixed(1)).replace('.',',')} °C</span><span><small>Sale del CAL</small>${fh(t.salida_cal)}</span><span><small>En ruta</small>${fmtMin(t.ruta_min)}</span><span><small>Llega a plataforma</small>${fh(t.llegada_muelle)}</span></div>
+      ${barraFases(FASES_CIS,c.fase)}<div class="wms-mini grande"><i style="width:${pct}%"></i></div><small>${pct} % del ciclo · calidad ${MIN_CALIDAD} min · descarga ${MIN_DESCARGA} min${t.fin_descarga?` · fin ${fh(t.fin_descarga)}`:''}</small>${an}${acc}${docs(c.documentos,h)}</article>`;}).join('');
 }
+// ---------- bloque B: órdenes de compra ----------
 function tarjetasOC(abas,ahora,h){
-  const ocs=ocsAhora(abas,ahora).filter(o=>!['PAGADA','RECHAZADA'].includes(o.estado)).slice(-8).reverse();
-  if(!ocs.length)return '<p class="ef-muted">Sin órdenes de compra abiertas. El MRP propone una cuando el inventario proyectado a 48 h baja del punto de reorden.</p>';
-  return ocs.map(o=>{const e=h.esc,i=INSUMOS[o.insumo],[t,c]=ESTADO_OC[o.estado]||[o.estado,'neutral'];let acc='';
-    if(o.estado==='PENDIENTE_APROBACION')acc=h.button('Aprobar','data-abas="aprobar_oc" data-oc="'+e(o.id_oc)+'"','primary sm')+h.button('Rechazar','data-abas="rechazar_oc" data-oc="'+e(o.id_oc)+'"','outline sm');
+  const e=h.esc,todas=ocsAhora(abas,ahora);
+  const orden=o=>({EN_MUELLE:0,RECIBIDA:1,RECIBIDA_PARCIAL:1,PENDIENTE_APROBACION:o.programada?5:2,ESPERANDO_ADELANTO:3,EN_RECEPCION:3,DESCARGA_ALM:3,EN_TRANSITO:4}[o.estado]??9);
+  const ocs=todas.filter(o=>!['PAGADA','RECHAZADA','PENDIENTE_PAGO'].includes(o.estado)).sort((a,b)=>orden(a)-orden(b)||String(a.llegada||a.aprobada_sim||'').localeCompare(String(b.llegada||b.aprobada_sim||''))).slice(0,8);
+  if(!ocs.length)return '<p class="ef-muted">Sin órdenes de compra abiertas.</p>';
+  return ocs.map(o=>{const i=INSUMOS[o.insumo],[t,c]=ESTADO_OC[o.estado]||[o.estado,'neutral'],tt=o.tiempos||{};let acc='';
+    if(o.estado==='PENDIENTE_APROBACION'&&!o.programada)acc=h.button('Aprobar (Valeria)','data-abas="aprobar_oc" data-oc="'+e(o.id_oc)+'"','primary sm')+h.button('Rechazar','data-abas="rechazar_oc" data-oc="'+e(o.id_oc)+'"','outline sm');
     else if(o.estado==='EN_MUELLE')acc=`<details class="abas-form"><summary class="btn primary sm">📦 Registrar recepción y verificación</summary><div class="abas-form-body"><small>Héctor Ramírez (ALM-MP) e Ing. Raúl Medina (calidad)</small>
       <label>Unidades conformes<input type="number" data-conf="${e(o.id_oc)}" value="${o.cantidad}" min="0" max="${o.cantidad}"></label><label>Dañadas / faltantes<input type="number" data-dan="${e(o.id_oc)}" value="0" min="0"></label>
       <label class="ancho">Observación<input data-inc="${e(o.id_oc)}" placeholder="Ej. 200 cajas aplastadas en el pallet 3" maxlength="200"></label>
-      <p class="ef-muted">Lo conforme suma al stock al terminar la inspección (45 min). Si hay dañadas o faltantes se emite NC-PROV-${e(o.id_oc)} y se descuenta del importe.</p>${h.button('Confirmar recepción','data-abas="recibir_oc" data-oc="'+e(o.id_oc)+'"','primary sm')}</div></details>`;
+      <p class="ef-muted">Verificación 45 min + descarga 30 min; luego lo conforme suma al stock. Si hay dañadas/faltantes se emite NC-PROV-${e(o.id_oc)}.</p>${h.button('Confirmar recepción','data-abas="recibir_oc" data-oc="'+e(o.id_oc)+'"','primary sm')}</div></details>`;
     else if(['RECIBIDA','RECIBIDA_PARCIAL'].includes(o.estado))acc=`<div class="abas-factura"><span>Cruce de 3 vías: ${fmt(o.conformes)} × S/ ${i.precio.toFixed(2)} + 18 % IGV = <b>${S(o.neto_cent)}</b></span><input data-ref="${e(o.id_oc)}" value="F001-${8800+Number(o.id_oc.slice(-3))}" maxlength="30" aria-label="Referencia de factura">${h.button('🧾 Validar factura (cruce 3 vías)','data-abas="facturar_oc" data-oc="'+e(o.id_oc)+'"','primary sm')}</div>`;
     else if(o.estado==='ESPERANDO_ADELANTO')acc=h.button('Pagar adelanto en Finanzas','data-view="cxp"','outline sm');
-    return `<article class="abas-card"><div class="abas-card-head"><b>${e(o.id_oc)}</b><span>${e(i.nombre)} · ${fmt(o.cantidad)} ${i.unidad} · ${e(i.proveedor)}</span>${h.badge(t,c)}</div>
-      ${o.pct!==undefined&&['EN_TRANSITO','EN_RECEPCION'].includes(o.estado)?`<div class="wms-mini grande"><i style="width:${o.pct}%"></i></div><small>${o.pct} % · ${o.estado==='EN_TRANSITO'?`llega ${fh(o.llegada)}`:'inspección de 45 min'}</small>`:`<small>${e(o.texto)} · ${o.origen==='MRP'?'propuesta MRP':'OC manual'} · ${S(o.total_cent)}</small>`}
-      ${acc?`<div class="abas-acc">${acc}</div>`:''}</article>`;}).join('');
+    const tiempos=tt.salida_origen?`<div class="abas-datos"><span><small>Sale de</small>${e(o.origen_prov?.lugar||'')} ${fh(tt.salida_origen)}</span><span><small>En ruta</small>${fmtMin(tt.ruta_min)}</span><span><small>Llega a muelle</small>${fh(tt.llegada_muelle)}</span><span><small>Verificación</small>${tt.inspeccion_min} min</span><span><small>Descarga</small>${tt.descarga_min} min</span></div>`:'';
+    const pct=o.estado==='EN_TRANSITO'||o.estado==='EN_RECEPCION'||o.estado==='DESCARGA_ALM'?`<div class="wms-mini grande"><i style="width:${o.pct}%"></i></div><small>${o.pct} % · ${e(o.texto)}</small>`:`<small>${e(o.texto)} · ${o.origen==='PROGRAMA'?'entrega diaria programada':o.origen==='MRP'?'propuesta MRP':'OC manual'} · ${S(o.total_cent)}</small>`;
+    return `<article class="abas-card ${['EN_MUELLE','RECIBIDA','RECIBIDA_PARCIAL'].includes(o.estado)?'destacada':''}"><div class="abas-card-head"><b>📦 ${e(o.id_oc)}</b><span>${e(i.corto)} · ${fmt(o.cantidad)} ${i.unidad} · ${e(i.proveedor)}</span>${h.badge(t,c)}</div>
+      ${tiempos}${barraFases(FASES_OC,Math.min(3,o.fase))}${pct}${acc?`<div class="abas-acc">${acc}</div>`:''}${docs(o.documentos,h)}</article>`;}).join('');
 }
+// ---------- visor de documentos ----------
+export function htmlDocumento(abas,codigo,ahora,h){
+  const e=h.esc,cod=String(codigo),fila=(a,b)=>`<tr><th>${e(a)}</th><td>${b}</td></tr>`;
+  const cab=(tit,num,fecha)=>`<div class="abas-docum"><header><div><b>LECHE GLORIA S.A.</b><small>Planta Huachipa · ${e(PLANTA_HUACHIPA.dir)} · documento de demostración académica</small></div><div class="abas-docum-num"><small>${e(tit)}</small><b>${e(num)}</b><span>${fh(fecha)}</span></div></header>`;
+  const firmas=(...f)=>`<div class="abas-firmas">${f.map(x=>`<div><i></i><small>${e(x)}</small></div>`).join('')}</div></div>`;
+  const ocId=(cod.match(/OC-\d{4}-\d{3}/)||[])[0],cisId=(cod.match(/CIS-[A-Z0-9-]+$/)||[])[0];
+  const oc=ocId&&ocsAhora(abas,ahora).find(o=>o.id_oc===ocId),c=cisId&&cisternasAhora(abas,ahora).find(x=>x.id===cisId);
+  let html='<p>Documento no encontrado a esta hora.</p>';
+  if(oc){const i=INSUMOS[oc.insumo],base=Math.round(i.precio*oc.cantidad*100),fecha=(oc.documentos.find(d=>d.codigo===cod)||{}).fecha;
+    if(cod===oc.id_oc)html=cab('ORDEN DE COMPRA',cod,oc.creada_sim)+`<table class="abas-doc-tabla">${fila('Proveedor',e(i.proveedor))}${fila('Material',`${e(i.nombre)} (${e(oc.insumo)})`)}${fila('Cantidad',`${fmt(oc.cantidad)} ${i.unidad}`)}${fila('Precio unitario',`S/ ${i.precio.toFixed(2)} sin IGV`)}${fila('Subtotal',S(base))}${fila('IGV 18 %',S(oc.total_cent-base))}${fila('Total',`<b>${S(oc.total_cent)}</b>`)}${fila('Condición',e(i.condicion))}${fila('Entrega','Muelle ALM-MP, Planta Huachipa')}${fila('Estado',e(oc.texto))}</table>`+firmas('Valeria Soto · Jefa de Planeamiento MRP y Compras',oc.origen==='PROGRAMA'?'Pedido abierto (programa diario)':'Generada por '+oc.origen);
+    else if(cod.startsWith('REC-'))html=cab('ACTA DE RECEPCIÓN Y VERIFICACIÓN',cod,fecha)+`<table class="abas-doc-tabla">${fila('Orden',e(oc.id_oc))}${fila('Proveedor',e(i.proveedor))}${fila('Cantidad pedida',`${fmt(oc.cantidad)} ${i.unidad}`)}${fila('Conformes',`${fmt(oc.conformes)} ${i.unidad}`)}${fila('Dañadas / faltantes',`${fmt(oc.danadas||0)} ${i.unidad}`)}${fila('Observación',e(oc.incidente||'Sin observaciones'))}${fila('Muelle','ALM-MP')}</table>`+firmas('Héctor Ramírez · Almacenero ALM-MP','Ing. Raúl Medina · Calidad de materia prima');
+    else if(cod.startsWith('NC-PROV-'))html=cab('NOTA DE RECLAMO AL PROVEEDOR',cod,fecha)+`<table class="abas-doc-tabla">${fila('Proveedor',e(i.proveedor))}${fila('Orden',e(oc.id_oc))}${fila('Material observado',`${fmt(oc.danadas)} ${i.unidad} de ${e(i.nombre)}`)}${fila('Motivo',e(oc.incidente||'Material dañado o faltante'))}${fila('Valor sin IGV',S(Math.round(i.precio*oc.danadas*100)))}${fila('Importe con IGV a descontar',`<b>${S(oc.descuento_cent)}</b>`)}</table>`+firmas('Héctor Ramírez · Almacenero ALM-MP','Valeria Soto · Compras');
+    else if(cod.startsWith('CXP-')){const cx=(abas.cxp||[]).find(x=>x.id===cod);html=cab('CUENTA POR PAGAR',cod,fecha)+`<table class="abas-doc-tabla">${fila('Proveedor',e(i.proveedor))}${fila('Factura',e(oc.factura||'—'))}${fila('Monto original de la OC',S(oc.total_cent))}${fila('Descuento por nota de reclamo',oc.descuento_cent?'− '+S(oc.descuento_cent):'—')}${fila('Neto a pagar',`<b>${S(oc.neto_cent)}</b>`)}${fila('Abonos',S(oc.pagado_cent))}${fila('Saldo pendiente',`<b>${S(cx?.saldo_cent??oc.saldo_cent)}</b>`)}${fila('Condición / vence',`${e(i.condicion)} · ${e(oc.vencimiento||'—')}`)}</table>`+firmas('Agente de Finanzas (cruce de 3 vías)','Tesorería');}
+  }else if(c){const fecha=(c.documentos.find(d=>d.codigo===cod)||{}).fecha;
+    if(cod.startsWith('GRA-'))html=cab('GUÍA DE REMISIÓN DE ACOPIO',cod,fecha)+`<table class="abas-doc-tabla">${fila('Punto de partida',`${e(c.cal.nombre)} · ${e(c.cal.dir)}`)}${fila('Punto de llegada',`${e(PLANTA_HUACHIPA.nombre)} · ${e(PLANTA_HUACHIPA.dir)}`)}${fila('Transportista','Raciemsa · cisterna isotérmica placa '+e(c.placa))}${fila('Producto','Leche fresca cruda refrigerada (no pasteurizada)')}${fila('Cantidad',`${fmt(c.litros)} L`)}${fila('Temperatura de carga','3,8 °C')}${fila('Salida del CAL',fh(c.tiempos?.salida_cal))}</table>`+firmas('Jefe de CAL','Conductor Raciemsa');
+    else if(cod.startsWith('TRL-'))html=cab('TICKET DE RECEPCIÓN DE LECHE',cod,fecha)+`<table class="abas-doc-tabla">${fila('Cisterna',`${e(c.id)} · placa ${e(c.placa)}`)}${fila('Origen',e(c.cal.nombre))}${fila('Litros recibidos',`<b>${fmt(c.litros)} L</b> → silos MP-01/03/05/07`)}${c.analisis?fila('Análisis de plataforma',`${c.analisis.temperatura_c.toFixed(1)} °C · acidez ${c.analisis.acidez_d.toFixed(1)} °D · densidad ${c.analisis.densidad.toFixed(3)} · alcohol ${e(c.analisis.alcohol)} · antibióticos ${e(c.analisis.antibioticos)}`):''}${fila('Dictamen',`Aprobada ${fh(c.dictamen_sim)}`)}${fila('Fin de descarga',fh(c.tiempos?.fin_descarga))}${fila('Liquidación',`${fmt(c.litros)} L × S/ 1,35 = <b>${S(totalCent('INS-LECHE',c.litros))}</b> (exonerado de IGV)`)}</table>`+firmas('Ing. Raúl Medina · Calidad de materia prima','Operador de silos');
+    else if(cod.startsWith('CXP-TRL-')){const cx=(abas.cxp||[]).find(x=>x.id===cod);html=cab('LIQUIDACIÓN DE LECHE · CUENTA POR PAGAR',cod,fecha)+`<table class="abas-doc-tabla">${fila('Centro de acopio',e(c.cal.nombre))}${fila('Litros',`${fmt(c.litros)} L × S/ 1,35`)}${fila('Total (exonerado de IGV)',`<b>${S(totalCent('INS-LECHE',c.litros))}</b>`)}${fila('Abonos',S(cx?.pagado_cent||0))}${fila('Saldo',`<b>${S(cx?.saldo_cent??totalCent('INS-LECHE',c.litros))}</b>`)}${fila('Condición',e(INSUMOS['INS-LECHE'].condicion))}</table>`+firmas('Agente de Finanzas','Tesorería');}
+  }
+  return `<header class="wms-modal-head"><div><small>📄 VISOR DE DOCUMENTOS</small><h2>${e(cod)}</h2></div><button class="btn outline sm" data-abas-cerrar>Cerrar</button></header>${html}`;
+}
+
 function detalle(abas,ahora,h,abierto){
   const e=h.esc,ocs=ocsAhora(abas,ahora),cs=cisternasAhora(abas,ahora);
   const filas=ocs.map(o=>`<tr><td><b>${e(o.id_oc)}</b><br><small>${o.origen}</small></td><td>${e(INSUMOS[o.insumo].nombre)}<br><small>${e(INSUMOS[o.insumo].proveedor)}</small></td><td>${fmt(o.cantidad)}</td><td>${o.conformes??'—'}</td><td>${o.danadas?`${o.danadas}<br><small>${e(o.incidente||'')}</small>`:'—'}</td><td>${e(INSUMOS[o.insumo].condicion)}</td><td>${S(o.total_cent)}${o.descuento_cent?`<br><small>− ${S(o.descuento_cent)} NC-PROV</small>`:''}</td><td>${S(o.pagado_cent)}</td><td>${(o.documentos||[]).map(d=>`<span class="abas-doc">${e(d.codigo)}</span>`).join(' ')}</td></tr>`).join('');
@@ -100,8 +141,8 @@ export function vistaAbas(abas,h,ui={}){
   const hist=abas.historico?`<div class="wms-historico" style="margin-bottom:12px"><b>Modo histórico · ${fh(ui.ahora)}</b> Se ocultan cisternas, OC, recepciones, reclamos, facturas y pagos posteriores. Vuelve al presente simulado (control de fecha/hora en Almacén) para operar.</div>`:'';
   const chat=`<section class="card ef-panel ef-wms-chat"><h2>Chat SIE · Abastecimiento</h2><p class="ef-muted">Valeria Soto (compras) · Héctor Ramírez (ALM-MP) · Ing. Raúl Medina (calidad de MP)</p><div class="chat-messages">${[{rol:'agente',texto:'Hola. Pregúntame «¿Cómo va el abastecimiento?», «Ver fórmulas», «Aprobar OC-2026-001», «Consolidar compras», «Aprobar cisterna CIS-001», «Recibir OC-2026-001: 9500 conformes, 500 dañadas» o «Facturar OC-2026-001 ref F001-8820».'},...(abas.chat||[])].map(m=>`<div class="chat-row ${m.rol==='usuario'?'client':''}">${m.rol==='usuario'?'':'<div class="avatar">A</div>'}<div class="bubble">${e(m.texto)}</div></div>`).join('')}</div>
     <div class="ef-shortcuts">${['¿Cómo va el abastecimiento?','Ver fórmulas','Consolidar compras'].map(m=>h.button(m,`data-abas-msg="${e(m)}"`,'outline')).join('')}</div><form class="composer" id="abasChatForm"><textarea name="mensaje" required maxlength="500" aria-label="Mensaje de abastecimiento" placeholder="Ej. Aprobar cisterna CIS-001"></textarea><button type="submit" aria-label="Enviar">➤</button></form></section>`;
-  return head+hist+cabecera(abas,h)+`<div class="abas-grid"><section class="card tms-mapa-card"><div class="tms-incidentes"><small>ACOPIO DE LECHE CRUDA · PROGRAMAR CISTERNA</small>${CALS.map(c=>h.button(`${c.id} · ${c.km} km`,`data-abas="programar" data-cal="${c.id}"`,'outline sm')).join('')}</div><div id="abasMapaHost" class="tms-mapa-host"></div></section>
-    <div class="abas-col"><section class="card ef-panel"><h2>Cisternas activas</h2><div id="abasCisternas">${htmlCisternas(abas,ui.ahora,h)}</div></section><section class="card ef-panel"><h2>Órdenes de compra</h2><div id="abasOCs">${tarjetasOC(abas,ui.ahora,h)}</div></section></div></div>
+  return head+hist+cabecera(abas,h)+`<div class="abas-grid"><section class="card tms-mapa-card"><div class="tms-incidentes"><small>MAPA EN VIVO · 🚛 CISTERNAS (azul) · 🚚 PROVEEDORES (naranja) · PROGRAMAR CISTERNA EXTRA</small>${CALS_HUACHIPA.map(c=>h.button(`${c.id} · ${c.km} km`,`data-abas="programar" data-cal="${c.id}"`,'outline sm')).join('')}</div><div id="abasMapaHost" class="tms-mapa-host"></div></section>
+    <div class="abas-col"><section class="card ef-panel"><h2>A · Cisternas de leche cruda <small>(24/7 · 4 llegadas diarias)</small></h2><div id="abasCisternas">${htmlCisternas(abas,ui.ahora,h)}</div></section><section class="card ef-panel"><h2>B · Órdenes de compra de insumos <small>(L-V 07–18 · sáb 07–13)</small></h2><div id="abasOCs">${tarjetasOC(abas,ui.ahora,h)}</div></section></div></div>
     ${calendario(abas,h)}${detalle(abas,ui.ahora,h,ui.detalle)}${chat}<dialog class="wms-modal" id="abasModal"></dialog>`;
 }
 // Finanzas → CxP: obligaciones de abastecimiento con condición, descuento por reclamo, abonos y saldo.
@@ -114,4 +155,20 @@ export function vistaCxPAbas(abas,h,ui={}){
       <div class="abas-cxp"><div><small>Condición</small><b>${e(x.condicion)}</b></div><div><small>Vence</small><b>${e(x.vencimiento||'—')}</b></div><div><small>Monto original</small><b>${S(x.original_cent)}</b></div><div><small>Descuento nota de reclamo</small><b>${x.descuento_cent?'− '+S(x.descuento_cent):'—'}</b></div><div><small>Abonos</small><b>${S(x.pagado_cent)}</b></div><div><small>Saldo pendiente</small><b>${S(x.saldo_cent)}</b></div></div>
       ${x.factura?`<p class="ef-muted">Factura ${e(x.factura)}</p>`:''}${(x.abonos||[]).map(a=>`<p class="ef-muted">${fh(a.fecha)} · ${e(a.referencia)} · ${S(a.monto_cent)}</p>`).join('')}
       ${x.saldo_cent>0?`<div class="abas-acc"><input type="number" step="0.01" data-abono-monto="${e(x.id)}" value="${(x.saldo_cent/100).toFixed(2)}"><input data-abono-ref="${e(x.id)}" placeholder="Referencia de pago" maxlength="40">${h.button('Registrar abono / pago','data-abas="abonar" data-cxp="'+e(x.id)+'"','primary sm')}</div>`:h.badge(x.estado==='ADELANTO_PAGADO'?'Adelanto pagado':'Pagada','success')}</section>`).join(''):'<div class="card empty">Aún no hay cuentas por pagar de abastecimiento.</div>');
+}
+// Mantenimiento → red nacional de centros de acopio: equipos críticos, OT preventivas/correctivas y bloqueo de despachos.
+export function htmlRedCAL(abas,h){
+  const e=h.esc;
+  if(!abas||abas.sin_iniciar)return '';
+  const red=abas.red_cal||[],hist=abas.historico;
+  return `<section class="card ef-panel abas-redcal"><h2>❄️ Mantenimiento Centros de Acopio (Red Nacional)</h2>
+    <p class="ef-muted">Un mantenimiento en un CAL que abastece a Planta Huachipa <b>bloquea el despacho de nuevas cisternas</b> desde ese centro hasta que Mantenimiento cierre la OT (OT-PM-CAL). Preventivo semanal 01:00–03:00.</p>
+    <div class="abas-redcal-grid">${red.map(c=>{const ot=c.ot_activa,cor=(c.ots||[]).filter(o=>o.tipo==='CORRECTIVO'&&!o.fin);
+      return `<article class="abas-cal-card ${ot?'bloqueado':''}"><header><b>${e(c.nombre)}</b><span class="abas-tag ${c.huachipa?'huachipa':'otra'}">${c.huachipa?'Abastece a Planta Huachipa':'Destino: '+e(c.planta)}</span></header>
+        <small>${e(c.dir)}</small>
+        <ul class="abas-equipos">${(c.equipos||[]).map(q=>`<li>${ot&&ot.equipo===q?'🔧':'✅'} ${e(q)}</li>`).join('')}</ul>
+        ${ot?`<div class="notice warn"><b>${e(ot.id)}</b> · ${e(ot.equipo)} · ${e(ot.descripcion||'')}${c.huachipa?'<br>⛔ Despachos de cisternas bloqueados':''}</div>`:'<p class="abas-ok">🟢 Operativo · despachos habilitados</p>'}
+        ${cor.map(o=>`<div class="abas-acc">${h.button(`Cerrar ${e(o.id)}`,`data-abas="ot_cerrar" data-ot="${e(o.id)}"`,'primary sm')}</div>`).join('')}
+        ${hist?'':`<details class="abas-form"><summary class="btn outline sm">🔧 Abrir OT correctiva</summary><div class="abas-form-body"><label>Equipo<select data-ot-equipo="${e(c.id)}">${(c.equipos||[]).map(q=>`<option>${e(q)}</option>`).join('')}</select></label><label class="ancho">Descripción<input data-ot-desc="${e(c.id)}" placeholder="Ej. compresor del tanque no enfría" maxlength="160"></label>${h.button('Abrir OT','data-abas="ot_abrir" data-cal="'+e(c.id)+'"','danger sm')}</div></details>`}
+      </article>`;}).join('')}</div></section>`;
 }
