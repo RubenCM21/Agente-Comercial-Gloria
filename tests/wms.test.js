@@ -61,11 +61,11 @@ test('Otros productos: ciclo diario determinista, 30 % libre en racks y staging,
 
 test('Rutas en ángulo recto que no atraviesan racks; posiciones de rack válidas',()=>{
   for(const alm of Object.keys(NAVES)){
-    const n=NAVES[alm],lista=posiciones(alm);assert.equal(lista.length,n.racks*n.bahias*2);
-    const a=coordPosicion(lista[0]),b=coordPosicion(lista.at(-1)),r=ruta({x:(n.x0+n.x1)/2,z:n.z1-2.2},{...b},alm);
+    const n=NAVES[alm],lista=posiciones(alm);assert.equal(lista.length,n.racks*n.bahias*4);
+    const a=coordPosicion(lista[0]),b=coordPosicion(lista.at(-1)),r=ruta({x:n.x0+16,z:n.z1-4},{...b},alm);
     for(let i=1;i<r.length;i++){const p=r[i-1],q=r[i];assert.ok(p.x===q.x||p.z===q.z,'segmento en 90°');
       // Un tramo en Z dentro de la zona de racks solo va por el pasillo lateral o entra al hueco destino.
-      if(p.x===q.x&&p.x!==b.x&&p.x!==(n.x0+n.x1)/2)assert.equal(p.x,n.x0+1.6);}
+      if(p.x===q.x&&p.x!==b.x&&p.x!==n.x0+16)assert.equal(p.x,n.x0+2.5);}
     assert.ok(a.y<b.y||a.y===b.y);
   }
 });
@@ -75,4 +75,20 @@ test('Mantenimiento: PM solo líneas y silos; eventos WMS (montacargas y cámara
   assert.equal(EVENTOS_WMS.CAMARA_FRIA.umbral_c,6);
   assert.deepEqual(montacargasEnRecarga('2026-12-15T13:10:00').map(r=>r.id),['MC-A3']);
   assert.equal(alertaCamara('2026-12-15T10:00:00',6.4).bloquea,'PRD-003');assert.equal(alertaCamara('2026-12-15T10:00:00',4).alerta,false);
+});
+
+test('Vista causal: al retroceder el reloj se ocultan lote, COA, NC y salida posteriores (sin tocar la base)',async()=>{
+  const {loteCausal,coordPosicion,asignarPosicion,stockBaseOtros,capacidad}=await import('../public/wms-modelo.js');
+  const l={id_lote:'L-1',id_plan:'PPPI-FRE-D01',fin:'2026-12-15T13:30:00',calidad:'LIBERADO',cajas:20,reservadas:30,pedidos:[{id_pedido:'P1',cajas:30}],posicion:'F-01-01',
+    documentos:[{tipo:'VI',fecha:'2026-12-15T13:30:00'},{tipo:'TO',fecha:'2026-12-15T13:35:00'},{tipo:'COA',fecha:'2026-12-16T14:00:00',reservas:[{id_pedido:'P1',cajas:30}]},{tipo:'GRE',fecha:'2026-12-17T10:00:00',cajas:30}]};
+  assert.equal(loteCausal(l,'2026-12-15T13:00:00'),null,'antes del TRP no existe');
+  const a=loteCausal(l,'2026-12-16T10:00:00');assert.deepEqual([a.calidad,a.cajas,a.reservadas,a.pedidos.length,a.documentos.length],['EN_INSPECCION',50,0,0,2]);
+  const b=loteCausal(l,'2026-12-16T15:00:00');assert.deepEqual([b.calidad,b.cajas,b.reservadas],['LIBERADO',50,30]);
+  assert.equal(loteCausal(l,'2026-12-18T00:00:00'),l);
+  const nc=loteCausal({...l,calidad:'BLOQUEADO',posicion:'JS-F-01',documentos:[{tipo:'NC',fecha:'2026-12-16T14:00:00',posicion_anterior:'F-02-01'}]},'2026-12-16T09:00:00');
+  assert.deepEqual([nc.calidad,nc.posicion],['EN_INSPECCION','F-02-01']);
+  // 4 niveles: la leche va primero a N1; los Otros, solo a N2–N4 y ~60 % de esos niveles.
+  assert.equal(coordPosicion('F-01-04').nivel,3);assert.equal(asignarPosicion('ALM-FRIO',new Set(['F-01-01'])),'F-01-05');
+  const base=stockBaseOtros('ALM-FRIO');assert.ok(base.every(x=>coordPosicion(x.posicion).nivel>0));
+  const pct=base.length/(capacidad('ALM-FRIO')*3/4);assert.ok(pct>0.55&&pct<0.65,String(pct));
 });

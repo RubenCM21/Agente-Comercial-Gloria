@@ -1,7 +1,7 @@
 // Almacén (WMS) con simulación 3D. Tres bloques: (1) etapas del pedido activo + controles, (2) escena 3D en vivo,
 // (3) inventario resumido + chat SIE con Sebastián. El detalle técnico y los documentos se abren solo a pedido.
 import {setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS} from './almacen-3d.js?v=3';
-import {OPERARIOS,NOMBRES_WMS,NAVES,estadoLote,generarCodigoDoc,TIPOS_DOC,horasCalidad} from './wms-modelo.js?v=1';
+import {OPERARIOS,NOMBRES_WMS,NAVES,estadoLote,generarCodigoDoc,TIPOS_DOC,horasCalidad,loteCausal} from './wms-modelo.js?v=2';
 export {setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS};
 
 const ETAPAS=['Picking','Embalaje','Plan de carga','Guía','Salida'];
@@ -12,7 +12,7 @@ const dm=iso=>{const d=String(iso||'').slice(0,10).split('-');return d.length===
 const nomP=(n,id)=>NOMBRES_WMS[id]||n?.[id]||id;
 // Estado del lote al minuto actual (entre sincronizaciones la recepción y la cuarentena siguen avanzando).
 export function lotesAhora(wms,ahora){
-  return (wms?.lotes||[]).map(l=>{const e=estadoLote(l,ahora);return {...l,estado_wms:e.estado,etapa:e.etapa,subfase:e.subfase||null,pct:e.pct,pct_calidad:e.pct_calidad,puede_decidir:l.calidad==='EN_INSPECCION'&&e.estado==='EN_INSPECCION'&&e.pct_calidad>=100};});
+  return (wms?.lotes||[]).map(l=>loteCausal(l,ahora)).filter(Boolean).map(l=>{const e=estadoLote(l,ahora);return {...l,estado_wms:e.estado,etapa:e.etapa,subfase:e.subfase||null,pct:e.pct,pct_calidad:e.pct_calidad,puede_decidir:l.calidad==='EN_INSPECCION'&&e.estado==='EN_INSPECCION'&&e.pct_calidad>=100};});
 }
 
 // ---------- etapa del pedido activo ----------
@@ -51,6 +51,13 @@ function bloqueSuperior(rec,wms,lotes,h,n,ui,principal){
       <div class="wms-cams" role="group" aria-label="Vista de cámara">${cam.map(([k,t])=>`<button class="btn outline sm" data-wms-cam="${k}">${t}</button>`).join('')}</div>
       <div class="wms-reloj"><span id="wmsReloj">${e(fh(ui.ahora))}</span><span class="wms-vel" role="group" aria-label="Velocidad de simulación">${[1,60,600].map(v=>`<button class="btn sm ${ui.velocidad===v?'primary':'outline'}" data-wms-vel="${v}">${v}x</button>`).join('')}</span></div>
     </div>
+    <div class="wms-tiempo" role="group" aria-label="Control de fecha y hora de la simulación">
+      <label>Fecha y hora simulada <input type="datetime-local" step="60" id="wmsFechaHora" value="${e(String(ui.ahora||'').slice(0,16))}" min="${e(String(ui.minimo||'').slice(0,16))}"></label>
+      <button class="btn sm outline" data-wms-tiempo="fijar">Ir</button>
+      <button class="btn sm outline" data-wms-tiempo="-60">−1 h</button><button class="btn sm outline" data-wms-tiempo="60">+1 h</button><button class="btn sm outline" data-wms-tiempo="1440">+1 día</button>
+      <button class="btn sm secondary" data-wms-tiempo="real">● Hora actual real</button>
+    </div>
+    ${ui.historico?`<div class="wms-historico"><b>Modo histórico · ${e(fh(ui.ahora))}</b> Se ocultan los lotes, documentos, decisiones de Calidad, picking, guías y bitácora posteriores a esta hora. Lo registrado hasta ${e(fh(ui.frontera))} no se borra: vuelve a aparecer al avanzar el reloj. Mientras estés en el pasado no se puede operar. ${'<button class="btn sm primary" data-wms-tiempo="frontera">Volver al presente simulado</button>'}</div>`:''}
   </section>`;
 }
 

@@ -230,3 +230,19 @@ body.modo-personal .side-footer{background:#293241;color:#e7ebf1;margin:0;paddin
 .wms-doc{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:12.5px}.wms-doc summary{cursor:pointer}.wms-doc[open] summary{margin-bottom:8px}
 .wms-decision{margin-top:14px;border-top:1px solid var(--border);padding-top:10px;display:grid;gap:8px}
 @media (max-width:1100px){.wms-inferior{grid-template-columns:1fr}.wms3d-host{min-height:460px}}
+
+/* ---------- WMS 3D: cabecera, pantalla completa, control de tiempo ---------- */
+.wms3d-cabecera{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;gap:12px;align-items:center;padding:9px 14px;background:linear-gradient(180deg,rgba(15,23,42,.86),rgba(15,23,42,.62));color:#e2e8f0;font-size:12px;z-index:2;backdrop-filter:blur(4px)}
+.wms3d-cabecera b{color:#fff;letter-spacing:.3px}.wms3d-cabecera small{display:block;color:#94a3b8;font-size:11px;margin-top:2px}
+.wms3d-cab-der{display:flex;gap:10px;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:700}
+.wms3d-fs{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;border-radius:8px;padding:6px 10px;font-weight:700;font-size:12px}
+.wms3d-fs:hover{background:rgba(255,255,255,.2)}
+.wms3d-wrap:fullscreen{position:fixed;inset:0;width:100vw;height:100vh;background:#0f172a}
+.wms3d-wrap:fullscreen canvas{width:100vw!important;height:100vh!important}
+.wms3d-pop{top:60px}
+.wms-tiempo{display:flex;gap:6px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--border);padding-top:10px}
+.wms-tiempo label{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:700;color:#475569}
+.wms-tiempo input{border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;font-size:12.5px}
+.wms-historico{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.55}
+.wms-historico .btn{margin-left:6px}
+@media (max-width:900px){.wms3d-cabecera{flex-direction:column;align-items:flex-start}}

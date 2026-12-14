@@ -9,9 +9,9 @@ const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef19';
-import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora} from './almacen-ui.js?v=ef23';
-import {montar3D,actualizar3D,vistaCamara} from './almacen-wms3d.js?v=1';
-import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha} from './reloj-sim.js?v=1';
+import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora} from './almacen-ui.js?v=ef24';
+import {montar3D,actualizar3D,vistaCamara} from './almacen-wms3d.js?v=2';
+import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha,setAhora,moverMinutos,horaReal,irAFrontera,enHistorico,fronteraIso,minimoPermitido} from './reloj-sim.js?v=1';
 import {produccionCalidad} from './recorrido-ui.js?v=ef19';
 const chatsAlmacen=new Map();
 import {vistaOrquestador,panelCEO} from './orquestador-ui.js?v=ef18';
@@ -131,7 +131,7 @@ async function consultarCEO(texto){
 function recorridoView(v){
   const n=nombresProducto(app.datos.productos),t=TITULOS_REC[v];
   if(v==='ag_orquestador')return panelCEO(ceo,hUI)+(app.recorrido?.pedido.id_pedido===ceo.seleccion&&ceo.seleccion?vistaOrquestador(app.recorrido,hUI):head('↔','Centro de orquestación','Consulta los pedidos registrados en esta sesión.'));
-  if(v==='ag_almacen'&&!app.datos?.escenario_pc3)return vistaAlmacenChat(pedidoActual()?app.recorrido:null,hUI,n,app.recorrido?chatsAlmacen.get(app.recorrido.pedido.id_pedido):null,produccionCalidad,app.wms,{ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError});
+  if(v==='ag_almacen'&&!app.datos?.escenario_pc3)return vistaAlmacenChat(pedidoActual()?app.recorrido:null,hUI,n,app.recorrido?chatsAlmacen.get(app.recorrido.pedido.id_pedido):null,produccionCalidad,app.wms,{ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()});
   if(v==='ag_mantenimiento')return app.datos?.escenario_pc3?vistaMantenimiento(app.datos,app.recorrido,hUI,n):vistaMantenimientoPlan(app.datos,hUI,fechaOperativa());
   if(!pedidoActual())return head(...t)+sinPedido(hUI);
   if(!app.recorrido)return head(...t)+avisoRecorrido();
@@ -289,6 +289,17 @@ function refrescarAlmacenDOM(){
   if(b)b.innerHTML=htmlBadges(app.wms,ahoraSim());
   actualizar3D(datos3D());
 }
+// Control maestro de fecha/hora: adelanta o retrocede el reloj. Al retroceder, todo se ve como estaba a esa hora.
+async function cambiarHora(accion){
+  if(accion==='real')horaReal();else if(accion==='frontera')irAFrontera();
+  else if(accion==='fijar'){const v=$('#wmsFechaHora')?.value;if(!v)throw Error('Elige una fecha y hora.');setAhora(v.length===16?v+':00':v);}
+  else moverMinutos(Number(accion));
+  const d=ahoraSim().slice(0,10),real=fechaReal();
+  fechaDemo=d>real?d:null;
+  if(fechaDemo)sessionStorage.setItem(fechaKey(app.sesionId),fechaDemo);else sessionStorage.removeItem(fechaKey(app.sesionId));
+  toast(enHistorico()?`Viendo el ${day(d)} ${ahoraSim().slice(11,16)} (modo histórico: lo posterior queda oculto).`:`Reloj de simulación: ${day(d)} ${ahoraSim().slice(11,16)}.`);
+  await cargar({silencioso:true});
+}
 function loteWMS(id){return lotesAhora(app.wms,ahoraSim()).find(l=>l.id_lote===id);}
 function abrirLoteWMS(id,modo=''){
   const d=$('#wmsModal');if(!d)return;
@@ -307,7 +318,9 @@ async function decidirLoteWMS(id,modo){
 setInterval(()=>{
   if(!app.datos)return;
   if(fechaDelReloj()&&!app.busy){cargar({silencioso:true});return;}
-  if(app.view==='ag_almacen'){const r=$('#wmsReloj');if(r){const a=ahoraSim();r.textContent=`${a.slice(8,10)}/${a.slice(5,7)} ${a.slice(11,19)}`;}}
+  if(app.view==='ag_almacen'){const r=$('#wmsReloj');if(r){const a=ahoraSim();r.textContent=`${a.slice(8,10)}/${a.slice(5,7)} ${a.slice(11,19)}`;}
+    // Al alcanzar de nuevo la frontera (o salir de ella) se redibuja el aviso de modo histórico.
+    const h=enHistorico();if(h!==app.historicoPrevio){app.historicoPrevio=h;if(!app.busy&&!document.activeElement?.matches?.('textarea,input'))render();}}
 },1000);
 setInterval(async()=>{
   if(app.view!=='ag_almacen'||!app.datos||app.busy||document.hidden||app.datos.escenario_pc3)return;
@@ -537,6 +550,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wm
  if(el.matches('[data-mapa-entrega]')){const q=quote();abrirSelectorUbicacion({clave:app.datos?.maps_key,inicial:q?.lat?{lat:q.lat,lng:q.lng,direccion:q.direccion,distrito:q.distrito}:null,onConfirmar:enviarUbicacion});return;}
   if(el.dataset.wmsUbicacion!==undefined){seleccionarUbicacionWMS(el.dataset.wmsUbicacion);render();return;}
   if(el.dataset.wmsCam){vistaCamara(el.dataset.wmsCam);return;}
+  if(el.dataset.wmsTiempo)return run(()=>cambiarHora(el.dataset.wmsTiempo));
   if(el.dataset.wmsVel){setVelocidad(Number(el.dataset.wmsVel));$$('[data-wms-vel]').forEach(b=>b.className='btn sm '+(Number(b.dataset.wmsVel)===velocidad()?'primary':'outline'));toast(`Velocidad de simulación ${velocidad()}x.`);return;}
   if(el.dataset.wmsDetalle){abrirLoteWMS(el.dataset.wmsDetalle);return;}
   if(el.dataset.wmsDecidir){abrirLoteWMS(el.dataset.lote,el.dataset.wmsDecidir);return;}

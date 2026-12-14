@@ -23,7 +23,7 @@ export const ahoraSim=()=>iso(simMin());
 export const velocidad=()=>estado.v;
 export function setVelocidad(v){
   if(!VELOCIDADES.includes(Number(v)))return estado.v;
-  const m=simMin();estado={offset:m-limaMin(),v:Number(v),t0:Date.now()};guardar();return estado.v;
+  frontera();const m=simMin();estado={...estado,offset:m-limaMin(),v:Number(v),t0:Date.now()};guardar();return estado.v;
 }
 // La fecha simulada se adelantó a mano: el reloj salta a ese día conservando la hora.
 export function alinearFecha(fecha){
@@ -33,3 +33,26 @@ export function alinearFecha(fecha){
   estado.offset+=dias*1440;guardar();
 }
 export const VELOCIDADES_SIM=VELOCIDADES;
+// ---------- control de fecha/hora (incluye volver atrás) ----------
+// La «frontera» es la hora más lejana ya alcanzada. Si el reloj está antes de ella, la simulación se ve en modo
+// histórico: se ocultan los eventos posteriores y no se puede operar (el servidor también lo impide).
+const inicioHoyReal=()=>Math.floor(limaMin()/1440)*1440;
+export function frontera(){
+  const m=simMin();
+  if(!(estado.max>=m)){estado.max=m;if(!estado.g||Date.now()-estado.g>5000){estado.g=Date.now();guardar();}}
+  return estado.max;
+}
+export const enHistorico=()=>simMin()<frontera()-3;
+export const fronteraIso=()=>iso(frontera());
+// Fija la hora simulada (no antes de hoy 00:00 de Lima). Conserva la velocidad.
+export function setAhora(texto){
+  const m=Date.parse(String(texto).slice(0,19)+'Z')/60000;if(!Number.isFinite(m))return ahoraSim();
+  frontera();
+  const destino=Math.max(inicioHoyReal(),m);
+  estado={...estado,offset:destino-limaMin(),t0:Date.now()};guardar();return ahoraSim();
+}
+export const moverMinutos=min=>setAhora(iso(simMin()+min));
+// Hora actual real de Lima a 1x. Lo registrado después queda oculto (modo histórico) hasta volver a alcanzarlo.
+export function horaReal(){frontera();estado={...estado,offset:0,v:1,t0:Date.now()};guardar();return ahoraSim();}
+export const irAFrontera=()=>setAhora(fronteraIso());
+export const minimoPermitido=()=>iso(inicioHoyReal());
