@@ -48,6 +48,8 @@ test('P&L general: la cascada es aritméticamente consistente y la caja parte de
 });
 test('Periodo y mantenimiento con el reloj simulado; TMS sin ruta no inventa costo',()=>{
   const p=periodo('2026-12-15T12:00:00');assert.equal(p.dias_mes,31);assert.equal(p.dias_transcurridos,14.5);
-  assert.deepEqual(mantenimientoPeriodo(p),{semanal:4350,mensual:4800,semanas:3,total:9150});
+  const mt=mantenimientoPeriodo(p,'2026-12-15T12:00:00');
+  assert.ok(mt.ots>0&&mt.total>0,'cuesta las OT del plan de Producción');assert.equal(mt.total,Math.round((mt.semanal+mt.mensual)*100)/100);
+  assert.ok(mantenimientoPeriodo(p,'2026-12-15T12:00:00').total>mantenimientoPeriodo(p,'2026-12-05T12:00:00').total,'crece con el reloj');
   assert.equal(costoGuiaTMS({numero:'x',transporte:{}}),null);
 });

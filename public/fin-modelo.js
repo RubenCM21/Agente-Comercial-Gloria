@@ -1,7 +1,8 @@
 // Motor financiero (Finanzas Operativas y Gerenciales). Funciones puras: las usan el servidor (P&L de la empresa)
 // y el navegador (radiografía del pedido). Montos en soles; los precios de venta y costos son sin IGV.
 // Separación NIIF / PCGE: COSTOS de producción (inventariables → Costo de Ventas) vs. GASTOS operativos (OPEX).
-import {INSUMOS} from './abas-modelo.js?v=3';
+import {INSUMOS,BOM_ABAS,CONSUMO_PLANTA_L_H} from './abas-modelo.js?v=3';
+import {mantenimientos} from './produccion-plan.js?v=6';
 import {costoRuta,FLOTA_TMS,DIESEL_GALON,COSTO_HORA_TRIPULACION} from './tms-modelo.js?v=1';
 
 export const IGV=0.18,IR=0.295,MARGEN_MINIMO=0.18;
@@ -10,10 +11,11 @@ export const PRECIO_LISTA={'PRD-003':46.80,'PRD-001':49.20,'PRD-002':158.40};
 export const NOMBRE_PRD={'PRD-003':'Leche Fresca 12×1 L','PRD-001':'Leche Entera UHT 12×1 L','PRD-002':'Leche Evaporada 48×410 g'};
 // Receta financiera por caja (BOM) y conversión: MOD + CIF por línea de producción.
 export const RECETA={
-  'PRD-003':{litros:12.2,envase:'INS-HDPE',unidades:12,linea:'LP-01',mod:1.80,cif:2.40,cif_txt:'energía de frío, pasteurización, CIP y depreciación LP-01'},
-  'PRD-001':{litros:12.3,envase:'INS-TETRA',unidades:12,linea:'LP-02',mod:2.10,cif:3.10,cif_txt:'esterilización UHT, peróxido y depreciación LP-02'},
-  'PRD-002':{litros:41.0,envase:'INS-LATA',unidades:48,linea:'LP-03',mod:3.50,cif:6.80,cif_txt:'vapor de calderos, evaporador, autoclaves y depreciación LP-03'}
+  'PRD-003':{litros:BOM_ABAS['PRD-003']['INS-LECHE'],envase:'INS-HDPE',unidades:BOM_ABAS['PRD-003']['INS-HDPE'],linea:'LP-01',mod:1.80,cif:2.40,cif_txt:'energía de frío, pasteurización, CIP y depreciación LP-01'},
+  'PRD-001':{litros:BOM_ABAS['PRD-001']['INS-LECHE'],envase:'INS-TETRA',unidades:BOM_ABAS['PRD-001']['INS-TETRA'],linea:'LP-02',mod:2.10,cif:3.10,cif_txt:'esterilización UHT, peróxido y depreciación LP-02'},
+  'PRD-002':{litros:BOM_ABAS['PRD-002']['INS-LECHE'],envase:'INS-LATA',unidades:BOM_ABAS['PRD-002']['INS-LATA'],linea:'LP-03',mod:3.50,cif:6.80,cif_txt:'vapor de calderos, evaporador, autoclaves y depreciación LP-03'}
 };
+// Costo del mantenimiento (PM): paquete semanal y mensual, repartido por minutos de cada OT del plan de Producción.
 export const MTTO_SEMANAL=1450,MTTO_MENSUAL=4800;
 export const WMS_CAJA={frio:1.45,seco:0.95};
 export const CAMARA=p=>p==='PRD-003'?'frio':'seco';
@@ -25,7 +27,10 @@ export const FIJOS=[
 ];
 export const GASTO_FINANCIERO_MES=28000,PRESUPUESTO_MES=1250000,CAJA_INICIAL=450000;
 // Supuestos corporativos de la demo (el resto del portafolio de Gloria, fuera de los 3 productos modelados).
-export const BASE={ventas_mes:2400000,margen_bruto:0.30,logistica:0.06,depreciacion_mes:60000,patrimonio:12000000,deuda_cp:1800000,tasa_mensual:0.0156,compras_insumos_mes:210000,cxc_corp:2550000,inventario_corp:1400000,cxp_corp:1100000};
+// El resto del portafolio se deriva de la leche que la planta procesa (Abastecimiento: CONSUMO_PLANTA_L_H, 24 h):
+// así ventas, costo de leche y silos cuentan la misma historia. Ingreso medio S/ 3.20 por litro procesado.
+export const INGRESO_LITRO=3.20,LITROS_MES=CONSUMO_PLANTA_L_H*24*30;
+export const BASE={ventas_mes:Math.round(LITROS_MES*INGRESO_LITRO),margen_bruto:0.24,leche_pct:INSUMOS['INS-LECHE'].precio/INGRESO_LITRO,logistica:0.08,depreciacion_mes:180000,patrimonio:45000000,deuda_cp:6000000,tasa_mensual:0.0156,compras_insumos_mes:210000,cxc_corp:9000000,inventario_corp:5000000,cxp_corp:4500000};
 export const PERSONAL_FIN=[
   {id:'OP-FIN-01',nombre:'Mg. Patricia Delgado',cargo:'Gerente de Finanzas y Control de Gestión (FP&A)'},
   {id:'OP-FIN-02',nombre:'C.P.C. Roberto Chávez',cargo:'Jefe de Crédito, Cobranzas y Tesorería'}
@@ -145,15 +150,24 @@ export function periodo(ahora){
   return {inicio:ini,dias_mes:dias,dias_transcurridos:Math.round(trans*100)/100,fraccion:Math.max(0,Math.min(1,trans/dias)),nombre:new Date(Date.UTC(y,m-1,15)).toLocaleDateString('es-PE',{month:'long',year:'numeric',timeZone:'UTC'})};
 }
 // Mantenimiento ejecutado en el periodo: un preventivo semanal cada 7 días y el mensual el día 1.
-export function mantenimientoPeriodo(per){
-  const semanas=Math.floor(per.dias_transcurridos/7)+(per.dias_transcurridos>0?1:0);
-  return {semanal:semanas*MTTO_SEMANAL,mensual:per.dias_transcurridos>0?MTTO_MENSUAL:0,semanas,total:semanas*MTTO_SEMANAL+(per.dias_transcurridos>0?MTTO_MENSUAL:0)};
+const MIN_SEM=MTTO_SEMANAL_MIN(),MIN_MEN=MTTO_MENSUAL_MIN();
+function MTTO_SEMANAL_MIN(){let t=0;for(let f='2026-01-05';f<='2026-01-11';f=sig(f))t+=mantenimientos(f,f).filter(e=>!e.frecuencia.startsWith('Mensual')).reduce((s,e)=>s+e.mtto_min,0);return t||1;}
+function MTTO_MENSUAL_MIN(){return mantenimientos('2026-02-01','2026-02-28').filter(e=>e.frecuencia==='Mensual').reduce((s,e)=>s+e.mtto_min,0)||1;}
+function sig(f){const d=new Date(f+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);}
+// OT preventivas del plan de Producción/Mantenimiento: programadas (ya debían iniciar) y ejecutadas (fin técnico ≤ ahora).
+export function mantenimientoPeriodo(per,ahora=null){
+  const hasta=ahora?String(ahora).slice(0,19):per.inicio,ev=mantenimientos(per.inicio.slice(0,10),hasta.slice(0,10));
+  const costo=e=>r2(e.mtto_min*(e.frecuencia==='Mensual'?MTTO_MENSUAL/MIN_MEN:MTTO_SEMANAL/MIN_SEM));
+  const prog=ev.filter(e=>e.inicio<=hasta),ejec=ev.filter(e=>e.fin_tecnico<=hasta);
+  const sum=(l,f)=>r2(l.filter(f).reduce((s,e)=>s+costo(e),0));
+  return {ots:ejec.length,programadas:prog.length,semanal:sum(ejec,e=>e.frecuencia!=='Mensual'),mensual:sum(ejec,e=>e.frecuencia==='Mensual'),total:sum(ejec,()=>true),plan:sum(prog,()=>true),
+    detalle:ejec.slice(-6).map(e=>({id:e.id,equipo:e.equipo,frecuencia:e.frecuencia,costo:costo(e)}))};
 }
 
 // ---------- Estado de Resultados Gerencial, caja, KPIs y presupuesto ----------
 // pedidos: [{eco, rec}] del periodo; abas: {cxp, pagos_cxp, compras_periodo}; ahora.
 export function finanzasGenerales({pedidos=[],cxc=[],cxp=[],pagosCxP=0,comprasPeriodo=0,inventarioValor=0},ahora){
-  const per=periodo(ahora),f=per.fraccion,mt=mantenimientoPeriodo(per);
+  const per=periodo(ahora),f=per.fraccion,mt=mantenimientoPeriodo(per,ahora);
   const ecos=pedidos.map(p=>p.eco).filter(e=>e&&e.base!=='PROYECTADO');
   const s=k=>r2(ecos.reduce((t,e)=>t+(typeof k==='function'?k(e):e[k]),0));
   const ventasDemo=s('venta_neta'),cogsDemo={md:s(e=>e.cogs.md),mod:s(e=>e.cogs.mod),cif:s(e=>e.cogs.cif)};
@@ -167,8 +181,8 @@ export function finanzasGenerales({pedidos=[],cxc=[],cxp=[],pagosCxP=0,comprasPe
   const ebitda=r2(utilidadBruta-opex),dep=r2(BASE.depreciacion_mes*f),finan=r2(GASTO_FINANCIERO_MES*f);
   const uai=r2(ebitda-dep-finan),ir=uai>0?r2(uai*IR):0,neta=r2(uai-ir);
   const pl=[
-    {k:'ventas',t:'(+) Ventas netas (sin IGV)',v:ventas,det:[['Pedidos de la simulación (facturados/entregados)',ventasDemo],['Resto del portafolio Gloria (base corporativa prorrateada)',ventasBase]]},
-    {k:'cogs',t:'(−) Costo de ventas (MD + MOD + CIF + Mantenimiento)',v:-cogs,det:[['Materiales directos (leche, envases, cajas, aditivos)',-cogsDemo.md],['Mano de obra directa (LP-01/02/03 y Calidad)',-cogsDemo.mod],['CIF (energía, vapor, CIP, depreciación de líneas)',-cogsDemo.cif],[`Mantenimiento PM ejecutado (${mt.semanas} semanal × S/ 1,450 + mensual S/ 4,800)`,-mt.total],['Costo de ventas del resto del portafolio',-cogsBase]]},
+    {k:'ventas',t:'(+) Ventas netas (sin IGV)',v:ventas,det:[['Pedidos de la simulación (facturados/entregados)',ventasDemo],[`Resto del portafolio (leche procesada en planta: ${CONSUMO_PLANTA_L_H.toLocaleString('es-PE')} L/h × S/ ${INGRESO_LITRO.toFixed(2)})`,ventasBase]]},
+    {k:'cogs',t:'(−) Costo de ventas (MD + MOD + CIF + Mantenimiento)',v:-cogs,det:[['Materiales directos (leche, envases, cajas, aditivos)',-cogsDemo.md],['Mano de obra directa (LP-01/02/03 y Calidad)',-cogsDemo.mod],['CIF (energía, vapor, CIP, depreciación de líneas)',-cogsDemo.cif],[`Mantenimiento PM ejecutado (${mt.ots} OT del plan de Producción: semanal S/ 1,450 y mensual S/ 4,800 repartidos por minutos)`,-mt.total],['Costo de ventas del resto del portafolio',-cogsBase]]},
     {k:'ub',t:'(=) UTILIDAD BRUTA',v:utilidadBruta,total:true,pct:pct(utilidadBruta,ventas)},
     {k:'opex',t:'(−) Gastos operativos (WMS + TMS + planilla admin/ventas)',v:-opex,det:[['Almacenamiento WMS (cámara fría/seca, picking, montacargas)',-wms],['Distribución TMS (combustible, peajes, tripulación, desvíos)',-tms],['Logística del resto del portafolio',-logBase],...fijos.map(x=>[x.nombre,-x.periodo])]},
     {k:'ebitda',t:'(=) EBITDA',v:ebitda,total:true,pct:pct(ebitda,ventas)},
@@ -178,7 +192,7 @@ export function finanzasGenerales({pedidos=[],cxc=[],cxp=[],pagosCxP=0,comprasPe
     {k:'neta',t:'(=) UTILIDAD NETA DEL EJERCICIO',v:neta,total:true,pct:pct(neta,ventas),final:true}
   ];
   // Caja: saldo inicial + cobros − pagos CxP − gastos fijos prorrateados + flujo neto del resto del portafolio.
-  const cobros=r2(cxc.reduce((t,c)=>t+c.cobrado,0)),fijosCaja=r2(fijos.reduce((t,x)=>t+x.periodo,0)+finan),flujoBase=r2(ventasBase*(BASE.margen_bruto-BASE.logistica));
+  const cobros=r2(cxc.reduce((t,c)=>t+c.cobrado,0)),fijosCaja=r2(fijos.reduce((t,x)=>t+x.periodo,0)+finan),flujoBase=r2(ventasBase*(1-(1-BASE.margen_bruto-BASE.leche_pct)-BASE.logistica));
   const caja=r2(CAJA_INICIAL+cobros-pagosCxP-fijosCaja+flujoBase);
   const hoy=String(ahora).slice(0,10);
   const cxcPend=r2(cxc.reduce((t,c)=>t+c.saldo,0)),cxcVenc=r2(cxc.filter(c=>c.saldo>0&&c.vencimiento<hoy).reduce((t,c)=>t+c.saldo,0));
@@ -189,7 +203,7 @@ export function finanzasGenerales({pedidos=[],cxc=[],cxp=[],pagosCxP=0,comprasPe
   const partidas=[
     {nombre:'Planilla, ventas, alquileres y TI',plan:r2(420000*f),real:r2(fijos.reduce((t,x)=>t+x.periodo,0))},
     {nombre:'Logística WMS + TMS',plan:r2((BASE.ventas_mes*BASE.logistica+6000)*f),real:r2(wms+tms+logBase)},
-    {nombre:'Mantenimiento (PM programado)',plan:r2(MTTO_MENSUAL+MTTO_SEMANAL*mt.semanas),real:mt.total},
+    {nombre:'Mantenimiento (OT preventivas)',plan:mt.plan,real:mt.total},
     {nombre:'Compras de insumos (OC)',plan:r2(BASE.compras_insumos_mes*f),real:comprasPeriodo},
     {nombre:'Gastos financieros',plan:r2(GASTO_FINANCIERO_MES*f),real:finan}
   ].map(x=>({...x,desv:r2(x.real-x.plan),desv_pct:pct(x.real-x.plan,x.plan)}));

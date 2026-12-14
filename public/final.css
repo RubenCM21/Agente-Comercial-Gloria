@@ -369,3 +369,4 @@ body.modo-personal .side-footer{background:#293241;color:#e7ebf1;margin:0;paddin
 .pend-item span{grid-row:span 2;font-size:17px;align-self:center}.pend-item b{font-size:12.5px}.pend-item small{grid-column:2;font-size:11px;color:var(--muted)}.pend-item i{grid-row:span 2;grid-column:3;align-self:center;font-style:normal;font-weight:800;color:#b91c2b;font-size:12px}
 .pend-item.p1{background:#fef2f2;border-color:#fecaca}.pend-item:hover{border-color:#b91c2b}
 .chat-sugs{gap:6px}.chat-sugs .chip-confirmar{order:-2}.chat-sugs .chip-cancelar{order:-1}.chat-pend{margin:8px 0 4px;font-size:12.5px}
+.brand-logo{height:56px;width:auto;display:block;object-fit:contain}
