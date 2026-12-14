@@ -142,3 +142,9 @@ export function estadoOT(ot,ahora){
   if(t<aMin(ot.disponible))return {fase:'LIBERACION',texto:'Liberación posterior'};
   return {fase:'DISPONIBLE',texto:ot.tipo==='Por condición'?'Inspección conforme · disponible':'Ejecutada · disponible'};
 }
+
+// Hora actual de Lima 'YYYY-MM-DDTHH:MM:SS' (para registrar la emisión de una OP).
+export function ahoraLima(){
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour==='24'?'00':p.hour}:${p.minute}:${p.second}`;
+}

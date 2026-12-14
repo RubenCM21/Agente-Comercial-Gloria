@@ -1,8 +1,8 @@
 // Mantenimiento de planta: calendario semanal de OT, máquinas con imagen, horarios, rendimiento mensual
 // y calendario mensual por máquina. Reloj operativo: fecha de la simulación + hora actual de Lima.
-import {LINEAS_OP,MTTO_SEMANAL,MTTO_MENSUAL,mantenimientos,estadoOT,detalleMaquinas,sumarDiasISO,aMin,horaDe} from './produccion-plan.js?v=3';
+import {LINEAS_OP,MTTO_SEMANAL,MTTO_MENSUAL,mantenimientos,estadoOT,detalleMaquinas,sumarDiasISO,aMin,horaDe} from './produccion-plan.js?v=4';
 import {svgMaquina} from './maquinas-svg.js?v=1';
-import {ahoraOperativo} from './produccion-ui.js?v=3';
+import {ahoraOperativo} from './produccion-ui.js?v=5';
 
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const DIAS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],DIAS_C=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
