@@ -10,13 +10,14 @@ import {seguimiento,chatAlmacen,liberarProduccion,finalizarAlmacen,salirConGuia,
 import {prepararCompras,listarCompras,operarCompra} from '../lib/compras.js';
 import {siguienteLaborable,sumarDias} from '../lib/rules.js';
 import {capacidadPicking} from '../lib/almacen-chat.js';
+import {conWMS,sincronizarWMS,leerWMS,liberarLoteTx,rechazarLoteTx} from '../lib/wms.js';
 const url=new URL(process.env.DATABASE_URL||'postgres://invalid');
 if(url.hostname!=='127.0.0.1'||url.pathname!=='/gloria_test')throw Error('Prueba restringida a PostgreSQL local efímero /gloria_test.');
 const db=new pg.Client({connectionString:process.env.DATABASE_URL});
 await db.connect();
 try{
  await db.query('CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;');
- for(const name of ['01_esquema','02_datos_demo','03_simulaciones_aisladas','04_cotizaciones_multiproducto','05_escenario_pc3_360','06_recorrido_postpedido','08_ventana_recepcion','09_calendario_operativo','10_compras_insumos','11_ubicacion_mapa','12_abono_excedente','13_programacion_op','14_emision_op']){
+ for(const name of ['01_esquema','02_datos_demo','03_simulaciones_aisladas','04_cotizaciones_multiproducto','05_escenario_pc3_360','06_recorrido_postpedido','08_ventana_recepcion','09_calendario_operativo','10_compras_insumos','11_ubicacion_mapa','12_abono_excedente','13_programacion_op','14_emision_op','15_wms_almacen']){
    await db.query(await readFile(new URL('../sql/'+name+'.sql',import.meta.url),'utf8'));
  }
 }finally{await db.end();}
@@ -78,6 +79,62 @@ try{
   await assert.rejects(()=>operarCompra({accion:'pagar',id_oc:oc.id_oc,conforme:true,referencia:'OP-001'}));
   console.log('OK: compra, recepción, rechazo de factura discrepante, CxP y pago único.');
  });
+ // ---------- WMS: puente Producción → Almacén, Calidad y otros productos ----------
+ const s2=randomUUID(),at2=(fecha,fn)=>enSimulacion({headers:{'x-demo-session':s2,'x-demo-scenario':'normal',...(fecha?{'x-demo-date':fecha}:{})}},fn);
+ let hoy2,pid2,planFre;
+ await at2(null,async()=>{
+  await consulta('SELECT public.demo_pc4_configurar($1::uuid)',[s2]);
+  hoy2=(await consulta('SELECT current_date::text AS d'))[0].d;
+  const otros=await consulta("SELECT id_producto,tipo,activo,almacen FROM productos WHERE tipo='OTROS' ORDER BY id_producto");
+  assert.deepEqual(otros.map(o=>[o.id_producto,o.activo,o.almacen]),[['PRD-OTR-ATE',false,'ALM-ATE'],['PRD-OTR-FRIO',false,'ALM-FRIO']]);
+  // Pedido de 120 cajas de fresca: 90 de stock y 30 de una OP (asignación condicional).
+  const entrega2=siguienteLaborable(sumarDias(hoy2,6));
+  const q=await crearCotizacion('CLI-LA-001','PRD-003',120);
+  await proponerEntrega(q.id_cotizacion,{modo:'TODO_DESPUES',fecha:entrega2});
+  await aceptarEntrega(q.id_cotizacion,true);await confirmarDireccion(q.id_cotizacion,'DIR-LA-01');await confirmarVentana(q.id_cotizacion,'09:00','12:00');await definirPago(q.id_cotizacion,'CREDITO');
+  pid2=(await confirmarPedido(q.id_cotizacion)).pedido.id_pedido;
+  const a=await consulta("SELECT a.id_plan,a.cajas,to_jsonb(p)->>'lote' AS lote,to_jsonb(p)->>'fin' AS fin,to_jsonb(p)->>'disponible_estimado' AS disp FROM asignaciones_produccion a JOIN plan_produccion p USING(id_plan) WHERE a.id_pedido=$1",[pid2]);
+  assert.equal(a.length,1);assert.equal(a[0].cajas,30);planFre=a[0];
+  // Antes del TRP no hay lote; justo al fin de la OP entra a recepción con su VI.
+  const antes=planFre.fin.slice(0,10)===hoy2?null:`${hoy2}T00:00:01`;
+  if(antes){await conWMS(q=>sincronizarWMS(q,antes));assert.equal((await consulta('SELECT 1 FROM stock_lotes WHERE id_lote=$1',[planFre.lote])).length,0);}
+ });
+ const diaFin=planFre.fin.slice(0,10),diaDisp=planFre.disp.slice(0,10);
+ await at2(diaFin,async()=>{
+  const w=await conWMS(async q=>{await sincronizarWMS(q,planFre.fin);return leerWMS(q,planFre.fin);});
+  const l=w.lotes.find(x=>x.id_lote===planFre.lote);
+  assert.equal(l.estado_wms,'EN_RECEPCION');assert.equal(l.almacen,'ALM-FRIO');assert.equal(l.cajas,50);assert.deepEqual(l.documentos.map(d=>d.codigo),['VI-'+planFre.lote]);
+  assert.equal(l.fecha_vencimiento,sumarDias(diaFin,20));
+  const t=new Date(Date.parse(planFre.fin+'Z')+12*60000).toISOString().slice(0,19);
+  const w2=await conWMS(async q=>{await sincronizarWMS(q,t);return leerWMS(q,t);});
+  const l2=w2.lotes.find(x=>x.id_lote===planFre.lote);
+  assert.equal(l2.estado_wms,'EN_INSPECCION');assert.match(l2.posicion,/^F-\d{2}-\d{2}$/);assert.deepEqual(l2.documentos.map(d=>d.tipo),['VI','TO']);
+  await assert.rejects(()=>conWMS(q=>liberarLoteTx(q,planFre.lote,t)),/aún no completa/);
+  assert.ok(w2.otros.totales['ALM-ATE'].lotes>0);assert.ok(Object.values(w2.ocupacion).every(o=>o.libre_pct>=30&&o.montacargas.libres_pedidos>=1));
+ });
+ await at2(diaDisp,async()=>{
+  const t=planFre.disp;
+  const r=await conWMS(async q=>{await sincronizarWMS(q,t);return liberarLoteTx(q,planFre.lote,t);});
+  assert.equal(r.documento.codigo,'COA-'+planFre.lote);assert.deepEqual(r.movimientos.map(m=>[m.id_pedido,m.cajas]),[[pid2,30]]);
+  assert.equal((await consulta('SELECT COUNT(*)::int AS n FROM asignaciones_produccion WHERE id_pedido=$1',[pid2]))[0].n,0);
+  assert.equal((await consulta('SELECT estado FROM plan_produccion WHERE id_plan=$1',[planFre.id_plan]))[0].estado,'LIBERADO_QM');
+  const [lote]=await consulta('SELECT calidad,estado_wms FROM stock_lotes WHERE id_lote=$1',[planFre.lote]);assert.deepEqual([lote.calidad,lote.estado_wms],['LIBERADO','RESERVADO']);
+  const rec=await conRepo(repo=>seguimiento(repo,pid2),{lectura:true});assert.equal(capacidadPicking(rec,'PRD-003'),120);
+  assert.ok(rec.bitacora.some(b=>b.detalle?.tipo==='LOTE_LIBERADO_WMS'));
+  // Rechazo de otro lote completo (UHT en cuarentena): pasa a jaula segregada con su NC.
+  const t2=`${diaDisp}T23:59:59`,otro=(await conWMS(async q=>{await sincronizarWMS(q,t2);return leerWMS(q,t2);})).lotes.find(x=>x.puede_decidir&&x.id_lote!==planFre.lote);
+  assert.ok(otro,'hay un lote al 100 % de Calidad para decidir');
+  await assert.rejects(()=>conWMS(q=>rechazarLoteTx(q,otro.id_lote,'x',t2)),/motivo/);
+  {const nc=await conWMS(q=>rechazarLoteTx(q,otro.id_lote,'Acidez fuera de especificación',t2));assert.equal(nc.documento.tipo,'NC');
+    const [b]=await consulta('SELECT calidad,posicion FROM stock_lotes WHERE id_lote=$1',[otro.id_lote]);assert.equal(b.calidad,'BLOQUEADO');assert.match(b.posicion,/^JS-/);}
+  // Salida: descuenta los lotes reservados (FEFO), deja la GRE en su trazabilidad y el lote agotado pasa a DESPACHADO.
+  await conWMS(q=>sincronizarWMS(q,t));
+  await conRepo(repo=>repo.descontarStock(pid2,[{id_producto:'PRD-003',cajas:120}],diaDisp));
+  const sal=await consulta("SELECT id_lote,cajas,estado_wms,documentos FROM stock_lotes WHERE id_lote IN ('LOT-FRE-01',$1) ORDER BY id_lote",[planFre.lote]);
+  assert.deepEqual(sal.map(x=>[x.id_lote,x.cajas,x.estado_wms]),[[planFre.lote,20,'RESERVADO'],['LOT-FRE-01',0,'DESPACHADO']].sort((a,b)=>a[0].localeCompare(b[0])));
+  assert.ok(sal.every(x=>x.documentos.some(d=>d.tipo==='GRE'&&d.codigo==='GRE-'+pid2.slice(0,8).toUpperCase())));
+ });
+ console.log('OK: WMS — TRP crea lote (VI/TO), cuarentena, Calidad libera (COA) y reserva al pedido, rechazo con NC, 30 % libre.');
  console.log('VALIDACIÓN PostgreSQL COMPLETA en base efímera.');
  process.exit(0);
 }catch(e){console.error(e);process.exit(1);}

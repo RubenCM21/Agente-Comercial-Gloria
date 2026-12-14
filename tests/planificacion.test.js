@@ -23,9 +23,9 @@ test('Detalle por máquina de la OP UHT de 80 cajas que inicia a las 13:00 (espe
     ['UHT-06','13:16','13:30'],['UHT-07','13:22','13:34'],['UHT-08','13:26','13:36'],['UHT-09','13:28','13:38'],['UHT-10','13:30','13:40']]);
 });
 
-test('Disponible estimado = fin + recepción WMS + Calidad (fresca 50 h, UHT 180 h, evaporada 192 h)',()=>{
-  assert.equal(tiemposOP('PRD-003',50,'2026-12-14T10:00:00').disponible,'2026-12-16T12:42:00');
-  assert.equal(tiemposOP('PRD-001',80,'2026-12-15T13:00:00').disponible,'2026-12-23T01:52:00');
+test('Disponible estimado = fin + recepción WMS + Calidad (fresca 24 h, UHT 72 h, evaporada 168 h)',()=>{
+  assert.equal(tiemposOP('PRD-003',50,'2026-12-14T10:00:00').disponible,'2026-12-15T10:42:00');
+  assert.equal(tiemposOP('PRD-001',80,'2026-12-15T13:00:00').disponible,'2026-12-18T13:52:00');
 });
 
 test('Calendario de mantenimiento: semanal y mensual, solo líneas y silos',()=>{
@@ -70,7 +70,7 @@ test('Estado en vivo de una OP según el reloj operativo',()=>{
 // Datos de un día cualquiera para el Agente Comercial: 250 UHT liberadas, 40 en cuarentena y dos OP programadas.
 function uht({primeraReservada=false}={}){
   const op=(id,dia,cajas,libres=cajas)=>{const h=horarioEnDia('PRD-001',cajas,sumarDias(hoy,dia),[]);return {id_plan:id,cajas,libres,fecha_produccion:h.fecha,inicio:h.inicio,fin:h.fin,disponible_estimado:h.disponible,fecha_disponibilidad:h.disponible.slice(0,10)};};
-  const insp=tiemposOP('PRD-001',40,`${sumarDias(hoy,-6)}T13:00:00`);
+  const insp=tiemposOP('PRD-001',40,`${sumarDias(hoy,-1)}T13:00:00`);
   return {disponibles:250,planes:[{id_plan:'INSP-LOT-UHT-02',cajas:40,libres:40,inicio:insp.inicio,disponible_estimado:insp.disponible,fecha_disponibilidad:insp.disponible.slice(0,10)},
     op('PPPI-UHT-D02',2,80,primeraReservada?0:80),op('PPPI-UHT-D10',10,80)]};
 }
@@ -106,7 +106,8 @@ test('Escalera: fecha pedida + resto junto; luego con OP adelantada; luego tres 
   const items=[{id_producto:'PRD-001',cantidad:300,fuentes:fuentesProducto('PRD-001',300,uht(),hoy)}];
   const n1=escalera(items,F,1);
   assert.equal(n1.listas,250);
-  const n2=escalera(items,F,2);assert.equal(n2.nivel,2);assert.ok(n2.T<n1.T,'adelantar la OP libre acerca la fecha');
+  // Con Calidad UHT de 72 h, adelantar la OP cae en sábado: misma fecha laborable, así que el nivel 2 se omite y pasa al 3.
+  const n2=escalera(items,F,2);assert.ok(n2.nivel>=2);assert.ok(n2.T<=n1.T,'adelantar nunca aleja la fecha');
   const n3=escalera(items,F,3);assert.equal(n3.nivel,3);assert.deepEqual(n3.partes.map(p=>p.cajas),[250,40,10]);
 });
 

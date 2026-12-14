@@ -185,3 +185,48 @@ body.modo-personal .side-footer{background:#293241;color:#e7ebf1;margin:0;paddin
 .pd-hist li{display:grid;grid-template-columns:150px 130px 1fr;gap:8px;padding:5px 8px;border-radius:7px;background:#f7f8fa}.pd-hist span{font-variant-numeric:tabular-nums;color:#1f2937;font-weight:700}.pd-hist em{font-style:normal;color:var(--muted)}
 @media (max-width:900px){.pd-linea{grid-template-columns:repeat(2,minmax(0,1fr))}.pd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pd-hist li{grid-template-columns:1fr}}
 .pp-simulada{display:inline-block;margin-top:5px;font-size:11px;font-weight:800;color:#8a5a00;background:#fff4dc;border:1px solid #f1d79c;border-radius:6px;padding:2px 7px}
+/* ---------- Almacén WMS 3D ---------- */
+.wms-top{padding:14px 16px;margin-bottom:12px;display:grid;gap:12px}
+.wms-top-fila{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.wms-pedido{min-width:0;flex:1}.wms-pedido small,.wms-siguiente small{font-size:10.5px;letter-spacing:1.1px;font-weight:800;color:var(--muted)}
+.wms-pedido p{margin:4px 0 0;font-size:12px}
+.wms-etapas{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.wms-etapas span{font-size:12px;font-weight:700;padding:7px 11px;border-radius:8px;background:#f1f3f6;color:#64748b;border:1px solid transparent}
+.wms-etapas span.done{background:#dcf5e7;color:#147c48}
+.wms-etapas span.actual{background:#fff;color:var(--blue);border-color:var(--blue);box-shadow:0 0 0 3px #b91c2b14}
+.wms-badges{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:560px}
+.wms-badge{font-size:11.5px;font-weight:700;padding:6px 10px;border-radius:99px;background:#f1f3f6;color:#475569;white-space:nowrap}
+.wms-badge.naranja{background:#ffedd5;color:#9a3412}.wms-badge.ambar{background:#fef3c7;color:#92400e}
+.wms-badge.frio{background:#e0f2fe;color:#075985}.wms-badge.rojo{background:#fee2e2;color:#b91c1c;animation:wmsPulso 1s infinite}.wms-badge.gris{background:#f1f5f9;color:#475569}
+@keyframes wmsPulso{50%{opacity:.6}}
+.wms-siguiente{border-top:1px solid var(--border);padding-top:10px;font-size:13px}.wms-siguiente p{margin:5px 0 8px;color:#334155}
+.wms-controles{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.wms-cams,.wms-vel{display:flex;gap:5px;flex-wrap:wrap}
+.wms-reloj{display:flex;gap:10px;align-items:center;font-variant-numeric:tabular-nums;font-weight:800;font-size:13px;color:#1f2937}
+.wms3d-host{position:relative;min-height:580px;height:min(68vh,720px);border-radius:12px;overflow:hidden;border:1px solid var(--border);background:#eef2f7;margin-bottom:12px}
+.wms3d-wrap{position:absolute;inset:0}.wms3d-wrap canvas{width:100%;height:100%;display:block;cursor:grab}.wms3d-wrap canvas:active{cursor:grabbing}
+.wms3d-leyenda{position:absolute;left:12px;bottom:12px;display:flex;gap:10px;flex-wrap:wrap;background:#ffffffe6;border:1px solid var(--border);border-radius:10px;padding:7px 10px;font-size:11px;color:#334155;max-width:calc(100% - 24px)}
+.wms3d-leyenda span{display:flex;gap:5px;align-items:center}.wms3d-leyenda i{width:11px;height:11px;border-radius:3px;display:inline-block}
+.wms3d-pop{position:absolute;width:280px;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 14px 34px #0f172a2e;padding:12px 14px;font-size:12px;z-index:3}
+.wms3d-pop h4{margin:2px 0 4px;font-size:15px}.wms3d-pop p{margin:3px 0;color:#334155}.wms3d-pop small{color:var(--muted);font-size:10.5px;letter-spacing:.4px}
+.wms3d-pop .btn{margin-top:8px}.wms3d-pop .wms-pop-mas{display:none;margin-top:8px;border-top:1px solid var(--border);padding-top:6px}
+.wms3d-pop.abierto .wms-pop-mas{display:block}.wms3d-pop ul{margin:4px 0;padding-left:16px}
+.wms3d-cerrar{position:absolute;top:6px;right:8px;border:0;background:none;font-size:14px;color:#64748b}
+.wms-mini{height:5px;background:#e5e7eb;border-radius:9px;overflow:hidden;margin-top:5px;width:110px}.wms-mini i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#16a34a)}
+.wms-mini.grande{width:100%;height:7px}
+.wms-inferior{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);gap:12px;align-items:start}
+.wms-inferior .ef-panel{padding:14px 16px}.wms-inferior h2{font-size:15px;margin:0 0 10px}
+.wms-tabla td{padding:9px 10px}.wms-tabla .num{font-variant-numeric:tabular-nums;font-weight:700}.wms-acc{white-space:nowrap;text-align:right}
+.wms-tabla tr.wms-otros td{background:#f8fafc;color:#64748b;font-size:11.5px}
+.wms-ocupacion{font-size:11px;color:var(--muted);margin:8px 2px 0;display:flex;gap:12px;flex-wrap:wrap}
+.wms-detalle-pedido{margin-top:12px;padding:12px 16px}.wms-detalle-pedido>summary{cursor:pointer;font-weight:800;font-size:13px}
+.wms-detalle-pedido[open]>summary{margin-bottom:12px}.wms-detalle-pedido .ef-panel{margin-top:10px}
+.wms-docs-ped{font-size:12px;color:#334155;margin-top:8px}
+.wms-modal{border:1px solid var(--border);border-radius:16px;width:min(640px,calc(100vw - 28px));max-height:calc(100vh - 30px);overflow:auto;padding:18px 20px;box-shadow:0 30px 80px #0f172a55}
+.wms-modal::backdrop{background:rgba(15,23,42,.4)}
+.wms-modal-head{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}.wms-modal-head h2{margin:2px 0 0;font-size:18px}
+.wms-modal-head small{font-size:10.5px;letter-spacing:1px;color:var(--muted);font-weight:800}.wms-modal h3{font-size:13px;margin:14px 0 6px}
+.wms-ficha dl,.wms-doc dl{display:grid;grid-template-columns:170px 1fr;gap:5px 10px;margin:0;font-size:12.5px}.wms-ficha dt,.wms-doc dt{color:var(--muted)}.wms-ficha dd,.wms-doc dd{margin:0;font-weight:600}
+.wms-doc{border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:12.5px}.wms-doc summary{cursor:pointer}.wms-doc[open] summary{margin-bottom:8px}
+.wms-decision{margin-top:14px;border-top:1px solid var(--border);padding-top:10px;display:grid;gap:8px}
+@media (max-width:1100px){.wms-inferior{grid-template-columns:1fr}.wms3d-host{min-height:460px}}

@@ -5,13 +5,13 @@
 // Ruta de cada línea: [código, máquina, desfase de ingreso D (min), tránsito P (min)].
 // Hora de ingreso = T0 + D; última salida = T0 + D + P + Q/R. Duración de OP = tránsito acumulado + Q/R.
 export const LINEAS_OP={
-  'PRD-003':{cod:'FRE',linea:'LP-01',nombre:'Leche fresca',min:40,std:50,max:60,R:10,transito:25,recepcion:12,calidad_h:50,almacen:'Refrigerado',
+  'PRD-003':{cod:'FRE',linea:'LP-01',nombre:'Leche fresca',min:40,std:50,max:60,R:10,transito:25,recepcion:12,calidad_h:24,almacen:'Refrigerado',
     maquinas:[['FRE-01','Estandarizadora',0,2],['FRE-02','Precalentador',2,1],['FRE-03','Homogeneizador',3,2],['FRE-04','Pasteurizador HTST',5,3],['FRE-05','Enfriador',8,3],
       ['FRE-06','Tanque pulmón frío',11,5],['FRE-07','Llenadora higiénica',16,3],['FRE-08','Selladora y codificadora',19,2],['FRE-09','Encajonadora',21,2],['FRE-10','Paletizadora',23,2]]},
-  'PRD-001':{cod:'UHT',linea:'LP-02',nombre:'Leche entera UHT',min:60,std:80,max:100,R:10,transito:32,recepcion:12,calidad_h:180,almacen:'Ambiente',
+  'PRD-001':{cod:'UHT',linea:'LP-02',nombre:'Leche entera UHT',min:60,std:80,max:100,R:10,transito:32,recepcion:12,calidad_h:72,almacen:'Ambiente',
     maquinas:[['UHT-01','Estandarizadora',0,3],['UHT-02','Precalentador tubular',3,3],['UHT-03','Homogeneizador',6,2],['UHT-04','Esterilizador tubular UHT',8,4],['UHT-05','Enfriador',12,4],
       ['UHT-06','Tanque pulmón aséptico',16,6],['UHT-07','Llenadora aséptica',22,4],['UHT-08','Aplicadora de tapas y código',26,2],['UHT-09','Encajonadora',28,2],['UHT-10','Paletizadora',30,2]]},
-  'PRD-002':{cod:'EVA',linea:'LP-03',nombre:'Leche evaporada',min:70,std:100,max:130,R:6,transito:130,recepcion:18,calidad_h:192,almacen:'Ambiente',
+  'PRD-002':{cod:'EVA',linea:'LP-03',nombre:'Leche evaporada',min:70,std:100,max:130,R:6,transito:130,recepcion:18,calidad_h:168,almacen:'Ambiente',
     maquinas:[['EVA-01','Estandarizadora',0,8],['EVA-02','Precalentador',8,12],['EVA-03','Evaporador al vacío',20,22],['EVA-04','Homogeneizador',42,5],['EVA-05','Enfriador',47,5],
       ['EVA-06','Tanque de estabilización',52,13],['EVA-07','Llenadora de latas',65,5],['EVA-08','Cerradora de latas',70,5],['EVA-09','Autoclave continuo',75,40],
       ['EVA-10','Enfriador y secador',115,8],['EVA-11','Etiquetadora y codificadora',123,3],['EVA-12','Encajonadora',126,2],['EVA-13','Paletizadora',128,2]]}

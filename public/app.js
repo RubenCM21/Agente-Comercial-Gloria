@@ -3,13 +3,15 @@ import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaCompras,vistaCxP} from './compras-ui.js?v=2';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=3';
-import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=6';
-import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=4';
+import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=7';
+import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=5';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef19';
-import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS} from './almacen-ui.js?v=ef22';
+import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora} from './almacen-ui.js?v=ef23';
+import {montar3D,actualizar3D,vistaCamara} from './almacen-wms3d.js?v=1';
+import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha} from './reloj-sim.js?v=1';
 import {produccionCalidad} from './recorrido-ui.js?v=ef19';
 const chatsAlmacen=new Map();
 import {vistaOrquestador,panelCEO} from './orquestador-ui.js?v=ef18';
@@ -37,6 +39,9 @@ const fechaKey=id=>'gloria_fecha_sim_'+id;
 const fechaReal=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const guardada=sessionStorage.getItem(fechaKey(sesionActual));
 let fechaDemo=!ES_CASO_PC3&&guardada&&guardada>=fechaReal()?guardada:null;
+configurarReloj(sesionActual,fechaDemo);
+// Reloj de simulación (velocidad 1x/60x/600x): si pasa la medianoche, la fecha simulada avanza con él (nunca retrocede).
+function fechaDelReloj(){if(ES_CASO_PC3)return false;const d=ahoraSim().slice(0,10);if(d>(fechaDemo||fechaReal())){fechaDemo=d;sessionStorage.setItem(fechaKey(app.sesionId),d);return true;}return false;}
 // Vista del CLIENTE (solo el chat y lo suyo) o del PERSONAL de Gloria (agentes, jefatura, finanzas, evidencia). Es un simulador: no hay inicio de sesión.
 const ROL_KEY='gloria_rol_v1';
 const rolInicial=(()=>{try{const r=new URLSearchParams(location.search).get('vista')||sessionStorage.getItem(ROL_KEY);return r==='personal'?'personal':'cliente';}catch{return 'cliente';}})();
@@ -71,7 +76,9 @@ function toast(mensaje,esError=false){const t=$('#toast');t.textContent=sinCodig
 const pausaMs=ms=>new Promise(r=>setTimeout(r,ms));
 async function api(url,{method='GET',body}={}){
   const headers={'Content-Type':'application/json','X-Demo-Session':app.sesionId,'X-Demo-Scenario':ES_S15?ESCENARIO:ES_CASO_PC3?'pc3':'normal'};
+  fechaDelReloj();
   if(fechaDemo&&!ES_CASO_PC3)headers['X-Demo-Date']=fechaDemo;
+  if(!ES_CASO_PC3)headers['X-Demo-Ahora']=ahoraSim();
   const intentos=method==='GET'?2:1;
   for(let i=1;i<=intentos;i++){
     const ctl=new AbortController();const reloj=setTimeout(()=>ctl.abort(),25000);
@@ -124,6 +131,7 @@ async function consultarCEO(texto){
 function recorridoView(v){
   const n=nombresProducto(app.datos.productos),t=TITULOS_REC[v];
   if(v==='ag_orquestador')return panelCEO(ceo,hUI)+(app.recorrido?.pedido.id_pedido===ceo.seleccion&&ceo.seleccion?vistaOrquestador(app.recorrido,hUI):head('↔','Centro de orquestación','Consulta los pedidos registrados en esta sesión.'));
+  if(v==='ag_almacen'&&!app.datos?.escenario_pc3)return vistaAlmacenChat(pedidoActual()?app.recorrido:null,hUI,n,app.recorrido?chatsAlmacen.get(app.recorrido.pedido.id_pedido):null,produccionCalidad,app.wms,{ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError});
   if(v==='ag_mantenimiento')return app.datos?.escenario_pc3?vistaMantenimiento(app.datos,app.recorrido,hUI,n):vistaMantenimientoPlan(app.datos,hUI,fechaOperativa());
   if(!pedidoActual())return head(...t)+sinPedido(hUI);
   if(!app.recorrido)return head(...t)+avisoRecorrido();
@@ -196,6 +204,7 @@ async function cargar({silencioso=false,recorridoListo=false}={}){
     if(!recorridoListo)await cargarRecorrido();
     if(app.view==='ag_orquestador'){await cargarPedidosCEO();if(ceo.seleccion&&app.recorrido?.pedido.id_pedido!==ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}}
     if(['compras','cxp'].includes(app.view))await cargarCompras();
+    if(app.view==='ag_almacen'&&!d.escenario_pc3)await cargarWMS();
     render();
   }catch(err){
     if(silencioso)toast(err.message,true);
@@ -221,6 +230,7 @@ async function elegirVista(view){
   app.view=view;render();
   if(['finanzas','jefatura'].includes(view))cargarStaff(view);
   if(['compras','cxp'].includes(view))await cargarCompras();
+  if(view==='ag_almacen'&&!app.datos?.escenario_pc3){await cargarWMS();render();}
   if(necesitaRecorrido()){await cargarRecorrido();render();}
   if(view==='ag_orquestador'){await cargarPedidosCEO();if(ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}render();}
 }
@@ -252,14 +262,57 @@ async function enviarAlmacen(mensaje){
   chat.mensajes.push({rol:'operario',texto:m});render();
   try{const d=await api('/api/recorrido',{method:'POST',body:{accion:'chat_almacen',id_pedido:p.id_pedido,mensaje:m,producto_contexto:chat.producto}});
     chat.producto=d.resultado.producto_contexto||null;
-    chat.mensajes.push({rol:'agente',texto:d.resultado.mensaje});chat.motor=d.resultado.motor;app.recorrido=d.seguimiento;app.recorridoError=null;render();
+    chat.mensajes.push({rol:'agente',texto:d.resultado.mensaje});chat.motor=d.resultado.motor;app.recorrido=d.seguimiento;app.recorridoError=null;await cargarWMS();render();
   }catch(err){chat.mensajes.push({rol:'agente',texto:'No pude registrar la operación: '+err.message+'. Revisa el estado antes de repetir.'});render();}
 }
 function render(){menu();if(!app.datos)return;queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
   const v=app.view;
   $('#workspace').innerHTML=selectorEscenario()+(v==='cxp'?vistaCxP(compras,hUI,comprasError):v==='compras'?vistaCompras(compras,hUI,comprasError):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
+  if(v==='ag_almacen')montarAlmacen3D();
 }
+// ---- Almacén WMS: escena 3D persistente, sincronización cada 8 s y decisiones de Calidad ----
+function datos3D(){return {wms:app.wms,rec:pedidoActual()?app.recorrido:null,ahora:ahoraSim()};}
+function montarAlmacen3D(){
+  const host=$('#wms3dHost');if(!host||app.datos?.escenario_pc3)return;
+  const n=nombresProducto(app.datos.productos);
+  if(montar3D(host,{describir:(u,d)=>describirSeleccion(u,{...d,ahora:ahoraSim()},hUI,n)}))actualizar3D(datos3D());
+}
+async function cargarWMS(){
+  try{const d=await api('/api/recorrido?wms=1');app.wms=d.wms;app.wmsError=null;}
+  catch(e){app.wmsError='No se pudo sincronizar el almacén: '+e.message;}
+}
+function refrescarAlmacenDOM(){
+  if(app.view!=='ag_almacen')return;
+  const n=nombresProducto(app.datos.productos),inv=$('#wmsInventario'),b=$('#wmsBadges');
+  if(inv)inv.innerHTML=htmlInventario(app.wms,hUI,n,ahoraSim());
+  if(b)b.innerHTML=htmlBadges(app.wms,ahoraSim());
+  actualizar3D(datos3D());
+}
+function loteWMS(id){return lotesAhora(app.wms,ahoraSim()).find(l=>l.id_lote===id);}
+function abrirLoteWMS(id,modo=''){
+  const d=$('#wmsModal');if(!d)return;
+  d.innerHTML=htmlDetalleLote(loteWMS(id),hUI,nombresProducto(app.datos.productos),modo);if(!d.open)d.showModal();
+  if(modo==='rechazar')$('#wmsMotivo')?.focus();
+}
+async function decidirLoteWMS(id,modo){
+  if(modo==='liberar'&&!$('#wmsConforme')?.checked)throw Error('Marca la conformidad de los análisis antes de liberar el lote.');
+  const body=modo==='liberar'?{accion:'wms_liberar_lote',id_lote:id}:{accion:'wms_rechazar_lote',id_lote:id,motivo:$('#wmsMotivo')?.value||''};
+  const d=await api('/api/recorrido',{method:'POST',body});
+  app.wms=d.wms;$('#wmsModal')?.close();
+  const r=d.resultado;
+  toast(modo==='liberar'?`Lote ${id} liberado (${r.documento.codigo}).${r.movimientos?.length?' '+r.movimientos.reduce((s,m)=>s+m.cajas,0)+' cajas quedan reservadas a pedidos.':''}`:`Lote ${id} retenido en jaula segregada (${r.documento.codigo}).${r.afectados?.length?' Comercial debe reprogramar los pedidos afectados.':''}`);
+  await cargar({silencioso:true});
+}
+setInterval(()=>{
+  if(!app.datos)return;
+  if(fechaDelReloj()&&!app.busy){cargar({silencioso:true});return;}
+  if(app.view==='ag_almacen'){const r=$('#wmsReloj');if(r){const a=ahoraSim();r.textContent=`${a.slice(8,10)}/${a.slice(5,7)} ${a.slice(11,19)}`;}}
+},1000);
+setInterval(async()=>{
+  if(app.view!=='ag_almacen'||!app.datos||app.busy||document.hidden||app.datos.escenario_pc3)return;
+  await cargarWMS();refrescarAlmacenDOM();
+},8000);
 function barCliente(){const c=app.datos.cliente?.cliente;return `<div class="client-bar card"><strong>Cliente:</strong><select id="selectCliente" aria-label="Seleccionar cliente">${app.datos.clientes.map(x=>`<option value="${esc(x.id_cliente)}" ${x.id_cliente===app.clienteId?'selected':''}>${esc(x.razon_social)}</option>`).join('')}</select>${c?`<div class="credit">${Number(c.linea_credito)>0?badge('✓ Crédito aprobado','success'):badge('Sin crédito aprobado','warn')}<small>Línea: ${money(c.linea_credito)} &nbsp; | &nbsp; Plazo: ${c.plazo_credito_dias||0} días</small></div>`:''}</div>`;}
 function welcome(){return [{rol:'agente',texto:`¡Hola! Soy el Agente Comercial Gloria 👋\nYa tengo registrada a ${nombreCliente()}.\n¿En qué puedo ayudarte hoy?`,fecha:new Date().toISOString()}];}
 function sugerenciasDelMomento(q){
@@ -483,6 +536,12 @@ document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wm
  if(el.matches('[data-op-detalle]')){abrirDetalleOP(el.dataset.opDetalle);return;}
  if(el.matches('[data-mapa-entrega]')){const q=quote();abrirSelectorUbicacion({clave:app.datos?.maps_key,inicial:q?.lat?{lat:q.lat,lng:q.lng,direccion:q.direccion,distrito:q.distrito}:null,onConfirmar:enviarUbicacion});return;}
   if(el.dataset.wmsUbicacion!==undefined){seleccionarUbicacionWMS(el.dataset.wmsUbicacion);render();return;}
+  if(el.dataset.wmsCam){vistaCamara(el.dataset.wmsCam);return;}
+  if(el.dataset.wmsVel){setVelocidad(Number(el.dataset.wmsVel));$$('[data-wms-vel]').forEach(b=>b.className='btn sm '+(Number(b.dataset.wmsVel)===velocidad()?'primary':'outline'));toast(`Velocidad de simulación ${velocidad()}x.`);return;}
+  if(el.dataset.wmsDetalle){abrirLoteWMS(el.dataset.wmsDetalle);return;}
+  if(el.dataset.wmsDecidir){abrirLoteWMS(el.dataset.lote,el.dataset.wmsDecidir);return;}
+  if(el.dataset.wmsCerrar!==undefined){$('#wmsModal')?.close();return;}
+  if(el.dataset.wmsConfirmar)return run(()=>decidirLoteWMS(el.dataset.lote,el.dataset.wmsConfirmar));
   if(el.dataset.avanzarFecha!==undefined)return run(async()=>{
     const nueva=$('#demoDate')?.value,min=fechaDemo||app.datos?.fecha_servidor||fechaReal();
     if(!nueva||nueva<min)throw Error('Selecciona una fecha igual o posterior a la fecha simulada.');
@@ -490,7 +549,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wm
     const anterior=fechaDemo;fechaDemo=nueva;
     try{const d=await api('/api/bootstrap?'+new URLSearchParams({cliente_id:app.clienteId}));if(d.fecha_servidor!==nueva)throw Error('El servidor no confirmó la fecha simulada.');}
     catch(e){fechaDemo=anterior;render();throw e;}
-    sessionStorage.setItem(fechaKey(app.sesionId),nueva);
+    sessionStorage.setItem(fechaKey(app.sesionId),nueva);alinearFecha(nueva);
     await cargar({silencioso:true});toast('Fecha de simulación: '+day(nueva)+'. Se conservan los pedidos y las promesas.');
   });
   if(el.dataset.comprasRecargar!==undefined)return run(cargarCompras);
@@ -499,7 +558,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('button,[data-wm
   if(el.dataset.ceoActualizar!==undefined)return run(async()=>{await cargarPedidosCEO();render();});
   if(el.dataset.nuevaSimulacion!==undefined){
     if(!confirm('¿Iniciar otra simulación limpia? Se conservarán los datos originales de Gloria.'))return;
-    app.sesionId=nuevaSesionId();app.pedidoOperativo=null;reiniciarInventarioWMS();compras=[];comprasError='';fechaDemo=null;chatsAlmacen.clear();chatsTransporte.clear();ceo.pedidos=[];ceo.seleccion='';ceo.mensajes=[];ceo.error=null;
+    app.sesionId=nuevaSesionId();configurarReloj(app.sesionId,null);app.wms=null;app.pedidoOperativo=null;reiniciarInventarioWMS();compras=[];comprasError='';fechaDemo=null;chatsAlmacen.clear();chatsTransporte.clear();ceo.pedidos=[];ceo.seleccion='';ceo.mensajes=[];ceo.error=null;
     app.view=vistaInicial();app.clienteId='CLI-LA-001';app.cotizacionId=null;app.conversacionId=null;
     app.mensajes=[];app.datos=null;app.staff={finanzas:[],jefatura:[]};app.ultimoMotor=null;app.ultimoProveedor=null;app.diagnosticoGroq=null;
     return cargar();

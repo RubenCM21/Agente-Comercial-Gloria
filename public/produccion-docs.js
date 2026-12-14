@@ -1,7 +1,7 @@
 // Flujo documental de Producción: OP → SEM → RFC → ICO → TRP. Cada documento nace en su acontecimiento
 // (según el horario guardado de la OP y el reloj operativo) y solo muestra datos efectivos ya ocurridos.
 // Los documentos se derivan de la misma programación que usan Comercial, Mantenimiento y Almacén: no hay copias.
-import {LINEAS_OP,detalleMaquinas,aMin,deMin} from './produccion-plan.js?v=5';
+import {LINEAS_OP,detalleMaquinas,aMin,deMin} from './produccion-plan.js?v=6';
 
 // Receta maestra (BOM) por caja: [código, material, unidad, cantidad por caja, máquina donde se consume].
 export const BOM={

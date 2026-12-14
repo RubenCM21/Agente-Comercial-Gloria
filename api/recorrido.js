@@ -3,6 +3,7 @@ import {interpretarOperativo} from '../lib/ia-operativa.js';
 import {enSimulacion,consulta} from '../lib/db.js';
 import {respuesta,errorJson,metodo,falla} from '../lib/http.js';
 import {conRepo} from '../lib/recorrido-db.js';
+import {ahoraWMS,conWMS,sincronizarWMS,leerWMS,liberarLoteTx,rechazarLoteTx,ID_LOTE} from '../lib/wms.js';
 import {iniciarCasoS15} from '../lib/caso-s15.js';
 import {iniciarCasoPC4} from '../lib/caso-pc4.js';
 import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte,finalizarAlmacen,recibirYFacturar,revisarIncidenciaPicking,registrarAnticipo,validarAbonoConEvidencia,intentarFacturar} from '../lib/recorrido.js';
@@ -49,12 +50,17 @@ async function atender(req,res){
     metodo(req,['GET','POST']);
     // Las tablas del recorrido se crean la primera vez que la simulación las usa (también en simulaciones ya abiertas).
     await consulta('SELECT public.demo_pc4_configurar($1::uuid)',[req.headers['x-demo-session']]);
+    const ahora=ahoraWMS(req.headers['x-demo-ahora']);
     if(req.method==='GET'){
+      // Almacén (WMS): sincroniza los lotes que llegaron de Producción (TRP) y devuelve inventario, ocupación y eventos.
+      if(req.query?.wms==='1')return respuesta(res,200,{ok:true,wms:await conWMS(async q=>{await sincronizarWMS(q,ahora);return leerWMS(q,ahora);})});
       if(req.query?.listar==='1'){
         const pedidos=await consulta('SELECT p.id_pedido,p.id_cliente,p.estado,p.total,p.creado_en,c.razon_social FROM pedidos p JOIN clientes c ON c.id_cliente=p.id_cliente WHERE p.estado<>\'ANULADO\' ORDER BY p.creado_en DESC,p.id_pedido');
         return respuesta(res,200,{ok:true,pedidos});
       }
       const pedido=id(req.query?.id_pedido,'Pedido');
+      // La posición real del lote (WMS) es la que lee el chat del operario.
+      if(!['pc3','pc4','s15-normal','s15-excepcion'].includes(req.headers['x-demo-scenario']))await conWMS(q=>sincronizarWMS(q,ahora));
       return respuesta(res,200,{ok:true,seguimiento:await conRepo(repo=>seguimiento(repo,pedido),{lectura:true})});
     }
     const accion=req.body?.accion;
@@ -68,7 +74,17 @@ async function atender(req,res){
       const caso=await iniciarCasoPC4();
       return respuesta(res,200,{ok:true,resultado:caso,seguimiento:await conRepo(repo=>seguimiento(repo,caso.id_pedido),{lectura:true})});
     }
+    // Calidad (OP-QM-01) decide sobre el lote completo: la persona pulsa el botón; el servidor fija actor y reloj.
+    if(accion==='wms_liberar_lote'||accion==='wms_rechazar_lote'){
+      const lote=String(req.body?.id_lote||'');if(!ID_LOTE.test(lote))falla('Lote inválido.');
+      const r=await conWMS(async q=>{await sincronizarWMS(q,ahora);
+        const resultado=accion==='wms_liberar_lote'?await liberarLoteTx(q,lote,ahora):await rechazarLoteTx(q,lote,req.body?.motivo,ahora);
+        return {resultado,wms:await leerWMS(q,ahora)};});
+      return respuesta(res,200,{ok:true,...r});
+    }
     if(!Object.hasOwn(acciones,accion))falla('Acción no reconocida.');
+    // Antes de cualquier acción del pedido, los lotes que ya llegaron de Producción existen en el almacén.
+    if(!['pc3','pc4','s15-normal','s15-excepcion'].includes(req.headers['x-demo-scenario']))await conWMS(q=>sincronizarWMS(q,ahora));
     const args=acciones[accion](req.body||{});
     // Venta normal exige autorización de Finanzas; las rutas históricas conservan sus pruebas.
     args.requiere_autorizacion=!['pc3','pc4','s15-normal','s15-excepcion'].includes(req.headers['x-demo-scenario']);

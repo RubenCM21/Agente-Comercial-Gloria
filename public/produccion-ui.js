@@ -1,13 +1,15 @@
 // Producción (PP-PI): OP desde su emisión hasta la entrega y recepción del lote en almacén.
 // La tabla es la vista principal; los documentos (OP, SEM, RFC, ICO, TRP) y el detalle se abren con sus botones.
 // Reloj operativo: fecha de la simulación + hora actual de Lima.
-import {LINEAS_OP,HORIZONTE_DIAS,aMin} from './produccion-plan.js?v=5';
+import {LINEAS_OP,HORIZONTE_DIAS,aMin} from './produccion-plan.js?v=6';
 import {documentosOP,materialesOP,BOM} from './produccion-docs.js?v=2';
 import {svgMaquina} from './maquinas-svg.js?v=1';
+import {ahoraSim} from './reloj-sim.js?v=1';
 
+// Reloj operativo compartido (reloj-sim): hora de Lima + fecha simulada + velocidad elegida en Almacén.
 export function ahoraOperativo(fecha){
-  const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
-  return `${fecha}T${p.hour==='24'?'00':p.hour}:${p.minute}:${p.second}`;
+  const a=ahoraSim();
+  return !fecha||a.slice(0,10)>=fecha?a:`${fecha}T${a.slice(11)}`;
 }
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const hms=iso=>{if(!iso)return '—';const t=String(iso).slice(11,19);return t.endsWith(':00')?t.slice(0,5):t;};
