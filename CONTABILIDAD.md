@@ -43,7 +43,7 @@ La pestaña **C · Contabilidad** de Finanzas muestra el balance de comprobació
 
 | Componente | Asiento | Tipo |
 |---|---|---|
-| Resto del portafolio (`BASE.ventas_mes`) | 10, 69, 63 / 70, 24 | PORTAFOLIO |
+| Resto del portafolio (`BASE.ventas_mes`) | 10, 69, 63 / 70, 42 (leche del portafolio por liquidar, para no dejar la 24 en negativo) | PORTAFOLIO |
 | Planilla, ventas y servicios generales (`FIJOS`) | 62 o 63 / 10 | GASTO_FIJO |
 | Depreciación | 68 / 39 | DEPRECIACION |
 | Intereses de capital de trabajo | 67 / 10 | FINANCIERO |
