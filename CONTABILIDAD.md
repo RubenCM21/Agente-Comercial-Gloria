@@ -53,7 +53,7 @@ La pestaña **C · Contabilidad** de Finanzas muestra el balance de comprobació
 
 **Proyección de caja** (`proyectarCaja`): parte del efectivo del libro y proyecta `caja_horizonte_dias` (30 por defecto; editable por la Jefatura de Finanzas junto con `caja_minima`) con cobros según vencimiento, pagos de CxP según vencimiento (lo vencido, el primer día), planilla, intereses y flujo neto del portafolio. Lo vencido por cobrar no se proyecta. Alerta si el saldo baja de la caja mínima.
 
-Límites conocidos: el estado de resultados del libro puede diferir levemente del P&L gerencial (redondeos y el costo devengado en 41/42); si se salta un mes completo sin consultar, sus devengos se cierran al volver a consultar; la caja del libro y la de Finanzas se concilian en pantalla y la diferencia se explica por lo devengado en 41/42.
+Límites conocidos: el estado de resultados del libro puede diferir levemente del P&L gerencial (redondeos y el costo devengado en 41/42); si se salta un mes completo sin consultar, sus devengos se cierran al volver a consultar; la caja del libro y la de Finanzas se concilian en pantalla (hoy coinciden al centavo; la caja gerencial ahora descuenta también los adelantos a proveedores que aún no tienen cuenta por pagar).
 
 ## Pendiente
 - Pago de lo devengado en 41/42 (MOD, CIF, WMS, TMS, mantenimiento) y baja de lotes rechazados o bloqueados.
