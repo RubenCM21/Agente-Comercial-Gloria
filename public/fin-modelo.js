@@ -172,7 +172,7 @@ export function mantenimientosEjecutados(per,ahora){
 }
 // ---------- Estado de Resultados Gerencial, caja, KPIs y presupuesto ----------
 // pedidos: [{eco, rec}] del periodo; abas: {cxp, pagos_cxp, compras_periodo}; ahora.
-export function finanzasGenerales({pedidos=[],cxc=[],cxp=[],pagosCxP=0,comprasPeriodo=0,inventarioValor=0},ahora){
+export function finanzasGenerales({pedidos=[],cxc=[],cxp=[],pagosCxP=0,pagosOperacion=0,comprasPeriodo=0,inventarioValor=0},ahora){
   const per=periodo(ahora),f=per.fraccion,mt=mantenimientoPeriodo(per,ahora);
   const ecos=pedidos.map(p=>p.eco).filter(e=>e&&e.base!=='PROYECTADO');
   const s=k=>r2(ecos.reduce((t,e)=>t+(typeof k==='function'?k(e):e[k]),0));
@@ -198,7 +198,7 @@ export function finanzasGenerales({pedidos=[],cxc=[],cxp=[],pagosCxP=0,comprasPe
     {k:'neta',t:'(=) UTILIDAD NETA DEL EJERCICIO',v:neta,total:true,pct:pct(neta,ventas),final:true}
   ];
   // Caja: saldo inicial + cobros − pagos CxP − gastos fijos prorrateados + flujo neto del resto del portafolio.
-  const cobros=r2(cxc.reduce((t,c)=>t+c.cobrado,0)),fijosCaja=r2(fijos.reduce((t,x)=>t+x.periodo,0)+finan),flujoBase=r2(ventasBase*(1-(1-BASE.margen_bruto-BASE.leche_pct)-BASE.logistica));
+  const cobros=r2(cxc.reduce((t,c)=>t+c.cobrado,0)),fijosCaja=r2(fijos.reduce((t,x)=>t+x.periodo,0)+finan+pagosOperacion),flujoBase=r2(ventasBase*(1-(1-BASE.margen_bruto-BASE.leche_pct)-BASE.logistica));
   const caja=r2(CAJA_INICIAL+cobros-pagosCxP-fijosCaja+flujoBase);
   const hoy=String(ahora).slice(0,10);
   const cxcPend=r2(cxc.reduce((t,c)=>t+c.saldo,0)),cxcVenc=r2(cxc.filter(c=>c.saldo>0&&c.vencimiento<hoy).reduce((t,c)=>t+c.saldo,0));

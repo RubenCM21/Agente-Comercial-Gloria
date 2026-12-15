@@ -182,6 +182,18 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
     const {proyectarCaja}=await import('../public/conta-modelo.js');
     const proy=proyectarCaja({saldo_cent:100000,hoy:'2026-12-15',horizonte:10,caja_minima_cent:50000,cxc:[{ref:'C1',vencimiento:'2026-12-17',saldo_cent:30000}],cxp:[{ref:'P1',vencimiento:'2026-12-20',saldo_cent:90000}],fijos_dia_cent:1000});
     assert.ok(proy.alerta&&proy.primer_dia_bajo_minimo==='2026-12-20'&&proy.dias.length===10);
+    // Pago de lo devengado: 41/42 de producción, pedidos y mantenimiento quedan en cero; las deudas con proveedores no se tocan.
+    const saldoDev=async cta=>(await con(async q=>q(`SELECT COALESCE(SUM(l.haber_cent-l.debe_cent),0)::float8 AS s FROM conta_linea l JOIN conta_asiento a ON a.id=l.id_asiento WHERE l.cuenta=$1 AND (a.evento LIKE 'PROD:%' OR a.evento LIKE 'PED:%' OR a.evento LIKE 'MTTO:%' OR a.evento LIKE 'LIQ%')`,[cta])))[0].s;
+    assert.equal(await saldoDev('41'),0);assert.equal(await saldoDev('42'),0);
+    const cj=await con(async q=>leerConta(q,FIN));assert.ok(cj.pagos_devengados_cent>0,'hubo pagos de devengados');assert.ok(cj.estados.flujo.cuadra);
+    assert.ok(cj.diario.every(a=>a.tipo!=='PAGO_DEVENGADO'||a.lineas.some(l=>l.cuenta==='10'&&l.haber_cent>0)));
+    // Baja de lote bloqueado por Calidad: sale del inventario (65 / 21) una sola vez.
+    await cn.query(`CREATE TABLE stock_lotes(id_lote text,id_producto text,cajas int,calidad text,documentos jsonb)`);
+    await cn.query(`INSERT INTO stock_lotes VALUES('LOT-T1','PRD-002',100,'BLOQUEADO',$1)`,[JSON.stringify([{tipo:'NC',fecha:MAS(24*3)}])]);
+    await con(async q=>contabilizar(q,FIN));
+    const baja=(await con(async q=>leerConta(q,FIN,{limite:900}))).diario.filter(a=>a.evento==='BAJA:LOT-T1');
+    assert.equal(baja.length,1);assert.ok(baja[0].lineas.some(l=>l.cuenta==='65'&&l.debe_cent>0)&&baja[0].lineas.some(l=>l.cuenta==='21'&&l.haber_cent>0));
+    assert.equal(await con(async q=>contabilizar(q,FIN)),0,'la baja no se repite');
     // Caja baja: el agente no paga a ciegas.
     caja=0;
     const sinCaja=await A({accion:'abas_proponer_lote'},MAS(24*21));

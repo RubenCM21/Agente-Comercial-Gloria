@@ -139,7 +139,7 @@ export function cambiosPatrimonio(lineas,{inicio,ahora}){
 }
 // Flujo de efectivo por el método directo: cada movimiento de la cuenta 10 se clasifica por el tipo de asiento que lo originó.
 const CLASE_FLUJO={COBRO:['operacion','Cobros a clientes'],PAGO:['operacion','Pagos a proveedores'],PORTAFOLIO:['operacion','Resto del portafolio (cobros menos pagos operativos)'],
-  GASTO_FIJO:['operacion','Planilla, ventas y gastos generales'],FINANCIERO:['financiamiento','Intereses pagados']};
+  GASTO_FIJO:['operacion','Planilla, ventas y gastos generales'],PAGO_DEVENGADO:['operacion','Mano de obra, servicios y mantenimiento de la operación'],FINANCIERO:['financiamiento','Intereses pagados']};
 export function flujoEfectivo(lineas,{inicio,ahora}){
   const caja=ls=>sumaC(ls,'10',dh),ini=caja(lineas.filter(l=>l.fecha_sim<inicio));
   const mov=lineas.filter(l=>l.cuenta==='10'&&l.fecha_sim>=inicio&&l.fecha_sim<=ahora);

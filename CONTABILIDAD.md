@@ -35,8 +35,8 @@ La pestaña **C · Contabilidad** de Finanzas muestra el balance de comprobació
 - **Producción:** el producto terminado entra con MD + MOD + CIF. Los materiales salen de 24/25; MOD y CIF se devengan (41/42) y se absorben con la **79**, que neutraliza ese gasto en resultados para que el costo vaya al inventario y llegue a 69 al vender.
 - **Por pedido (costo de ventas, merma, WMS, TMS):** los importes salen de `economiaPedido`, la misma fuente del P&L. Se contabilizan **por diferencia** con lo ya registrado: si el devengado sube se agrega un asiento; si baja, un contra-asiento. Es idempotente y nunca edita asientos anteriores. Se ejecuta tras cada acción del pedido y en cada lectura de Finanzas; la hora del asiento es la del registro.
 - **Mantenimiento:** la suma de OT ejecutadas coincide con el costo de mantenimiento del P&L de Finanzas.
-- **Devengado, no pagado:** MOD, CIF, almacén, transporte y mantenimiento quedan en 41/42 (por pagar). Todavía no hay asiento de su pago, y la caja de Finanzas tampoco los resta.
-- No se da de baja el producto de un lote bloqueado o rechazado por Calidad (queda en 21).
+- **Devengado y pagado:** MOD, CIF, almacén, transporte y mantenimiento se devengan en 41/42 y se liquidan al devengarse (`LIQ41`/`LIQ42`, tipo PAGO_DEVENGADO, Dr 41/42 / Cr 10), igual que la planilla; la caja de Finanzas también los descuenta. Las deudas con proveedores (compras y leche) no entran: salen por Cuentas por Pagar.
+- **Baja de lotes:** un lote producido en la simulación que Calidad bloquea (NC) se da de baja a costo estándar (`BAJA:<lote>`, Dr 65 / Cr 21), una sola vez. Si el mismo producto además tuviera merma por pedido, podrían sumarse ambas pérdidas.
 
 ## Fase 3 · Devengos mensuales, estados financieros y proyección de caja
 **Devengos del periodo** (`contabilizarPeriodo`, eventos `PER:<AAAA-MM>:<componente>`): se prorratean con el reloj simulado igual que el P&L gerencial (fracción del mes transcurrida) y se ajustan por diferencia, así que son idempotentes. Al pasar de mes, el mes anterior se cierra al 100 %.
@@ -56,7 +56,7 @@ La pestaña **C · Contabilidad** de Finanzas muestra el balance de comprobació
 Límites conocidos: el estado de resultados del libro puede diferir levemente del P&L gerencial (redondeos y el costo devengado en 41/42); si se salta un mes completo sin consultar, sus devengos se cierran al volver a consultar; la caja del libro y la de Finanzas se concilian en pantalla (hoy coinciden al centavo; la caja gerencial ahora descuenta también los adelantos a proveedores que aún no tienen cuenta por pagar).
 
 ## Pendiente
-- Pago de lo devengado en 41/42 (MOD, CIF, WMS, TMS, mantenimiento) y baja de lotes rechazados o bloqueados.
+- Pago diferido (con plazo) de los costos devengados y la baja parcial de un lote cuando solo parte de sus cajas se bloquea.
 - Los saldos de apertura son supuestos de la demo (`BASE` en `public/fin-modelo.js`); el activo fijo neto es la cifra que cuadra el asiento.
 
 ## Pruebas
