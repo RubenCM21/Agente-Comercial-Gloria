@@ -6,6 +6,7 @@ import {conRepo} from '../lib/recorrido-db.js';
 import {ahoraWMS,conWMS,sincronizarWMS,leerWMS,liberarLoteTx,rechazarLoteTx,ID_LOTE} from '../lib/wms.js';
 import {TABLAS_SIM} from '../lib/recorrido-db.js';
 import {contabilizarEnSesion} from '../lib/contabilidad.js';
+import {economiaPedido} from '../public/fin-modelo.js';
 import {prepararAbas,sincronizarAbas,leerAbas,accionAbas,chatAbas,anotarBotonAbas} from '../lib/abastecimiento.js';
 import {relojActual} from '../lib/reloj-ctx.js';
 import {leerFinanzas,chatFinanzas,anotarBotonFin} from '../lib/finanzas.js';
@@ -164,7 +165,7 @@ async function atender(req,res){
     if(BOTON_FIN[accion]){const r=resultado.resultado||{};const txt=r.bloqueado?'⛔ '+r.mensaje:r.factura?`✅ Factura ${r.factura.numero} por S/ ${Number(r.factura.total).toFixed(2)} registrada.`:r.duplicado?'Ese abono ya estaba registrado.':accion==='conciliar'?`✅ Conciliación: ${String(r.estado||'').replaceAll('_',' ').toLowerCase()}.`:'✅ Operación registrada.';
       await anotarBotonFin(BOTON_FIN[accion](req.body||{})+` · pedido #${String(args.id_pedido).slice(0,8).toUpperCase()}`,txt,args.id_pedido,ahora).catch(()=>{});}
     // Todo movimiento deja su asiento contable (si falla, la próxima lectura de Finanzas lo reintenta).
-    if(!['pc3','pc4','s15-normal','s15-excepcion'].includes(req.headers['x-demo-scenario']))await contabilizarEnSesion(ahora,req.headers['x-demo-session']);
+    if(!['pc3','pc4','s15-normal','s15-excepcion'].includes(req.headers['x-demo-scenario']))await contabilizarEnSesion(ahora,req.headers['x-demo-session'],{pedidos:resultado.seguimiento?.pedido?[{id_pedido:resultado.seguimiento.pedido.id_pedido,eco:economiaPedido(resultado.seguimiento)}]:[]});
     respuesta(res,200,{ok:true,...resultado});
   }catch(err){errorJson(res,err);}
 }

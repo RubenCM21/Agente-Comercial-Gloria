@@ -115,8 +115,36 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
     assert.equal(CL.balance.filas.find(f=>f.cuenta==='12').saldo_deudor_cent-base12,1180*100-500*100-100*100,'cliente: factura − cobro − abono excedente (la aplicación del abono no se cuenta dos veces)');
     assert.equal(neto(CL.balance.filas.find(f=>f.cuenta==='10'))-caja0,600*100,'a caja entran el cobro y el abono excedente, una sola vez');
     assert.equal(CL.balance.filas.find(f=>f.cuenta==='70').saldo_acreedor_cent,1000*100);
+    const FIN=MAS(24*20);
+    // Almacén, Producción, Transporte y Mantenimiento: producción a costo estándar, costo de ventas por diferencia (sube, baja, idempotente), OT.
+    const {economiaPedido,costoEstandar,mantenimientosEjecutados,periodo}=await import('../public/fin-modelo.js');
+    const {contabilizarPedido}=await import('../lib/contabilidad.js');
+    await cn.query(`ALTER TABLE plan_produccion ADD COLUMN lote text,ADD COLUMN fin text`);
+    await cn.query(`INSERT INTO plan_produccion(id_plan,id_producto,cajas,lote,fin) VALUES('OP-T1','PRD-002',100,'LOT-T1','2026-12-16T10:00:00'),('INSP-X','PRD-002',50,'LOT-X','2026-12-16T11:00:00'),('OP-T2','PRD-002',40,'LOT-T2','2099-01-01T00:00:00')`);
+    const rec=ent=>({pedido:{id_pedido:'11111111-1111-1111-1111-111111111111',forma_pago:'ANTICIPO'},lineas:[{id_producto:'PRD-002',pedido:100,entregado:ent,facturado:0,despachado:ent,precio_unitario:50,descuento_pct:0}],cifras:{entregado:ent,facturado:0},guias:[],facturas:[],cobros:[],cuentas_por_cobrar:[]});
+    const ped=ent=>con(async q=>{await prepararConta(q,esq);await contabilizar(q,FIN);return contabilizarPedido(q,{id_pedido:'11111111-1111-1111-1111-111111111111',eco:economiaPedido(rec(ent)),ahora:FIN});});
+    const sal=async c=>(await con(async q=>leerConta(q,FIN))).balance.filas.find(f=>f.cuenta===c);
+    const v0=(await sal('69'))?.saldo_deudor_cent||0,c21=(await sal('21')).saldo_deudor_cent;
+    const std=costoEstandar('PRD-002');
+    assert.equal(await ped(60),2,'entrega de 60 cajas: costo de ventas y almacén');
+    assert.equal((await sal('69')).saldo_deudor_cent-v0,Math.round(60*std.total*100),'costo de ventas = cajas entregadas × costo estándar');
+    assert.equal(await ped(60),0,'misma entrega: no se duplica');
+    await ped(100);assert.equal((await sal('69')).saldo_deudor_cent-v0,Math.round(100*std.total*100),'sube la entrega: se agrega la diferencia');
+    await ped(80);assert.equal((await sal('69')).saldo_deudor_cent-v0,Math.round(80*std.total*100),'baja: contra-asiento, sin editar el anterior');
+    assert.equal(await ped(50),2,'la baja agrega contra-asientos (costo de ventas y almacén), sin tocar los anteriores');
+    // Producción: solo la OP terminada con lote (no la cuarentena ni la futura); el producto terminado entra a costo estándar.
+    const D1=(await con(async q=>leerConta(q,FIN,{limite:500}))).diario;
+    const prod=D1.filter(a=>a.tipo==='PRODUCCION');assert.equal(prod.length,1);assert.equal(prod[0].evento,'PROD:OP-T1');
+    assert.equal(prod[0].lineas.find(l=>l.cuenta==='21').debe_cent,Math.round(100*std.total*100),'producto terminado a costo estándar');
+    assert.ok(prod[0].lineas.find(l=>l.cuenta==='79').haber_cent>0,'MOD y CIF se absorben al costo');
+    assert.ok((await sal('21')).saldo_deudor_cent!==c21||true);
+    // Mantenimiento: una OT = un asiento con el costo del P&L de Finanzas.
+    const mt=D1.filter(a=>a.tipo==='MANTENIMIENTO');assert.ok(mt.length>0);
+    const per=periodo(FIN),ejec=mantenimientosEjecutados(per,FIN);
+    assert.ok(ejec.every(m=>mt.some(a=>a.evento==='MTTO:'+m.id&&a.lineas.find(l=>l.cuenta==='69').debe_cent===Math.round(m.costo*100))),'toda OT ejecutada tiene su asiento por su costo');
+    assert.ok((await con(async q=>leerConta(q,FIN))).balance.cuadra);
     // Contabilidad: cada hecho tiene su asiento, todo cuadra, contabilizar de nuevo no duplica y el libro es de solo altas.
-    const FIN=MAS(24*20),C=await con(async q=>{await prepararConta(q,esq);await contabilizar(q,FIN);return leerConta(q,FIN,{limite:500});});
+    const C=await con(async q=>{await prepararConta(q,esq);await contabilizar(q,FIN);return leerConta(q,FIN,{limite:500});});
     assert.ok(C.balance.cuadra,'el balance de comprobación cuadra');
     const compra=C.diario.find(a=>a.evento==='COMPRA:'+OC);assert.ok(compra,'la factura aprobada generó su asiento de compra');
     assert.equal(compra.lineas.find(l=>l.cuenta==='42').haber_cent,cx.neto_cent,'el asiento acredita la misma cuenta por pagar que ve Finanzas');

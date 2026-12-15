@@ -1,7 +1,7 @@
 // Modelo contable: partida doble, plan de 2 dígitos, asientos por evento y balance de comprobación.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PLAN,validarAsiento,asientoVenta,asientoCobro,asientoCompra,asientoLiquidacionLeche,asientoPagoProveedor,asientoApertura,balanceComprobacion,libroMayor} from '../public/conta-modelo.js';
+import {PLAN,validarAsiento,asientoVenta,asientoCobro,asientoCompra,asientoLiquidacionLeche,asientoPagoProveedor,asientoApertura,balanceComprobacion,libroMayor,asientoProduccion,asientoCostoVenta,asientoMerma,asientoServicio,reverso} from '../public/conta-modelo.js';
 
 test('Plan de cuentas: todas las cuentas son de 2 dígitos y no se repiten',()=>{
   assert.ok(PLAN.every(p=>/^\d{2}$/.test(p.c)));assert.equal(new Set(PLAN.map(p=>p.c)).size,PLAN.length);
@@ -19,6 +19,14 @@ test('Asientos por evento cuadran (venta, cobro, compra con y sin IGV, pago, ape
     asientoCompra({cuenta_inventario:'24',base:5000,igv:0,total:5000}),asientoLiquidacionLeche({total:4050000}),asientoPagoProveedor({monto:777}),
     asientoApertura({caja:45000000,cxc:900000000,inventario:500000000,deuda:600000000,cxp:450000000,patrimonio:4500000000})])assert.ok(validarAsiento(l));
   assert.throws(()=>asientoApertura({caja:1e12,cxc:0,inventario:0,deuda:0,cxp:0,patrimonio:1}),/negativo/);
+});
+test('Asientos de producción, costo de ventas, merma, servicios y reverso cuadran',()=>{
+  const prod=asientoProduccion({md_leche:4100,md_otros:900,mod:300,cif:700});
+  assert.ok(validarAsiento(prod));
+  assert.equal(prod.find(l=>l.cuenta==='21').debe_cent,6000);assert.equal(prod.find(l=>l.cuenta==='79').haber_cent,1000,'MOD+CIF se absorben');
+  const b=balanceComprobacion(prod);assert.equal(b.filas.filter(f=>['62','63','79'].includes(f.cuenta)).reduce((s,f)=>s+f.saldo_deudor_cent-f.saldo_acreedor_cent,0),0,'el gasto de MOD/CIF queda neutralizado por la 79');
+  for(const l of [asientoCostoVenta({monto:500}),asientoMerma({monto:50}),asientoServicio({monto:70}),asientoServicio({monto:70,gasto:'69'}),reverso(asientoCostoVenta({monto:500}))])assert.ok(validarAsiento(l));
+  assert.equal(reverso(asientoCostoVenta({monto:500})).find(l=>l.cuenta==='21').debe_cent,500);
 });
 test('Balance de comprobación y mayor: venta, cobro parcial y pago',()=>{
   const l=[...asientoVenta({subtotal:1000,igv:180,total:1180}),...asientoCobro({monto:500}),...asientoCompra({cuenta_inventario:'25',base:100,igv:18,total:118}),...asientoPagoProveedor({monto:118})];

@@ -53,6 +53,18 @@ export const asientoAbonoExcedente=({monto})=>[D('10',monto,'Ingreso a caja/banc
 export const asientoCompra=({cuenta_inventario,base,igv,total})=>sin0([D(cuenta_inventario,base,'Insumo recibido conforme'),D('40',igv,'IGV crédito fiscal'),H('42',total,'Cuenta por pagar al proveedor')]);
 export const asientoLiquidacionLeche=({total})=>[D('24',total,'Leche cruda recibida (exonerada de IGV)'),H('42',total,'Liquidación por pagar al CAL')];
 export const asientoPagoProveedor=({monto})=>[D('42',monto,'Cancela cuenta por pagar'),H('10',monto,'Salida de caja/banco')];
+// ---------- Almacén, Producción, Transporte y Mantenimiento ----------
+// Producción terminada a costo estándar: el producto terminado (21) entra con MD + MOD + CIF. Los materiales salen de 24/25; la mano de obra y los
+// costos indirectos se devengan (41/42) en sus cuentas de gasto (62/63) y se absorben al costo con la 79, que neutraliza ese gasto en resultados.
+export function asientoProduccion({md_leche,md_otros,mod,cif}){
+  return sin0([D('21',md_leche+md_otros+mod+cif,'Producto terminado a costo estándar'),D('62',mod,'Mano de obra directa del lote'),D('63',cif,'Costos indirectos de fabricación del lote'),
+    H('24',md_leche,'Leche cruda consumida'),H('25',md_otros,'Envases, cajas y aditivos consumidos'),H('41',mod,'Mano de obra devengada'),H('42',cif,'Costos indirectos devengados'),H('79',mod+cif,'Absorción de MOD y CIF al costo')]);
+}
+// Devengos (importes positivos) y sus reversos (cuando el devengado baja se corrige con un contra-asiento, nunca editando).
+export const asientoCostoVenta=({monto})=>[D('69',monto,'Costo de ventas a costo estándar'),H('21',monto,'Salida de producto terminado')];
+export const asientoMerma=({monto})=>[D('65',monto,'Merma de producto rechazado'),H('21',monto,'Baja de producto terminado')];
+export const asientoServicio=({monto,gasto='63'})=>[D(gasto,monto,'Servicio devengado'),H('42',monto,'Por pagar a terceros')];
+export const reverso=lineas=>lineas.map(l=>({...l,debe_cent:l.haber_cent,haber_cent:l.debe_cent}));
 export function asientoApertura({caja,cxc,inventario,deuda,cxp,patrimonio}){
   const pasivo=deuda+cxp+patrimonio,activoCirc=caja+cxc+inventario,activoFijo=pasivo-activoCirc;
   if(activoFijo<0)throw new Error('Los saldos de apertura no cuadran: el activo fijo neto resultaría negativo.');

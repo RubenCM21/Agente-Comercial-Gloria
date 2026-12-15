@@ -164,6 +164,12 @@ export function mantenimientoPeriodo(per,ahora=null){
     detalle:ejec.slice(-6).map(e=>({id:e.id,equipo:e.equipo,frecuencia:e.frecuencia,costo:costo(e)}))};
 }
 
+// OT de mantenimiento ya ejecutadas en el periodo (una por evento) con su costo: base de sus asientos contables.
+export function mantenimientosEjecutados(per,ahora){
+  const hasta=String(ahora).slice(0,19);
+  return mantenimientos(per.inicio.slice(0,10),hasta.slice(0,10)).filter(e=>e.fin_tecnico<=hasta)
+    .map(e=>({id:e.id,equipo:e.equipo,frecuencia:e.frecuencia,fin_tecnico:e.fin_tecnico,costo:r2(e.mtto_min*(e.frecuencia==='Mensual'?MTTO_MENSUAL/MIN_MEN:MTTO_SEMANAL/MIN_SEM))}));
+}
 // ---------- Estado de Resultados Gerencial, caja, KPIs y presupuesto ----------
 // pedidos: [{eco, rec}] del periodo; abas: {cxp, pagos_cxp, compras_periodo}; ahora.
 export function finanzasGenerales({pedidos=[],cxc=[],cxp=[],pagosCxP=0,comprasPeriodo=0,inventarioValor=0},ahora){
