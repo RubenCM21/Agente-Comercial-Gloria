@@ -1,7 +1,7 @@
 // Modelo contable: partida doble, plan de 2 dígitos, asientos por evento y balance de comprobación.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PLAN,validarAsiento,asientoVenta,asientoCobro,asientoCompra,asientoLiquidacionLeche,asientoPagoProveedor,asientoApertura,balanceComprobacion,libroMayor,asientoProduccion,asientoCostoVenta,asientoMerma,asientoServicio,reverso} from '../public/conta-modelo.js';
+import {PLAN,validarAsiento,asientoVenta,asientoCobro,asientoCompra,asientoLiquidacionLeche,asientoPagoProveedor,asientoApertura,balanceComprobacion,libroMayor,asientoProduccion,asientoCostoVenta,asientoMerma,asientoServicio,reverso,estadosFinancieros,proyectarCaja} from '../public/conta-modelo.js';
 
 test('Plan de cuentas: todas las cuentas son de 2 dígitos y no se repiten',()=>{
   assert.ok(PLAN.every(p=>/^\d{2}$/.test(p.c)));assert.equal(new Set(PLAN.map(p=>p.c)).size,PLAN.length);
@@ -34,4 +34,23 @@ test('Balance de comprobación y mayor: venta, cobro parcial y pago',()=>{
   assert.ok(b.cuadra);assert.equal(b.filas.find(f=>f.cuenta==='12').saldo_deudor_cent,680);assert.equal(b.filas.find(f=>f.cuenta==='42').saldo_acreedor_cent,0);
   assert.equal(b.filas.find(f=>f.cuenta==='10').saldo_deudor_cent,500-118);assert.equal(b.filas.find(f=>f.cuenta==='70').saldo_acreedor_cent,1000);
   assert.deepEqual(libroMayor(l,'12').map(x=>x.saldo_cent),[1180,680]);
+});
+
+test('Estados financieros derivados del libro: cuadran y concilian entre sí',()=>{
+  const L=[];let n=0;const as=(f,tipo,ls)=>{validarAsiento(ls);for(const l of ls)L.push({fecha_sim:f,tipo,debe_cent:0,haber_cent:0,...l});n++;};
+  as('2026-01-01T00:00:00','APERTURA',asientoApertura({caja:100000,cxc:50000,inventario:20000,deuda:0,cxp:30000,patrimonio:210000}));
+  as('2026-02-03T10:00:00','VENTA',asientoVenta({subtotal:100000,igv:18000,total:118000}));
+  as('2026-02-04T10:00:00','COBRO',asientoCobro({monto:118000}));
+  as('2026-02-05T10:00:00','GASTO_FIJO',[{cuenta:'62',debe_cent:20000},{cuenta:'10',haber_cent:20000}]);
+  as('2026-02-06T10:00:00','DEPRECIACION',[{cuenta:'68',debe_cent:5000},{cuenta:'39',haber_cent:5000}]);
+  as('2026-02-07T10:00:00','IMPUESTO',[{cuenta:'88',debe_cent:1000},{cuenta:'40',haber_cent:1000}]);
+  const E=estadosFinancieros(L,{inicio:'2026-02-01T00:00:00',ahora:'2026-02-28T23:59:59'});
+  assert.equal(E.resultados.ventas,100000);assert.equal(E.resultados.neta,100000-20000-5000-1000);
+  assert.ok(E.balance.cuadra,'activo = pasivo + patrimonio');assert.ok(E.flujo.cuadra);assert.ok(E.patrimonio.cuadra);
+  assert.equal(E.flujo.total_operacion,118000-20000);
+});
+test('Proyección de caja: usa vencimientos, trata lo vencido por pagar el primer día y alerta bajo la mínima',()=>{
+  const p=proyectarCaja({saldo_cent:100000,hoy:'2026-12-15',horizonte:7,caja_minima_cent:20000,cxc:[{ref:'A',vencimiento:'2026-12-16',saldo_cent:10000},{ref:'V',vencimiento:'2026-12-01',saldo_cent:99999}],cxp:[{ref:'P',vencimiento:'2026-12-01',saldo_cent:70000},{ref:'Q',vencimiento:'2026-12-19',saldo_cent:30000}],fijos_dia_cent:1000});
+  assert.equal(p.dias[0].salidas_cent,71000);assert.equal(p.vencido_por_cobrar_cent,99999);
+  assert.ok(p.alerta);assert.equal(p.minimo.saldo_cent,p.dias.reduce((m,d)=>Math.min(m,d.saldo_cent),Infinity));
 });

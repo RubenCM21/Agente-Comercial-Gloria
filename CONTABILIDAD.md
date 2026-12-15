@@ -38,9 +38,25 @@ La pestaña **C · Contabilidad** de Finanzas muestra el balance de comprobació
 - **Devengado, no pagado:** MOD, CIF, almacén, transporte y mantenimiento quedan en 41/42 (por pagar). Todavía no hay asiento de su pago, y la caja de Finanzas tampoco los resta.
 - No se da de baja el producto de un lote bloqueado o rechazado por Calidad (queda en 21).
 
-## Pendiente (fases siguientes)
-- Planilla y gastos fijos, depreciación (68/39), intereses (67), impuesto a la renta (88/40), el pago de lo devengado y el asiento mensual del resto del portafolio. Hasta entonces la caja del libro **no coincide** con la caja de Finanzas, que suma ese portafolio.
-- Estado de resultados, balance general, flujo de efectivo, cambios en el patrimonio y proyección de caja, derivados de los asientos.
+## Fase 3 · Devengos mensuales, estados financieros y proyección de caja
+**Devengos del periodo** (`contabilizarPeriodo`, eventos `PER:<AAAA-MM>:<componente>`): se prorratean con el reloj simulado igual que el P&L gerencial (fracción del mes transcurrida) y se ajustan por diferencia, así que son idempotentes. Al pasar de mes, el mes anterior se cierra al 100 %.
+
+| Componente | Asiento | Tipo |
+|---|---|---|
+| Resto del portafolio (`BASE.ventas_mes`) | 10, 69, 63 / 70, 24 | PORTAFOLIO |
+| Planilla, ventas y servicios generales (`FIJOS`) | 62 o 63 / 10 | GASTO_FIJO |
+| Depreciación | 68 / 39 | DEPRECIACION |
+| Intereses de capital de trabajo | 67 / 10 | FINANCIERO |
+| Impuesto a la renta (29,5 % de la utilidad antes de impuestos del libro; 0 si hay pérdida) | 88 / 40 | IMPUESTO |
+
+**Estados financieros** (`public/conta-modelo.js`, puros; se muestran en Finanzas → «C · Contabilidad»): estado de resultados, balance general, flujo de efectivo (método directo, clasificado por tipo de asiento) y cambios en el patrimonio. Se derivan solo de los asientos y cada uno trae su verificación (`cuadra`): activo = pasivo + patrimonio, el flujo concilia con la cuenta 10 y el patrimonio concilia con el balance.
+
+**Proyección de caja** (`proyectarCaja`): parte del efectivo del libro y proyecta `caja_horizonte_dias` (30 por defecto; editable por la Jefatura de Finanzas junto con `caja_minima`) con cobros según vencimiento, pagos de CxP según vencimiento (lo vencido, el primer día), planilla, intereses y flujo neto del portafolio. Lo vencido por cobrar no se proyecta. Alerta si el saldo baja de la caja mínima.
+
+Límites conocidos: el estado de resultados del libro puede diferir levemente del P&L gerencial (redondeos y el costo devengado en 41/42); si se salta un mes completo sin consultar, sus devengos se cierran al volver a consultar; la caja del libro y la de Finanzas se concilian en pantalla y la diferencia se explica por lo devengado en 41/42.
+
+## Pendiente
+- Pago de lo devengado en 41/42 (MOD, CIF, WMS, TMS, mantenimiento) y baja de lotes rechazados o bloqueados.
 - Los saldos de apertura son supuestos de la demo (`BASE` en `public/fin-modelo.js`); el activo fijo neto es la cifra que cuadra el asiento.
 
 ## Pruebas

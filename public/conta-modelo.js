@@ -86,3 +86,91 @@ export function libroMayor(lineas,cuenta){
   let saldo=0;
   return lineas.filter(l=>l.cuenta===cuenta).map(l=>{saldo+=Number(l.debe_cent||0)-Number(l.haber_cent||0);return {...l,saldo_cent:saldo};});
 }
+
+// ================= Estados financieros derivados del libro =================
+// lineas: [{cuenta,debe_cent,haber_cent,fecha_sim,tipo}] visibles a la hora consultada (la apertura está fechada antes de todo periodo).
+// Los importes siguen en céntimos. El resultado del ejercicio es el del periodo (mes); lo de periodos anteriores pasa a resultados acumulados.
+const CUENTAS_RESULTADO=['62','63','65','67','68','69','70','79','88'];
+const sumaC=(ls,c,f)=>ls.filter(l=>l.cuenta===c).reduce((s,l)=>s+f(l),0);
+const dh=l=>Number(l.debe_cent||0)-Number(l.haber_cent||0);   // saldo deudor
+const hd=l=>Number(l.haber_cent||0)-Number(l.debe_cent||0);   // saldo acreedor
+export function estadoResultados(lineas,{inicio,ahora}){
+  const p=lineas.filter(l=>l.fecha_sim>=inicio&&l.fecha_sim<=ahora);
+  const ventas=sumaC(p,'70',hd),costo=sumaC(p,'69',dh),ub=ventas-costo;
+  const g62=sumaC(p,'62',dh),g63=sumaC(p,'63',dh),g65=sumaC(p,'65',dh),a79=sumaC(p,'79',hd),opex=g62+g63+g65-a79;
+  const ebitda=ub-opex,dep=sumaC(p,'68',dh),fin=sumaC(p,'67',dh),uai=ebitda-dep-fin,ir=sumaC(p,'88',dh),neta=uai-ir;
+  return {filas:[
+    {k:'ventas',t:'(+) Ventas netas (sin IGV)',v:ventas,cuentas:'70'},{k:'costo',t:'(−) Costo de ventas',v:-costo,cuentas:'69'},{k:'ub',t:'(=) UTILIDAD BRUTA',v:ub,total:true},
+    {k:'opex',t:'(−) Gastos operativos (personal, servicios y otros, netos de lo absorbido al costo)',v:-opex,cuentas:'62 + 63 + 65 − 79',det:[['62 Gastos de personal',-g62],['63 Servicios prestados por terceros',-g63],['65 Otros gastos de gestión',-g65],['79 Cargas imputables a costos (absorbido en inventario)',a79]]},
+    {k:'ebitda',t:'(=) EBITDA',v:ebitda,total:true},{k:'dep',t:'(−) Depreciación',v:-dep,cuentas:'68'},{k:'fin',t:'(−) Gastos financieros',v:-fin,cuentas:'67'},
+    {k:'uai',t:'(=) UTILIDAD ANTES DE IMPUESTOS',v:uai,total:true},{k:'ir',t:'(−) Impuesto a la renta',v:-ir,cuentas:'88'},{k:'neta',t:'(=) UTILIDAD NETA DEL PERIODO',v:neta,total:true,final:true}],
+    ventas,ub,ebitda,uai,neta};
+}
+export function balanceGeneral(lineas,{inicio,ahora}){
+  const ls=lineas.filter(l=>l.fecha_sim<=ahora);
+  const saldo=c=>sumaC(ls,c,dh);
+  const resPeriodo=estadoResultados(ls,{inicio,ahora}).neta;
+  const resAnterior=-CUENTAS_RESULTADO.reduce((s,c)=>s+sumaC(ls.filter(l=>l.fecha_sim<inicio),c,dh),0);
+  const act=[],pas=[],item=(c,s,nombre)=>({cuenta:c,nombre:nombre||CUENTA[c].n,v:Math.abs(s)});
+  // Una cuenta se presenta según el signo real de su saldo (p. ej. IGV a favor o anticipos a proveedores van al activo; un sobregiro, al pasivo).
+  for(const c of ['10','12','21','24','25','40','41','42','45']){
+    const s=saldo(c);if(!s)continue;
+    const delActivo=CUENTA[c].t==='A';
+    if(s>0)act.push(item(c,s,delActivo?null:CUENTA[c].n+' (saldo a favor)'));else pas.push(item(c,s,delActivo?CUENTA[c].n+' (saldo acreedor)':null));
+  }
+  const fijo=saldo('33'),depAc=saldo('39');
+  const corriente=act.reduce((s,x)=>s+x.v,0),pasivo=pas.reduce((s,x)=>s+x.v,0);
+  const noCorr=[{cuenta:'33',nombre:CUENTA['33'].n,v:fijo},{cuenta:'39',nombre:CUENTA['39'].n,v:depAc}].filter(x=>x.v);
+  const noCorrTotal=fijo+depAc;
+  const capital=-saldo('50'),acum=-saldo('59')+resAnterior;
+  const patr=[{cuenta:'50',nombre:CUENTA['50'].n,v:capital},{cuenta:'59',nombre:'Resultados acumulados (periodos anteriores)',v:acum},{cuenta:'89',nombre:'Resultado del periodo',v:resPeriodo}];
+  const patrimonio=capital+acum+resPeriodo,activo=corriente+noCorrTotal;
+  return {activo_corriente:act,activo_no_corriente:noCorr,pasivo_corriente:pas,patrimonio:patr,total_activo_corriente:corriente,total_activo_no_corriente:noCorrTotal,total_activo:activo,total_pasivo:pasivo,total_patrimonio:patrimonio,cuadra:activo===pasivo+patrimonio};
+}
+export function cambiosPatrimonio(lineas,{inicio,ahora}){
+  const antes=lineas.filter(l=>l.fecha_sim<inicio),p=lineas.filter(l=>l.fecha_sim>=inicio&&l.fecha_sim<=ahora);
+  const capIni=-sumaC(antes,'50',dh),acumIni=-sumaC(antes,'59',dh)-CUENTAS_RESULTADO.reduce((s,c)=>s+sumaC(antes,c,dh),0);
+  const aportes=-sumaC(p,'50',dh),otros=-sumaC(p,'59',dh),res=estadoResultados(lineas,{inicio,ahora}).neta;
+  const fila=(t,cap,acum,rp)=>({t,capital:cap,acumulados:acum,resultado:rp,total:cap+acum+rp});
+  const ini=fila('Saldo al inicio del periodo',capIni,acumIni,0),mov=[fila('Aportes de capital',aportes,0,0),fila('Distribuciones y otros ajustes',0,otros,0),fila('Resultado del periodo',0,0,res)];
+  const fin=fila('Saldo al cierre',capIni+aportes,acumIni+otros,res);
+  return {filas:[ini,...mov,fin],total_inicial:ini.total,total_final:fin.total,
+    cuadra:fin.total===balanceGeneral(lineas,{inicio,ahora}).total_patrimonio};
+}
+// Flujo de efectivo por el método directo: cada movimiento de la cuenta 10 se clasifica por el tipo de asiento que lo originó.
+const CLASE_FLUJO={COBRO:['operacion','Cobros a clientes'],PAGO:['operacion','Pagos a proveedores'],PORTAFOLIO:['operacion','Resto del portafolio (cobros menos pagos operativos)'],
+  GASTO_FIJO:['operacion','Planilla, ventas y gastos generales'],FINANCIERO:['financiamiento','Intereses pagados']};
+export function flujoEfectivo(lineas,{inicio,ahora}){
+  const caja=ls=>sumaC(ls,'10',dh),ini=caja(lineas.filter(l=>l.fecha_sim<inicio));
+  const mov=lineas.filter(l=>l.cuenta==='10'&&l.fecha_sim>=inicio&&l.fecha_sim<=ahora);
+  const grupos={operacion:new Map(),inversion:new Map(),financiamiento:new Map()};
+  for(const l of mov){const [g,t]=CLASE_FLUJO[l.tipo]||['operacion','Otros movimientos de caja'];grupos[g].set(t,(grupos[g].get(t)||0)+dh(l));}
+  const lista=g=>[...grupos[g]].map(([t,v])=>({t,v}));
+  const tot=g=>lista(g).reduce((s,x)=>s+x.v,0),ope=tot('operacion'),inv=tot('inversion'),fin=tot('financiamiento'),variacion=ope+inv+fin;
+  const finalLibro=caja(lineas.filter(l=>l.fecha_sim<=ahora));
+  return {operacion:lista('operacion'),inversion:lista('inversion'),financiamiento:lista('financiamiento'),total_operacion:ope,total_inversion:inv,total_financiamiento:fin,
+    variacion,saldo_inicial:ini,saldo_final:ini+variacion,cuadra:ini+variacion===finalLibro};
+}
+export const estadosFinancieros=(lineas,p)=>({resultados:estadoResultados(lineas,p),balance:balanceGeneral(lineas,p),patrimonio:cambiosPatrimonio(lineas,p),flujo:flujoEfectivo(lineas,p)});
+
+// ================= Proyección de caja =================
+// Parte de la caja del libro; suma los cobros de CxC (por vencimiento), resta las CxP (por vencimiento; lo vencido, el primer día) y aplica los flujos
+// diarios recurrentes (gastos fijos, intereses y el flujo neto del resto del portafolio). Lo vencido por cobrar NO se proyecta (criterio conservador).
+const sumarDiasIso=(f,n)=>new Date(Date.parse(f+'T12:00:00Z')+n*864e5).toISOString().slice(0,10);
+export function proyectarCaja({saldo_cent,hoy,horizonte=30,caja_minima_cent=0,cxc=[],cxp=[],fijos_dia_cent=0,intereses_dia_cent=0,portafolio_dia_cent=0}){
+  const fin=sumarDiasIso(hoy,horizonte),dias=[];let s=saldo_cent,vencidoCxC=0;
+  for(let i=1;i<=horizonte;i++){
+    const f=sumarDiasIso(hoy,i),ent=[],sal=[];
+    for(const c of cxc){const v=String(c.vencimiento).slice(0,10);if(c.saldo_cent<=0)continue;if(v<=hoy){if(i===1)vencidoCxC+=c.saldo_cent;continue;}if(v===f)ent.push({t:`Cobro ${c.ref||c.id}`,v:c.saldo_cent});}
+    if(portafolio_dia_cent)ent.push({t:'Flujo neto del resto del portafolio',v:portafolio_dia_cent});
+    for(const c of cxp){const v=String(c.vencimiento).slice(0,10);if(c.saldo_cent<=0)continue;if(v===f||(i===1&&v<=hoy))sal.push({t:`Pago ${c.ref||c.id}`,v:c.saldo_cent});}
+    if(fijos_dia_cent)sal.push({t:'Planilla, ventas y gastos generales',v:fijos_dia_cent});
+    if(intereses_dia_cent)sal.push({t:'Intereses',v:intereses_dia_cent});
+    const e=ent.reduce((a,x)=>a+x.v,0),o=sal.reduce((a,x)=>a+x.v,0);s+=e-o;
+    dias.push({fecha:f,entradas_cent:e,salidas_cent:o,saldo_cent:s,bajo_minimo:s<caja_minima_cent,detalle:{entradas:ent,salidas:sal}});
+  }
+  const min=dias.reduce((m,d)=>d.saldo_cent<m.saldo_cent?d:m,dias[0]||{saldo_cent:saldo_cent,fecha:hoy});
+  return {desde:hoy,hasta:fin,horizonte,saldo_inicial_cent:saldo_cent,dias,saldo_final_cent:s,minimo:{fecha:min.fecha,saldo_cent:min.saldo_cent},
+    total_entradas_cent:dias.reduce((a,d)=>a+d.entradas_cent,0),total_salidas_cent:dias.reduce((a,d)=>a+d.salidas_cent,0),
+    vencido_por_cobrar_cent:vencidoCxC,alerta:dias.some(d=>d.bajo_minimo),primer_dia_bajo_minimo:dias.find(d=>d.bajo_minimo)?.fecha||null};
+}

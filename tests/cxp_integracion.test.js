@@ -159,6 +159,29 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
     await assert.rejects(()=>con(async q=>q(`DELETE FROM conta_linea`)),/solo admite altas/);
     // Retroceder el reloj oculta los asientos posteriores.
     const prev=await con(async q=>leerConta(q,MAS(1)));assert.ok(prev.total_asientos<C.total_asientos&&prev.balance.cuadra);
+    // Fase 3: devengos mensuales, cierre de mes, los cuatro estados derivados del libro y la proyección de caja.
+    const {contabilizarTodo,prepararConta:_pc}=await import('../lib/contabilidad.js');
+    const {BASE,FIJOS,GASTO_FINANCIERO_MES,IR}=await import('../public/fin-modelo.js');
+    const DIC=MAS(24*5);// 20-dic: 0,645 del mes
+    await con(async q=>{await prepararConta(q,esq);await contabilizarTodo(q,DIC);});
+    const fd=periodo(DIC).fraccion,C1=await con(async q=>leerConta(q,DIC));
+    const e1=C1.estados;
+    assert.ok(e1.balance.cuadra&&e1.flujo.cuadra&&e1.patrimonio.cuadra,'los tres estados concilian en diciembre');
+    assert.ok(Math.abs(e1.resultados.filas.find(f=>f.k==='dep').v+Math.round(BASE.depreciacion_mes*fd*100))<=1,'depreciación prorrateada con el reloj');
+    assert.ok(e1.resultados.uai<=0||Math.abs(e1.resultados.filas.find(f=>f.k==='ir').v+Math.round(e1.resultados.uai*IR))<=1,'IR = 29,5 % de la utilidad antes de impuestos');
+    const nDic=C1.total_asientos;
+    await con(async q=>contabilizarTodo(q,DIC));assert.equal((await con(async q=>leerConta(q,DIC))).total_asientos,nDic,'devengar de nuevo no duplica');
+    // Cierre: al pasar a enero, diciembre se completa al 100 %.
+    await con(async q=>contabilizarTodo(q,FIN));
+    const dicCerrado=await con(async q=>q(`SELECT COALESCE(SUM(l.debe_cent),0)::float8 AS d FROM conta_linea l JOIN conta_asiento a ON a.id=l.id_asiento WHERE a.evento LIKE 'PER:2026-12:DEP:%' AND l.cuenta='68'`));
+    assert.equal(dicCerrado[0].d,BASE.depreciacion_mes*100,'diciembre cerrado completo');
+    const ene=await con(async q=>leerConta(q,FIN));
+    assert.ok(ene.estados.balance.cuadra&&ene.estados.flujo.cuadra&&ene.estados.patrimonio.cuadra&&ene.balance.cuadra,'enero cuadra con diciembre cerrado');
+    assert.ok(ene.estados.balance.patrimonio.find(x=>x.cuenta==='59').v!==0,'el resultado de diciembre pasa a resultados acumulados');
+    // Proyección de caja con los datos reales.
+    const {proyectarCaja}=await import('../public/conta-modelo.js');
+    const proy=proyectarCaja({saldo_cent:100000,hoy:'2026-12-15',horizonte:10,caja_minima_cent:50000,cxc:[{ref:'C1',vencimiento:'2026-12-17',saldo_cent:30000}],cxp:[{ref:'P1',vencimiento:'2026-12-20',saldo_cent:90000}],fijos_dia_cent:1000});
+    assert.ok(proy.alerta&&proy.primer_dia_bajo_minimo==='2026-12-20'&&proy.dias.length===10);
     // Caja baja: el agente no paga a ciegas.
     caja=0;
     const sinCaja=await A({accion:'abas_proponer_lote'},MAS(24*21));
