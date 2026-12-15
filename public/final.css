@@ -426,3 +426,14 @@ body.modo-personal .side-footer{background:#293241;color:#e7ebf1;margin:0;paddin
 .prog-detalle{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13px;margin-bottom:4px}
 @media (max-width:1000px){.prog-hitos{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .wms-tabla .wms-acc-in{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;margin-top:5px}.wms-tabla .wms-acc-in .btn{padding:4px 8px;font-size:11px}
+/* Ruta del pedido: guía de pasos compacta */
+.ruta-ped{background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:10px 12px;margin:0 0 12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.ruta-pasos{display:flex;gap:4px;overflow-x:auto;padding-bottom:6px}
+.ruta-paso{flex:1 0 auto;display:flex;align-items:center;gap:6px;border:0;background:#f3f5f8;color:#6b7785;border-radius:999px;padding:4px 10px 4px 4px;font-size:12px;cursor:pointer;white-space:nowrap}
+.ruta-paso i{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#dde3ea;font-size:11px;font-weight:700}
+.ruta-paso.hecho{background:#e8f6ee;color:#1d7a46}.ruta-paso.hecho i{background:#2e9e5b;color:#fff}
+.ruta-paso.actual{background:#e30613;color:#fff;font-weight:700}.ruta-paso.actual i{background:#fff;color:#e30613}
+.ruta-accion{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+.ruta-ent{background:#f3f5f8;border-radius:6px;padding:2px 8px;font-size:12px;color:#556}
+.ruta-esp{color:#8a5a00;font-size:12px}
+.pend-bar .pend-head{display:flex;align-items:center;gap:10px}

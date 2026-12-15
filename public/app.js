@@ -19,6 +19,7 @@ import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlm
 import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora} from './almacen-ui.js?v=ef30';
 import {montar3D,actualizar3D,vistaCamara,enfocarLote,guia3D} from './almacen-wms3d.js?v=4';
 import {htmlProgramacion,programa,estadoEtapas,alertaTiempo,MSG as MSG_GUIA,nombreProd,faltaTxt} from './almacen-guia.js?v=2';
+import {rutaPedido,htmlRuta} from './ruta-pedido.js?v=1';
 import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha,setAhora,moverMinutos,horaReal,irAFrontera,enHistorico,fronteraIso,minimoPermitido} from './reloj-sim.js?v=1';
 import {produccionCalidad} from './recorrido-ui.js?v=ef19';
 const chatsAlmacen=new Map();
@@ -62,15 +63,16 @@ async function cargarFinanzas(){try{const d=await api('/api/recorrido?fin=1'+(pe
 async function accionFin(body,msg){const d=await api('/api/recorrido',{method:'POST',body});if(d.finanzas)app.fin=d.finanzas;else await cargarFinanzas();if(pedidoActual())await cargarRecorrido();toast(msg?msg(d.resultado):d.resultado?.mensaje||'Listo.');render();}
 // ---- Barra global de acciones pendientes (personal de Gloria): avisa y lleva directo a la pantalla ----
 const pend={datos:null,abierto:false};
-async function cargarPendientes(){if(app.rol!=='personal')return;try{const d=await api('/api/recorrido?pendientes=1');pend.datos=d.pendientes;}catch{}pintarPendientes();}
+async function cargarPendientes(){if(app.rol!=='personal')return;try{const d=await api('/api/recorrido?pendientes=1'+(pedidoActual()?'&id_pedido='+encodeURIComponent(pedidoActual().id_pedido):''));pend.datos=d.pendientes;}catch{}pintarPendientes();}
 function barraPendientes(){
   if(app.rol!=='personal'||!pend.datos)return '<div id="pendBar"></div>';
   const it=[...(pend.datos.items||[])];
   try{const rec=app.recorrido;if(rec&&pedidoActual()){const p=programa(rec,ahoraSim()),al=p&&alertaTiempo(p,estadoEtapas(rec,p,ahoraSim()));if(al&&al.nivel!=='info')it.unshift({area:'Almacén',icono:'⏰',prioridad:1,titulo:al.texto.replace(/^\S+\s/,''),detalle:`Entrega ${p.entrega.n} · salida ${p.salida.slice(11,16)}`,vista:'ag_almacen',id_pedido:rec.pedido.id_pedido});}}catch{}
   if(!it.length)return '<div id="pendBar" class="pend-bar ok">✅ Sin acciones pendientes: todos los procesos avanzan solos.</div>';
   const fila=x=>`<button type="button" class="pend-item p${x.prioridad}" data-ir-vista="${esc(x.vista)}" ${x.id_pedido?`data-ir-pedido="${esc(x.id_pedido)}"`:''} title="${esc(x.detalle)}"><span>${x.icono}</span><b>${esc(x.titulo)}</b><small>${esc(x.area)}</small><i>Ir →</i></button>`;
-  return `<div id="pendBar" class="pend-bar"><div class="pend-head"><b>🔔 ${it.length} acción(es) pendiente(s)</b><span>${pend.datos.historico?'a la hora consultada':'se actualiza con el reloj de la simulación'}</span>${it.length>3?`<button type="button" class="btn outline sm" data-pend-toggle>${pend.abierto?'Ver menos':'Ver todas'}</button>`:''}</div><div class="pend-lista">${(pend.abierto?it:it.slice(0,3)).map(fila).join('')}</div></div>`;
+  return `<div id="pendBar" class="pend-bar"><div class="pend-head"><b>🔔 ${it.length} acción(es) pendiente(s)</b><span>${pend.datos.historico?'a la hora consultada':'se actualiza con el reloj de la simulación'}</span><button type="button" class="btn outline sm" data-pend-toggle>${pend.abierto?'Ocultar':'Ver'}</button></div>${pend.abierto?`<div class="pend-lista">${it.map(fila).join('')}</div>`:''}</div>`;
 }
+function rutaHtml(){if(app.rol!=='personal'||!pedidoActual()||!app.recorrido)return '';try{return htmlRuta(rutaPedido(app.recorrido,ahoraSim()),hUI);}catch{return '';}}
 function pintarPendientes(){const el=$('#pendBar');if(!el)return;const html=barraPendientes();if(pend.html!==html){pend.html=html;const y=window.scrollY,h=el.offsetHeight;el.outerHTML=html;const n=$('#pendBar');if(y>0&&n)window.scrollTo(0,y+n.offsetHeight-h);}}
 // Estado de cuenta del cliente (Finanzas, solo lectura) para Comercial y para el propio cliente.
 async function cargarCuenta(){if(!app.clienteId)return;try{const d=await api('/api/recorrido?cuenta=1&id_cliente='+encodeURIComponent(app.clienteId));app.cuenta=d.cuenta;}catch{app.cuenta=null;}}
@@ -474,7 +476,7 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 document.addEventListener('close',e=>{if(e.target?.tagName==='DIALOG'&&redibujoDiferido)setTimeout(render,50);},true);
 function renderBase(){menu();if(!app.datos)return;avisosChat();queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
   const v=app.view;
-  $('#workspace').innerHTML=(pend.html=barraPendientes())+selectorEscenario()+(v==='cxp'?vistaCxPAbas(app.abas,hUI,{error:comprasError}):v==='compras'?vistaAbas(app.abas,hUI,{ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
+  $('#workspace').innerHTML=(pend.html=barraPendientes())+rutaHtml()+selectorEscenario()+(v==='cxp'?vistaCxPAbas(app.abas,hUI,{error:comprasError}):v==='compras'?vistaAbas(app.abas,hUI,{ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
   if(v==='ag_finanzas'){const box=$('.fin-chat');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='ag_almacen')montarAlmacen3D();
@@ -557,6 +559,7 @@ function refrescarAlmacenDOM(){
 // Control maestro de fecha/hora: adelanta o retrocede el reloj. Al retroceder, todo se ve como estaba a esa hora.
 async function cambiarHora(accion){
   if(accion==='real')horaReal();else if(accion==='frontera')irAFrontera();
+  else if(String(accion).startsWith('hasta:'))setAhora(String(accion).slice(6,22)+':00');
   else if(accion==='fijar'){const v=$('#wmsFechaHora')?.value;if(!v)throw Error('Elige una fecha y hora.');setAhora(v.length===16?v+':00':v);}
   else moverMinutos(Number(accion));
   const d=ahoraSim().slice(0,10),real=fechaReal();
@@ -865,6 +868,7 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
   if(el.dataset.wmsUbicar||el.dataset.wmsSeguir){const id=el.dataset.wmsUbicar||el.dataset.wmsSeguir;$('#wms3dHost')?.scrollIntoView({behavior:'smooth',block:'center'});
     if(!enfocarLote(id,el.dataset.wmsSeguir?'seguir':'ubicar'))toast('Ese lote no tiene una posición visible en este momento.',true);return;}
   if(el.dataset.wmsTiempo)return run(()=>cambiarHora(el.dataset.wmsTiempo));
+  if(el.dataset.rutaAdelantar)return run(()=>cambiarHora('hasta:'+el.dataset.rutaAdelantar));
   if(el.dataset.wmsVel){setVelocidad(Number(el.dataset.wmsVel));$$('[data-wms-vel]').forEach(b=>b.className='btn sm '+(Number(b.dataset.wmsVel)===velocidad()?'primary':'outline'));toast(`Velocidad de simulación ${velocidad()}x.`);return;}
   if(el.dataset.wmsDetalle){abrirLoteWMS(el.dataset.wmsDetalle);return;}
   if(el.dataset.wmsDecidir){abrirLoteWMS(el.dataset.lote,el.dataset.wmsDecidir);return;}

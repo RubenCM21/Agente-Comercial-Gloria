@@ -90,7 +90,7 @@ async function atender(req,res){
       // Finanzas operativas y gerenciales: P&L, caja, CxC/CxP, presupuesto y radiografía de cada pedido.
       if(req.query?.torre==='1')return respuesta(res,200,{ok:true,torre:await leerTorre({ahora,historico:modoHistorico(),sesion:req.headers['x-demo-session'],id_pedido:UUID.test(req.query?.id_pedido||'')?req.query.id_pedido:null})});
       if(req.query?.cuenta==='1')return respuesta(res,200,{ok:true,cuenta:await estadoCuenta(String(req.query.id_cliente||'').slice(0,40),ahora)});
-      if(req.query?.pendientes==='1')return respuesta(res,200,{ok:true,pendientes:await leerPendientes({ahora,historico:modoHistorico(),sesion:req.headers['x-demo-session']})});
+      if(req.query?.pendientes==='1')return respuesta(res,200,{ok:true,pendientes:await leerPendientes({ahora,historico:modoHistorico(),sesion:req.headers['x-demo-session'],id_pedido:UUID.test(req.query?.id_pedido||'')?req.query.id_pedido:null})});
       if(req.query?.fin==='1')return respuesta(res,200,{ok:true,finanzas:await leerFinanzas({ahora,historico:modoHistorico(),sesion:req.headers['x-demo-session'],id_pedido:UUID.test(req.query?.id_pedido||'')?req.query.id_pedido:null})});
       if(req.query?.listar==='1'){
         const pedidos=await consulta('SELECT p.id_pedido,p.id_cliente,p.estado,p.total,p.creado_en,c.razon_social FROM pedidos p JOIN clientes c ON c.id_cliente=p.id_cliente WHERE p.estado<>\'ANULADO\' ORDER BY p.creado_en DESC,p.id_pedido');
