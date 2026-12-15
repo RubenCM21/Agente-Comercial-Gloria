@@ -9,7 +9,7 @@ const K=n=>{const a=Math.abs(n);return (n<0?'− ':'')+'S/ '+(a>=1e6?(a/1e6).toF
 const corto=id=>String(id||'').slice(0,8).toUpperCase();
 
 function tabs(tab,h){
-  return `<div class="fin-tabs">${[['general','A · Finanzas generales','Gerencial y tesorería global'],['pedido','B · Radiografía del pedido','Unit economics y costeo por orden']].map(([k,t,s])=>`<button type="button" class="fin-tab ${tab===k?'activa':''}" data-fin-tab="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>`;
+  return `<div class="fin-tabs">${[['general','A · Finanzas generales','Gerencial y tesorería global'],['pedido','B · Radiografía del pedido','Unit economics y costeo por orden'],['conta','C · Contabilidad','Libro diario y balance de comprobación']].map(([k,t,s])=>`<button type="button" class="fin-tab ${tab===k?'activa':''}" data-fin-tab="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>`;
 }
 const kpi=(t,v,sub,cls='')=>`<article class="fin-kpi ${cls}"><small>${t}</small><strong>${v}</strong><span>${sub}</span></article>`;
 
@@ -91,12 +91,25 @@ function chat(fin,h,ui){
     ${fin?.historico?'<p class="ef-muted">Modo histórico: solo lectura.</p>':`<form class="composer" id="finChatForm"><textarea id="finChatMsg" name="mensaje" required maxlength="500" aria-label="Mensaje de finanzas" placeholder="Ej. Registrar cobro pedido #${e(corto(ui.id_pedido||''))} ref OP-123"></textarea><button type="submit" aria-label="Enviar">➤</button></form>`}</section>`;
 }
 
+// ---------- Pestaña C: Contabilidad (módulo de Finanzas; cuentas PCGE a 2 dígitos) ----------
+function contabilidad(fin,h){
+  const e=h.esc,c=fin.conta;
+  if(!c)return '<p class="ef-muted">Sin datos contables.</p>';
+  const b=c.balance,M=x=>S(x/100),dia=iso=>String(iso).startsWith('0000')?'Apertura':String(iso).slice(8,10)+'/'+String(iso).slice(5,7)+' '+String(iso).slice(11,16);
+  const filas=b.filas.map(f=>`<tr><td><b>${e(f.cuenta)}</b> ${e(f.nombre)}</td><td class="num">${M(f.debe_cent)}</td><td class="num">${M(f.haber_cent)}</td><td class="num">${f.saldo_deudor_cent?M(f.saldo_deudor_cent):'—'}</td><td class="num">${f.saldo_acreedor_cent?M(f.saldo_acreedor_cent):'—'}</td></tr>`).join('');
+  const diario=c.diario.map(a=>`<details class="fin-mas"><summary><b>${e(a.id)}</b> · ${dia(a.fecha_sim)} · ${e(a.tipo)} · ${e(a.glosa)}</summary><div class="table-wrap"><table class="data-table"><thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th><th>Nota</th></tr></thead><tbody>${a.lineas.map(l=>`<tr><td>${e(l.cuenta)} ${e((c.plan.find(p=>p.c===l.cuenta)||{}).n||'')}</td><td class="num">${l.debe_cent?M(l.debe_cent):''}</td><td class="num">${l.haber_cent?M(l.haber_cent):''}</td><td><small>${e(l.nota||'')}</small></td></tr>`).join('')}</tbody></table></div></details>`).join('');
+  return `<section class="card ef-panel"><h2>Balance de comprobación <small>· ${c.total_asientos} asientos</small></h2>
+    <div class="notice ${b.cuadra?'success':'error'}">${b.cuadra?'✅ Cuadra: total debe = total haber ('+M(b.total_debe_cent)+')':'⛔ Descuadrado: debe '+M(b.total_debe_cent)+' ≠ haber '+M(b.total_haber_cent)}</div>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo deudor</th><th class="num">Saldo acreedor</th></tr></thead><tbody>${filas}</tbody><tfoot><tr><th>Totales</th><th class="num">${M(b.total_debe_cent)}</th><th class="num">${M(b.total_haber_cent)}</th><th class="num">${M(b.total_deudor_cent)}</th><th class="num">${M(b.total_acreedor_cent)}</th></tr></tfoot></table></div>
+    <p class="ef-muted">Cada movimiento económico deja su asiento al ocurrir (ventas, cobros, compras facturadas por el proveedor, liquidaciones de leche y pagos). El asiento de apertura usa los saldos base de la demo. Costo de ventas, producción, logística y cierres mensuales se contabilizarán en las siguientes fases.</p></section>
+    <section class="card ef-panel"><h2>Libro diario <small>· últimos ${c.diario.length} asientos</small></h2>${diario||'<p class="ef-muted">Aún no hay asientos.</p>'}</section>`;
+}
 export function vistaFinanzasModulo(fin,rec,h,ui={}){
   const tab=ui.tab||'general';
   const head=h.head('🏦','Finanzas Operativas y Gerenciales','Control de gestión (FP&A), tesorería, crédito y cobranzas · integra Comercial, Abastecimiento, Producción, WMS y TMS');
   if(ui.error)return head+`<div class="notice error">${h.esc(ui.error)}</div>`;
   if(!fin)return head+tabs(tab,h)+'<div class="loader"><div class="spin"></div><p>Consolidando finanzas…</p></div>';
   const hist=fin.historico?`<div class="wms-historico" style="margin-bottom:12px"><b>Modo histórico</b> Se muestran asientos, facturas, cobros y pagos hasta la hora elegida; lo posterior no se borra.</div>`:'';
-  const cuerpo=tab==='general'?general(fin,h,ui):radiografia(fin,rec,h,ui)+(ui.operacion||'');
+  const cuerpo=tab==='general'?general(fin,h,ui):tab==='conta'?contabilidad(fin,h):radiografia(fin,rec,h,ui)+(ui.operacion||'');
   return head+hist+tabs(tab,h)+cuerpo+chat(fin,h,ui);
 }

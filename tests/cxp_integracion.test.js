@@ -98,6 +98,39 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
     const h={esc:x=>String(x??''),head:(i,t)=>`<h1>${t}</h1>`,button:(t,a)=>`<button ${a}>${t}</button>`,badge:t=>`<b>${t}</b>`,money:x=>x,day:x=>x};
     const ag=vistaAgenteCxP(F,h),je=vistaJefatura(F,h),pr=vistaProveedor(F,h,{proveedor:'TRU-HUA'});
     assert.match(ag,/Proponer pago por lote|Pagada/);assert.match(je,/id="topes-fin"/);assert.match(je,/lote_pago_max/);assert.match(pr,/Mis órdenes y facturas/);assert.doesNotMatch(ag+je+pr,/undefined|NaN/);
+    const {prepararConta,contabilizar,leerConta}=await import('../lib/contabilidad.js');
+    // Clientes: factura, cobro y abono excedente (con su aplicación, que no mueve caja) se contabilizan sin duplicar caja.
+    await cn.query(`CREATE TABLE facturas(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),id_pedido uuid,numero text,fecha date,lineas jsonb,subtotal numeric,igv numeric,total numeric,estado text DEFAULT 'EMITIDA',creado_en timestamptz DEFAULT now())`);
+    await cn.query(`CREATE TABLE cuentas_por_cobrar(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),id_pedido uuid,id_factura uuid,monto numeric,vencimiento date,saldo numeric,estado text,creado_en timestamptz DEFAULT now())`);
+    await cn.query(`CREATE TABLE cobros(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),id_pedido uuid,id_cxc uuid,monto numeric,fecha date,medio text,creado_en timestamptz DEFAULT now())`);
+    await cn.query(`CREATE TABLE pagos(id_pago uuid PRIMARY KEY DEFAULT gen_random_uuid(),id_pedido uuid,tipo text,monto numeric,fecha_vencimiento date,estado text)`);
+    const base12=(await con(async q=>{await prepararConta(q,esq);await contabilizar(q,MAS(24*20));return leerConta(q,MAS(24*20));})).balance.filas.find(f=>f.cuenta==='12').saldo_deudor_cent;
+    const neto=f=>f.saldo_deudor_cent-f.saldo_acreedor_cent,caja0=neto((await con(async q=>leerConta(q,MAS(24*20)))).balance.filas.find(f=>f.cuenta==='10'));
+    const [fa]=(await cn.query(`INSERT INTO facturas(numero,fecha,subtotal,igv,total) VALUES('FAC-001','2026-12-15',1000,180,1180) RETURNING id`)).rows;
+    const [cc]=(await cn.query(`INSERT INTO cuentas_por_cobrar(id_factura,monto,vencimiento,saldo,estado) VALUES($1,1180,'2026-12-30',580,'PENDIENTE') RETURNING id`,[fa.id])).rows;
+    await cn.query(`INSERT INTO cobros(id_cxc,monto,fecha,medio) VALUES($1,500,'2026-12-16','SIMULADO:TRF-1'),($1,100,'2026-12-16','ABONO_EXCEDENTE')`,[cc.id]);
+    await cn.query(`INSERT INTO pagos(tipo,monto,fecha_vencimiento,estado) VALUES('ABONO_EXCEDENTE',100,'2026-12-14','PAGADO')`);
+    const CL=await con(async q=>{await contabilizar(q,MAS(24*20));return leerConta(q,MAS(24*20),{limite:500});});
+    assert.ok(CL.balance.cuadra);
+    assert.equal(CL.balance.filas.find(f=>f.cuenta==='12').saldo_deudor_cent-base12,1180*100-500*100-100*100,'cliente: factura − cobro − abono excedente (la aplicación del abono no se cuenta dos veces)');
+    assert.equal(neto(CL.balance.filas.find(f=>f.cuenta==='10'))-caja0,600*100,'a caja entran el cobro y el abono excedente, una sola vez');
+    assert.equal(CL.balance.filas.find(f=>f.cuenta==='70').saldo_acreedor_cent,1000*100);
+    // Contabilidad: cada hecho tiene su asiento, todo cuadra, contabilizar de nuevo no duplica y el libro es de solo altas.
+    const FIN=MAS(24*20),C=await con(async q=>{await prepararConta(q,esq);await contabilizar(q,FIN);return leerConta(q,FIN,{limite:500});});
+    assert.ok(C.balance.cuadra,'el balance de comprobación cuadra');
+    const compra=C.diario.find(a=>a.evento==='COMPRA:'+OC);assert.ok(compra,'la factura aprobada generó su asiento de compra');
+    assert.equal(compra.lineas.find(l=>l.cuenta==='42').haber_cent,cx.neto_cent,'el asiento acredita la misma cuenta por pagar que ve Finanzas');
+    assert.ok(compra.lineas.some(l=>l.cuenta==='25'&&l.debe_cent>0)&&compra.lineas.some(l=>l.cuenta==='40'));
+    assert.ok(C.diario.some(a=>a.tipo==='PAGO'&&a.lineas.some(l=>l.cuenta==='10'&&l.haber_cent>0)),'los pagos a proveedores generaron asiento');
+    assert.ok(C.diario.some(a=>a.evento.startsWith('LECHE:')),'las liquidaciones de leche generaron asiento');
+    assert.equal(await con(async q=>contabilizar(q,FIN)),0,'es idempotente');
+    // Ningún hecho económico queda sin asiento: cada abono registrado en OC/cisternas tiene su PAGO.
+    const abonos=await con(async q=>[...(await q('SELECT abonos FROM abas_oc')),...(await q('SELECT abonos FROM abas_cisterna'))].flatMap(r=>r.abonos||[]));
+    for(const a of abonos.filter(a=>a.fecha<=FIN))assert.ok(C.diario.some(x=>x.evento==='PAGO:'+a.referencia),'sin asiento: '+a.referencia);
+    await assert.rejects(()=>con(async q=>q(`UPDATE conta_asiento SET glosa='x'`)),/solo admite altas/);
+    await assert.rejects(()=>con(async q=>q(`DELETE FROM conta_linea`)),/solo admite altas/);
+    // Retroceder el reloj oculta los asientos posteriores.
+    const prev=await con(async q=>leerConta(q,MAS(1)));assert.ok(prev.total_asientos<C.total_asientos&&prev.balance.cuadra);
     // Caja baja: el agente no paga a ciegas.
     caja=0;
     const sinCaja=await A({accion:'abas_proponer_lote'},MAS(24*21));
