@@ -119,10 +119,10 @@ async function atender(req,res){
         else{resultado=await accionAbas(q,req.body||{},ahora);
           // Auditoría conversacional: el clic queda en el chat SIE con su resultado.
           const b=req.body||{},txt={abas_aprobar_oc:`[Botón] Aprobar ${b.id_oc}`,abas_rechazar_oc:`[Botón] Rechazar ${b.id_oc}`,abas_recibir_oc:`[Botón] Registrar recepción de ${b.id_oc}: ${b.conformes} conformes, ${b.danadas} dañadas/faltantes${b.incidente?' · '+b.incidente:''}`,
-            abas_facturar_oc:`[Botón] Validar factura ${b.referencia} de ${b.id_oc} (cruce de 3 vías)`,abas_dictamen:`[Botón] ${b.aprobar?'Aprobar calidad':'Rechazar'} cisterna ${b.id_cisterna}${b.aprobar?'':' por '+(b.motivo||'')}`,
-            abas_programar_cisterna:`[Botón] Programar cisterna desde ${b.cal}`,abas_nueva_oc:`[Botón] Nueva OC manual: ${b.cantidad} ${b.insumo}`,abas_abonar:`[Botón] Finanzas registra pago de ${b.id_cxp} (${b.referencia})`,abas_aprobar_cisternas:'[Botón] Aprobar todas las cisternas listas',abas_ot_abrir:`[Mantenimiento] Abrir OT en ${b.cal} (${b.equipo})`,abas_ot_cerrar:`[Mantenimiento] Cerrar ${b.id}`}[accion];
+            abas_factura_proveedor:`[Proveedor] Envía la factura ${b.numero} de ${b.id_oc} (cotejo a 3 vías)`,abas_proponer_lote:'[Botón] Agente de Finanzas propone un lote de pago',abas_aplicar_pago_lote:`[Botón] Agente de Finanzas aplica el pago del lote ${b.id_lote}`,abas_decidir_caso:`[Jefatura de Finanzas] ${b.decision} el caso ${b.id_caso}`,abas_fijar_parametro:`[Jefatura de Finanzas] Fija ${b.clave} en ${b.valor}`,abas_dictamen:`[Botón] ${b.aprobar?'Aprobar calidad':'Rechazar'} cisterna ${b.id_cisterna}${b.aprobar?'':' por '+(b.motivo||'')}`,
+            abas_programar_cisterna:`[Botón] Programar cisterna desde ${b.cal}`,abas_nueva_oc:`[Botón] Nueva OC manual: ${b.cantidad} ${b.insumo}`,abas_aprobar_cisternas:'[Botón] Aprobar todas las cisternas listas',abas_ot_abrir:`[Mantenimiento] Abrir OT en ${b.cal} (${b.equipo})`,abas_ot_cerrar:`[Mantenimiento] Cerrar ${b.id}`}[accion];
           if(txt)await anotarBotonAbas(q,txt,'✅ '+resultado.mensaje,ahora);
-          if(accion==='abas_abonar')await anotarBotonFin(txt,'✅ '+resultado.mensaje,null,ahora).catch(()=>{});}
+          if(accion==='abas_aplicar_pago_lote'||accion==='abas_decidir_caso')await anotarBotonFin(txt,'✅ '+resultado.mensaje,null,ahora).catch(()=>{});}
         return {resultado,abas:await leerAbas(q,ahora)};});
       return respuesta(res,200,{ok:true,...r});
     }
