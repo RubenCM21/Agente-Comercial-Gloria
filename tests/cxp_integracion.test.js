@@ -1,0 +1,107 @@
+// Integración de cuentas por pagar y proveedores con Abastecimiento sobre PostgreSQL real.
+// Solo corre si hay PG_TEST_URL (p. ej. postgres://postgres:pg@localhost:5432/postgres); si no, se omite. Usa un esquema propio y lo borra.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+
+const URL=process.env.PG_TEST_URL;
+const T=URL?test:test.skip;
+const AHORA='2026-12-15T08:00:00',MAS=h=>new Date(Date.parse(AHORA+'Z')+h*3600e3).toISOString().slice(0,19);
+
+T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes, caso de la Jefatura y proceso automático',async()=>{
+  const {prepararAbas,sincronizarAbas,accionAbas,leerAbas,chatAbas}=await import('../lib/abastecimiento.js');
+  const {registrarCaja}=await import('../lib/cxp.js');
+  const cn=new pg.Client({connectionString:URL});await cn.connect();
+  const esq='t_cxp_'+Date.now();
+  await cn.query(`CREATE SCHEMA ${esq}`);await cn.query(`SET search_path=${esq}`);
+  await cn.query(`CREATE TABLE plan_produccion(id_plan text,id_producto text,cajas int,referencia_pp_pi text,estado text,inicio text,linea text)`);
+  const con=async fn=>{await cn.query('BEGIN');try{const q=async(s,v=[])=>(await cn.query(s,v)).rows;const r=await fn(q);await cn.query('COMMIT');return r;}catch(e){await cn.query('ROLLBACK');throw e;}};
+  let caja=450000;registrarCaja(async()=>caja);
+  const A=(a,ahora=AHORA,ctx)=>con(async q=>{await prepararAbas(q,esq);return accionAbas(q,a,ahora,ctx);});
+  const T3=MAS(9),AT=(a,ahora=T3,ctx)=>A(a,ahora,ctx);
+  try{
+    await con(async q=>{await prepararAbas(q,esq);await sincronizarAbas(q,AHORA);});
+    // Proveedores sembrados desde INSUMOS (la leche no es proveedor externo).
+    let L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,AHORA);});
+    assert.deepEqual(L.cxp_prov.proveedores.map(p=>p.id).sort(),['BRE-CAL','ENV-GLO','SMI-LIM','TPK-ATE','TRU-HUA']);
+    assert.ok(L.cxp_prov.proveedores.every(p=>p.catalogo.length>=1));
+
+    // Finanzas ya no escribe la factura ni abona libre.
+    await assert.rejects(()=>AT({accion:'abas_facturar_oc',id_oc:'OC-2026-004',referencia:'F001-1'}),/emite el proveedor/);
+    await assert.rejects(()=>AT({accion:'abas_abonar',id_cxp:'CXP-OC-2026-004',monto:10,referencia:'X-123'}),/lote/);
+
+    // OC manual a Trupal (5 000 cajas × S/ 1,15): una OC sin recibir no se factura; se recibe parcial (4 800 conformes) y se factura tras la inspección.
+    const nueva=await A({accion:'abas_nueva_oc',insumo:'INS-CAJA',cantidad:5000}),OC=nueva.mensaje.match(/OC-\d{4}-\d{3}/)[0];
+    await A({accion:'abas_aprobar_oc',id_oc:OC});
+    await assert.rejects(()=>AT({accion:'abas_factura_proveedor',id_oc:OC,numero:'F001-9',cantidad:5000,precio:1.15}),/no se puede facturar|Espera que termine/);
+    await A({accion:'abas_recibir_oc',id_oc:OC,conformes:4800,danadas:200,incidente:'200 cajas aplastadas'},MAS(7));
+    // Cantidad distinta de lo recibido → INCIDENCIA, sin CxP y con caso para la Jefatura.
+    const inc=await AT({accion:'abas_factura_proveedor',id_oc:OC,numero:'F001-7001',cantidad:5000,precio:1.15});
+    assert.ok(inc.incidencia);
+    L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
+    assert.equal(L.ocs.find(o=>o.id_oc===OC).factura??null,null,'con incidencia no hay factura aprobada');
+    assert.equal(L.cxp_prov.facturas.at(-1).estado,'INCIDENCIA');
+    const casoInc=L.cxp_prov.casos.find(c=>c.tipo==='FACTURA_INCIDENCIA');assert.ok(casoInc);
+    // Mientras haya incidencia, enviar otra sin indicar que reemplaza se rechaza; la excepción de la Jefatura no puede aprobar el monto.
+    await assert.rejects(()=>AT({accion:'abas_factura_proveedor',id_oc:OC,numero:'F001-7002',cantidad:4800,precio:1.15}),/incidencia/);
+    await assert.rejects(()=>AT({accion:'abas_decidir_caso',id_caso:casoInc.id,decision:'APROBAR'}),/corregida/);
+    // Precio distinto también es incidencia; la corrección cuadra y reemplaza.
+    const idInc=L.cxp_prov.facturas.at(-1).id;
+    const ok=await AT({accion:'abas_factura_proveedor',id_oc:OC,numero:'F001-7003',cantidad:4800,precio:1.15,reemplaza:idInc});
+    assert.match(ok.mensaje,/validada/);
+    L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
+    assert.equal(L.ocs.find(o=>o.id_oc===OC).factura,'F001-7003');
+    assert.equal(L.cxp_prov.casos.find(c=>c.id===casoInc.id).estado,'CERRADO');
+    const cx=L.cxp.find(x=>x.id==='CXP-'+OC);assert.equal(cx.saldo_cent,Math.round(cx.neto_cent-cx.pagado_cent));
+    await assert.rejects(()=>AT({accion:'abas_factura_proveedor',id_oc:OC,numero:'F001-7004',cantidad:4800,precio:1.15}),/ya tiene la factura/);
+
+    // Tope del agente: con lote_pago_max bajo, el pago ESCALA y nada se paga hasta que decide la Jefatura.
+    await AT({accion:'abas_fijar_parametro',clave:'lote_pago_max',valor:50});
+    await assert.rejects(()=>AT({accion:'abas_fijar_parametro',clave:'lote_pago_max',valor:50,origen:'IA'}),/IA solo interpreta/);
+    await assert.rejects(()=>AT({accion:'abas_fijar_parametro',clave:'gasto_max',valor:5}),/no se edita aquí/);
+    const p1=await AT({accion:'abas_proponer_lote',ids:['CXP-'+OC]});
+    assert.equal(p1.id_lote,null);assert.equal(p1.casos.length,1);
+    L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
+    assert.equal(L.cxp.find(x=>x.id==='CXP-'+OC).pagado_cent,cx.pagado_cent,'escalado: no se pagó');
+    const caso=L.cxp_prov.casos.find(c=>c.tipo==='PAGO_ESCALADO');assert.equal(caso.estado,'ABIERTO');
+    // La IA no decide; el proceso automático no paga una cuenta escalada.
+    await assert.rejects(()=>AT({accion:'abas_decidir_caso',id_caso:caso.id,decision:'APROBAR',origen:'IA'}),/IA solo interpreta/);
+    await assert.rejects(()=>AT({accion:'abas_pagar_auto',id_cxp:'CXP-'+OC},AHORA,{simulado:true}),/escalada/);
+    await assert.rejects(()=>AT({accion:'abas_pagar_auto',id_cxp:'CXP-'+OC}),/interna/);
+    // La Jefatura aprueba: se registra el abono en abas_oc (de ahí leen caja y P&L).
+    await AT({accion:'abas_decidir_caso',id_caso:caso.id,decision:'APROBAR',nota:'ok'});
+    L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
+    assert.equal(L.cxp.find(x=>x.id==='CXP-'+OC).saldo_cent,0);
+    assert.equal(L.cxp_prov.casos.find(c=>c.id===caso.id).estado,'APROBADO');
+    await assert.rejects(()=>AT({accion:'abas_decidir_caso',id_caso:caso.id,decision:'RECHAZAR',nota:'tarde'}),/ya fue resuelto/);
+    // Modo histórico: antes de la decisión el caso se ve abierto y el pago no existe.
+    const antes=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,MAS(2.5),{historico:true});});
+    assert.ok(antes.cxp_prov.casos.length===0||antes.cxp_prov.casos.every(c=>c.estado==='ABIERTO'));
+
+    // Dentro del tope: lote propuesto y aplicado por el agente; caja insuficiente → escala.
+    await AT({accion:'abas_fijar_parametro',clave:'lote_pago_max',valor:20000});
+    const idx=L.ocs.find(o=>o.estado==='RECIBIDA'||o.estado==='RECIBIDA_PARCIAL');
+    // Chat: ya no factura; pregunta por el estado y propone lote.
+    const ch=await con(async q=>{await prepararAbas(q,esq);return chatAbas(q,'Facturar OC-2026-004 ref F001-8820',T3);});
+    assert.match(JSON.stringify(ch),/proveedor/i);
+
+    // Proceso automático: avanza solo (proveedor simulado factura, el agente paga por lote, liquidaciones de leche exentas del tope).
+    for(let h=24;h<=24*20;h+=24)await con(async q=>{await prepararAbas(q,esq);await sincronizarAbas(q,MAS(h));});
+    const F=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,MAS(24*20));});
+    const facturas=F.cxp_prov.facturas.filter(f=>f.actor==='Proveedor (simulado)');
+    assert.ok(facturas.length>0,'el proveedor simulado facturó');
+    assert.ok(F.ocs.filter(o=>o.factura).every(o=>F.cxp_prov.facturas.some(f=>f.numero===o.factura&&f.estado==='APROBADA')),'toda factura de la OC pasó por el cotejo');
+    assert.ok(F.cxp.some(x=>x.tipo==='cis'&&x.pagado_cent>0),'la liquidación de leche se pagó sin escalar');
+    assert.ok(F.cxp_prov.lotes.some(l=>l.estado==='APLICADO'));
+    // Las tres vistas se dibujan con datos reales (agente, Jefatura y portal del proveedor).
+    const {vistaAgenteCxP,vistaJefatura,vistaProveedor}=await import('../public/cxp-ui.js');
+    const h={esc:x=>String(x??''),head:(i,t)=>`<h1>${t}</h1>`,button:(t,a)=>`<button ${a}>${t}</button>`,badge:t=>`<b>${t}</b>`,money:x=>x,day:x=>x};
+    const ag=vistaAgenteCxP(F,h),je=vistaJefatura(F,h),pr=vistaProveedor(F,h,{proveedor:'TRU-HUA'});
+    assert.match(ag,/Proponer pago por lote|Pagada/);assert.match(je,/id="topes-fin"/);assert.match(je,/lote_pago_max/);assert.match(pr,/Mis órdenes y facturas/);assert.doesNotMatch(ag+je+pr,/undefined|NaN/);
+    // Caja baja: el agente no paga a ciegas.
+    caja=0;
+    const sinCaja=await A({accion:'abas_proponer_lote'},MAS(24*21));
+    assert.match(sinCaja.mensaje,/escalada|No hay/);
+    void idx;
+  }finally{await cn.query(`DROP SCHEMA ${esq} CASCADE`);await cn.end();}
+});
