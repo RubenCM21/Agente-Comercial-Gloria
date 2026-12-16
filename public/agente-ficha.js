@@ -58,12 +58,13 @@ export const fichaDe=v=>FICHAS[v]||null;
 export function htmlFicha(v,h){
   const f=FICHAS[v];if(!f)return '';
   const e=h.esc;
-  return `<section class="card ef-ficha" aria-label="Resumen de ${e(f.nombre)}"><dl>
+  // Plegada por defecto: se ve una sola línea y se abre al explicar el agente.
+  return `<details class="card ef-ficha"><summary><b>ℹ Qué hace este agente</b><span>Recibe · regla · entrega · lo decide una persona</span></summary><dl>
     <div><dt>Recibe</dt><dd>${e(f.recibe)}</dd></div>
     <div><dt>Regla que aplica</dt><dd>${e(f.regla)}</dd></div>
     <div><dt>Entrega</dt><dd>${e(f.entrega)}</dd></div>
     <div><dt>Lo decide una persona</dt><dd>${e(f.persona)}</dd></div></dl>
-    <p class="ef-ficha-sim"><span class="ef-tag">Sintético / simulado</span> ${e(f.sim)}</p></section>`;
+    <p class="ef-ficha-sim"><span class="ef-tag">Sintético / simulado</span> ${e(f.sim)}</p></details>`;
 }
 
 // Inserta la ficha justo debajo del título de la vista (el bloque .page-heading); si no hay título, la pone al inicio.

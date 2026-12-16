@@ -22,8 +22,8 @@ import {montar3D,actualizar3D,vistaCamara,enfocarLote,guia3D} from './almacen-wm
 import {htmlProgramacion,programa,estadoEtapas,alertaTiempo,MSG as MSG_GUIA,nombreProd,faltaTxt,entregas as entregasDe} from './almacen-guia.js?v=3';
 import {fase as faseDe,FASES,guiaActual} from './flujo-pedido.js?v=2';
 import {vistaAlmacenFlujo,vistaTMSFlujo} from './flujo-ui.js?v=3';
-import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=2';
-import {conFicha} from './agente-ficha.js?v=1';
+import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=3';
+import {conFicha} from './agente-ficha.js?v=2';
 import {montarDespacho3D,actualizarDespacho3D,montarInterior3D} from './despacho3d.js?v=1';
 import {VELOCIDADES_SIM} from './reloj-sim.js?v=2';
 import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha,setAhora,moverMinutos,horaReal,irAFrontera,enHistorico,fronteraIso,minimoPermitido} from './reloj-sim.js?v=2';
