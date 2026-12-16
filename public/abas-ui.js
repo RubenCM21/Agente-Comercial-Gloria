@@ -140,6 +140,16 @@ export function htmlSeguimiento(abas,codigo,ahora,h){
   else cuerpo=`<p>Llegada proyectada por el MRP: aún no existe. Se crea automáticamente cuando el inventario proyectado lo requiera (o la creas tú con «+ Nueva OC manual» / «Programar cisterna»).</p>`;
   return `<header class="wms-modal-head"><div><small>MÁS DETALLE · SEGUIMIENTO</small><h2>${e(codigo)}</h2></div><button class="btn outline sm" data-abas-cerrar>Cerrar</button></header>${cuerpo}`;
 }
+// Kardex valorizado de insumos: saldo, costo promedio y movimientos (entradas a precio de OC, salidas a costo promedio).
+export function htmlKardex(abas,h){
+  const e=h.esc,K=abas?.kardex;if(!K)return '';
+  const s2=n=>'S/ '+Number(n||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const c4=n=>Number(n||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:4});
+  const total=Object.values(K).reduce((a,x)=>a+x.saldo_valor,0);
+  const bloques=Object.values(K).map(x=>`<details class="abas-kardex"><summary><b>${e(x.nombre)}</b> · saldo ${fmt(x.saldo_cant)} ${e(x.unidad)} · costo promedio S/ ${c4(x.cpp)} · valor ${s2(x.saldo_valor)}</summary>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Fecha</th><th>Movimiento</th><th>Documento</th><th>Cant.</th><th>Costo unit.</th><th>Valor</th><th>Saldo cant.</th><th>Saldo valor</th><th>Costo prom.</th></tr></thead><tbody>${x.movimientos.map(m=>`<tr><td>${fh(m.fecha)}</td><td>${{INICIAL:'Saldo inicial',ENTRADA:'Entrada (OC)',SALIDA:'Salida (producción)'}[m.tipo]}</td><td>${e(m.ref)}${m.detalle?`<br><small class="ef-muted">${e(m.detalle)}</small>`:''}</td><td>${m.tipo==='SALIDA'?'−':''}${fmt(m.cant)}${m.faltante?` <small class="ef-muted">(faltaron ${fmt(m.faltante)})</small>`:''}</td><td>${c4(m.cu)}</td><td>${s2(m.valor)}</td><td>${fmt(m.saldo_cant)}</td><td>${s2(m.saldo_valor)}</td><td>${c4(m.cpp)}</td></tr>`).join('')}</tbody></table></div></details>`).join('');
+  return `<section class="card ef-panel"><h2>Kardex valorizado de insumos <small>(ALM-MP · envases y aditivos)</small></h2><p class="ef-muted">Valor total en almacén: <b>${s2(total)}</b> (sin IGV). Las entradas entran al precio de la OC (el del proveedor elegido) y las salidas a producción salen al costo promedio ponderado. La leche se controla por litros en los silos.</p>${bloques}</section>`;
+}
 export function vistaAbas(abas,h,ui={}){
   const e=h.esc,head=h.head('▤','Abastecimiento · MRP, acopio y compras','Leche cruda desde los CAL, insumos de envase y aditivos · Planta Huachipa');
   if(ui.error)return head+`<div class="notice error">${e(ui.error)}</div>`;
@@ -149,7 +159,7 @@ export function vistaAbas(abas,h,ui={}){
     ${abas.pendiente_chat?`<div class="notice warn chat-pend"><b>Esperando tu confirmación:</b> ${abas.pendiente_chat.length} acción(es) propuesta(s) en el chat.</div>`:''}${chipsHtml(abas.sugerencias||['¿Cómo va el abastecimiento?','Ver fórmulas'],'data-abas-msg',h,{destino:'#abasChatForm textarea'})}<form class="composer" id="abasChatForm"><textarea name="mensaje" required maxlength="500" aria-label="Mensaje de abastecimiento" placeholder="Ej. Aprobar cisterna CIS-001"></textarea><button type="submit" aria-label="Enviar">➤</button></form></section>`;
   return head+hist+cabecera(abas,h)+`<div class="abas-grid"><section class="card tms-mapa-card"><div class="tms-incidentes"><small>MAPA EN VIVO · 🚛 CISTERNAS (azul) · 🚚 PROVEEDORES (naranja) · PROGRAMAR CISTERNA EXTRA</small>${CALS_HUACHIPA.map(c=>h.button(`${c.id} · ${c.km} km`,`data-abas="programar" data-cal="${c.id}"`,'outline sm')).join('')}</div><div id="abasMapaHost" class="tms-mapa-host"></div></section>
     <div class="abas-col"><section class="card ef-panel"><h2>A · Cisternas de leche cruda <small>(24/7 · 4 llegadas diarias)</small></h2><div id="abasCisternas">${htmlCisternas(abas,ui.ahora,h)}</div></section><section class="card ef-panel"><h2>B · Órdenes de compra de insumos <small>(L-V 07–18 · sáb 07–13)</small></h2><div id="abasOCs">${tarjetasOC(abas,ui.ahora,h)}</div></section></div></div>
-    ${calendario(abas,h)}${detalle(abas,ui.ahora,h,ui.detalle)}${chat}<dialog class="wms-modal" id="abasModal"></dialog>`;
+    ${calendario(abas,h)}${htmlKardex(abas,h)}${detalle(abas,ui.ahora,h,ui.detalle)}${chat}<dialog class="wms-modal" id="abasModal"></dialog>`;
 }
 // Mantenimiento → red nacional de centros de acopio: equipos críticos, OT preventivas/correctivas y bloqueo de despachos.
 export function htmlRedCAL(abas,h){

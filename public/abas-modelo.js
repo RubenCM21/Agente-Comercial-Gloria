@@ -159,6 +159,33 @@ export function inventario({inicio,ops=[],ocs=[],cisternas=[]},ahora){
   r.staging=staging.map(o=>({id_plan:o.id_plan,ref:o.referencia_pp_pi,id_producto:o.id_producto,cajas:o.cajas,inicio:o.inicio,linea:o.linea}));
   return r;
 }
+// ---------- kardex valorizado de insumos (envases y aditivos; la leche va por litros y silos) ----------
+// Mismo libro que el inventario, pero con soles: entradas al precio de la OC (sin IGV), salidas al costo promedio ponderado.
+export function kardex({inicio,ops=[],ocs=[]},ahora){
+  const t=aMin(ahora),res={};
+  for(const k of ENVASES){
+    const I=INSUMOS[k],mov=[];
+    mov.push({t:aMin(inicio),fecha:inicio,tipo:'INICIAL',ref:'Saldo inicial',cant:I.inicial,cu:I.precio});
+    for(const oc of ocs.filter(o=>o.insumo===k&&o.recibida_sim&&o.recibida_sim>=inicio&&antes(o.creada_sim,ahora))){
+      const f=aMin(oc.recibida_sim)+MIN_RECEPCION+MIN_DESCARGA_ALM;
+      if(t>=f&&Number(oc.conformes||0)>0)mov.push({t:f,fecha:deMin(f),tipo:'ENTRADA',ref:oc.id_oc,detalle:oc.proveedor||I.proveedor,cant:Number(oc.conformes),cu:(oc.precio_cent!=null?Number(oc.precio_cent)/100:I.precio)});
+    }
+    for(const o of ops.filter(o=>o.inicio&&o.inicio>=inicio&&o.inicio<=ahora&&!String(o.id_plan).startsWith('INSP-'))){
+      const c=consumoOP(o)[k];if(c)mov.push({t:aMin(o.inicio),fecha:o.inicio,tipo:'SALIDA',ref:o.id_plan,detalle:`${o.cajas} cajas de ${o.id_producto}`,cant:c});
+    }
+    mov.sort((a,b)=>a.t-b.t||(a.tipo==='SALIDA')-(b.tipo==='SALIDA'));
+    let cant=0,valor=0;const filas=[];
+    for(const m of mov){
+      if(m.tipo==='SALIDA'){const cpp=cant>0?valor/cant:I.precio;const sale=Math.min(m.cant,Math.max(cant,0));m.cu=cpp;m.faltante=m.cant-sale;m.valor=Math.round(sale*cpp*100)/100;cant-=sale;valor-=m.valor;m.cant=sale;}
+      else{m.valor=Math.round(m.cant*m.cu*100)/100;cant+=m.cant;valor+=m.valor;}
+      filas.push({fecha:m.fecha,tipo:m.tipo,ref:m.ref,detalle:m.detalle||'',cant:m.cant,cu:Math.round(m.cu*10000)/10000,valor:m.valor,faltante:m.faltante||0,saldo_cant:Math.round(cant),saldo_valor:Math.round(valor*100)/100,cpp:cant>0?Math.round(valor/cant*10000)/10000:0});
+    }
+    const ent=filas.filter(f=>f.tipo==='ENTRADA'),sal=filas.filter(f=>f.tipo==='SALIDA');
+    res[k]={insumo:k,nombre:I.corto,unidad:I.unidad,saldo_cant:Math.round(cant),saldo_valor:Math.round(valor*100)/100,cpp:cant>0?Math.round(valor/cant*10000)/10000:I.precio,
+      entradas_valor:Math.round(ent.reduce((s,f)=>s+f.valor,0)*100)/100,salidas_valor:Math.round(sal.reduce((s,f)=>s+f.valor,0)*100)/100,movimientos:filas};
+  }
+  return res;
+}
 // Cobertura: cuántas de las próximas OP (en orden) alcanza a cubrir el stock disponible de cada insumo.
 export function cobertura(inv,ops,ahora){
   const prox=ops.filter(o=>o.inicio&&o.inicio>ahora&&!String(o.id_plan).startsWith('INSP-')).sort((a,b)=>a.inicio.localeCompare(b.inicio));
