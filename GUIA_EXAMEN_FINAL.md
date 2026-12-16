@@ -54,6 +54,7 @@ Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 - **Variables de entorno** (solo en Vercel o en un `.env` local, nunca en el repositorio): `DATABASE_URL`; `DEEPSEEK_API_KEY` o `GROQ_API_KEY` (IA del chat; opcionales `DEEPSEEK_MODEL`, `GROQ_MODEL`, `GROQ_MODEL_RESPALDO`, `IA_PROVEEDOR_PRIMERO`, `GROQ_TIMEOUT_MS`); `GOOGLE_MAPS_API_KEY` (mapa de ubicación de entrega).
 - **Este paquete no incluye contraseñas, URI de base de datos ni claves.** `node_modules` no se distribuye (`npm install`).
 - Diagnóstico: `/api/health?groq=1`.
+- **Armar el ZIP de entrega:** `npm run empaquetar -- --grupo Gx --empresa Nombre` crea `GE703_EF_Agentes_Gx_Nombre.zip` con los archivos del último commit (sin `node_modules` ni `.env`) y se detiene si encuentra claves o contraseñas (`scripts/empaquetar-zip.mjs`).
 
 ## 5. Real, sintético y simulado
 
