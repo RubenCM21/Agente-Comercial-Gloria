@@ -4,6 +4,7 @@ import {FASES,PASOS_ALMACEN,PASOS_TMS,despuesDe,guiaActual} from './flujo-pedido
 import {programa,estadoEtapas} from './almacen-guia.js?v=3';
 import {chipsHtml,sugerenciasAlmacen} from './chat-sugerencias.js?v=3';
 import {FLOTA_TMS,CAJAS_PALLET,PESO_CAJA,PLANTA} from './tms-modelo.js?v=2';
+import {resumenEntregas} from './pedido-entregas.js?v=1';
 
 const hh=iso=>String(iso||'').slice(11,16)||String(iso||'');
 const corto=id=>String(id||'').slice(0,8).toUpperCase();
@@ -56,7 +57,8 @@ export function htmlDocumentos(rec,g,h){
 }
 
 // ---------- Almacén ----------
-export function vistaAlmacenFlujo(rec,f,h,{chatA,ahora,controles='',inventario='',hayCalidad=false}){
+export function vistaAlmacenFlujo(rec,f,h,{chatA,ahora,controles='',inventario='',hayCalidad=false,entregaSel=null,wms=null}){
+  const P=portal(rec,f,h,{ahora,wms,entregaSel,agente:'almacen'});if(P.html)return cabecera('▦','Almacén · WMS',rec,f,h)+P.tabs+P.html;
   const e=h.esc,fin=despuesDe(f.k,'CARGA'),ultimo=['COBRO','COMPLETO'].includes(f.k);
   const g=guiaActual(rec)||(rec.guias||[]).filter(x=>x.transporte?.paradas).at(-1);
   const sale=g?.transporte?.salida_sim?` El camión ${g.transporte.vehiculo} salió a las ${hh(g.transporte.salida_sim)}.`:'';
@@ -73,7 +75,7 @@ export function vistaAlmacenFlujo(rec,f,h,{chatA,ahora,controles='',inventario='
     main=`<section class="card flujo-escena"><div class="flujo-barra"><span class="flujo-anim"></span>🚜 Cargando el pedido en ${e(t.vehiculo)} (placa ${e(t.placa)}) · ${e(t.conductor)}${ay.length?` con ${e(ay.join(' y '))}`:' (sin ayudante: el chofer ayuda a cargar)'} · escribe «Carga terminada» cuando acaben</div><div id="despacho3dHost" class="despacho3d-host" data-modo="carga"></div></section>`;}
   else main=`<section class="wms3d-host" id="wms3dHost" aria-label="Simulación 3D del almacén"></section>`;
   const cuerpo=f.k==='DOCUMENTOS'?main+chatHtml:`<div class="flujo-grid">${main}${chatHtml}</div>`;
-  return cabecera('▦','Almacén · WMS',rec,f,h)+top+cuerpo+(f.k==='CALIDAD'||hayCalidad?`<section class="card ef-panel"><h2>Inventario · libera los lotes de este pedido</h2><div id="wmsInventario">${inventario}</div></section>`:'')+
+  return cabecera('▦','Almacén · WMS',rec,f,h)+P.tabs+top+cuerpo+(f.k==='CALIDAD'||hayCalidad?`<section class="card ef-panel"><h2>Inventario · libera los lotes de este pedido</h2><div id="wmsInventario">${inventario}</div></section>`:'')+
     `<details class="card wms-detalle-pedido" id="almDetalle"><summary>Más detalle · reloj, cámaras e inventario completo</summary>${controles}${f.k==='CALIDAD'||hayCalidad?'':`<div id="wmsInventario">${inventario}</div>`}</details><dialog class="wms-modal" id="wmsModal"></dialog>`;
 }
 
@@ -99,7 +101,8 @@ const cond=v=>v.bitemp?['❄☀ Bi-temperatura','mixto']:v.frio&&v.seco?['❄/�
 const barra=(txt,p,extra='')=>`<div class="ef-progress-row"><span>${txt}</span><b>${p} %${extra}</b><div class="ef-meter"><i style="width:${Math.min(100,p)}%"></i></div></div>`;
 
 // ---------- Transporte ----------
-export function vistaTMSFlujo(rec,f,h,{chatT,ahora,rutaVer=null,mapsKey=false}){
+export function vistaTMSFlujo(rec,f,h,{chatT,ahora,rutaVer=null,mapsKey=false,entregaSel=null,wms=null}){
+  const P=portal(rec,f,h,{ahora,wms,entregaSel,agente:'tms'});if(P.html)return cabecera('🚚','Transporte · TMS',rec,f,h)+P.tabs+P.html;
   const e=h.esc,cli=rec.cliente?.razon_social||'el cliente',x=rec.tms_plan;
   const ultimo=['COBRO','COMPLETO'].includes(f.k),antes=!despuesDe(f.k,'PACKING'),entregada=ultimo||(antes&&f.entrega>1);
   const fk=ultimo?{...f,k:'COBRO'}:antes&&f.entrega>1?{...f,k:'COBRO'}:f;
@@ -146,5 +149,23 @@ export function vistaTMSFlujo(rec,f,h,{chatT,ahora,rutaVer=null,mapsKey=false}){
         <ol class="transito-paradas">${ps}</ol>
         <ul class="transito-log">${ev.map(b=>`<li><span>${e(String(b.ahora_sim||'').slice(11,16))}</span>${e(b.accion)}</li>`).join('')}</ul>
         ${h.button('🚛 Ver interior del camión',`data-tms-interior="${e(g.id)}"`,'outline sm')}</aside></div></section><dialog class="wms-modal tms-modal" id="tmsModal"></dialog>`;}
-  return cabecera('🚚','Transporte · TMS',rec,f,h)+top+main+chatHtml;
+  return cabecera('🚚','Transporte · TMS',rec,f,h)+P.tabs+top+main+chatHtml;
+}
+
+// ---------- portales por entrega: una pestaña por entrega; la que no se está trabajando se ve como resumen ----------
+const PASOS_DE={almacen:['PICKING','PACKING','DOCUMENTOS','CARGA'],tms:['FLOTA','TRIPULACION','RUTAS','TRANSITO','ENTREGA']};
+function portal(rec,f,h,{ahora,wms,entregaSel,agente}){
+  const e=h.esc,R=resumenEntregas(rec,ahora,{wms});if(!R.lista.length)return {tabs:'',html:''};
+  const act=R.actual?.n||null,sel=entregaSel&&R.lista.some(x=>x.n===entregaSel)?entregaSel:act||R.lista.at(-1).n;
+  const dm=x=>String(x||'').slice(8,10)+'/'+String(x||'').slice(5,7);
+  const tabs=`<div class="ent-tabs">${R.lista.map(x=>`<button type="button" class="ent-tab ${x.n===sel?'sel':''} ${x.estado.toLowerCase()}" data-entrega-sel="${x.n}"><i>${x.estado==='HECHA'?'✓':x.estado==='ACTUAL'?'📍':'🗓'}</i><b>Entrega ${x.n}</b><small>${dm(x.fecha)} · ${x.cajas} cajas · ${x.estado==='HECHA'?'entregada':x.estado==='ACTUAL'?'en curso':'programada'}</small></button>`).join('')}</div>`;
+  if(sel===act&&!['COBRO','COMPLETO'].includes(f.k))return {tabs,html:''};
+  const x=R.lista.find(y=>y.n===sel),pasos=x.pasos.filter(p=>PASOS_DE[agente].includes(p.k));
+  const hh=iso=>String(iso||'').slice(11,16);
+  const cuerpo=x.estado==='PROGRAMADA'?`<div class="flujo-ahora"><b>🗓 Entrega ${x.n} programada para el ${dm(x.fecha)} · ${x.cajas} cajas.</b><span class="flujo-espera">Empieza cuando llegue su hora${act?` (ahora se trabaja la entrega ${act})`:''}. Usa ⏭ Siguiente acción para avanzar.</span></div>`
+    :`<div class="flujo-fin"><b>✅ ENTREGA ${x.n} FINALIZADA</b><span>${x.llegada?`Entregada el ${dm(x.llegada)} a las ${hh(x.llegada)}${x.recibio?` · recibió ${e(x.recibio)}`:''}`:'Parte de este agente terminada'}</span></div>`;
+  const det=x.estado==='PROGRAMADA'?'':`<div class="portal-grid"><div><h3>Pasos</h3><ul class="portal-pasos">${pasos.map(p=>`<li class="${p.estado.toLowerCase()}"><i>${p.estado==='HECHO'?'✓':'·'}</i>${e(p.t)}${p.hora?`<small>${dm(p.hora)} ${hh(p.hora)}</small>`:''}</li>`).join('')}</ul></div>
+    <div><h3>Despacho</h3><dl class="portal-dl">${x.vehiculo?`<dt>Camión</dt><dd>${e(x.vehiculo)}</dd><dt>Chofer</dt><dd>${e(x.conductor||'')}</dd><dt>Ayudantes</dt><dd>${e(x.ayudantes.join(', ')||'Sin ayudante')}</dd><dt>Salida</dt><dd>${x.salida?dm(x.salida)+' '+hh(x.salida):'—'}</dd>`:'<dt>Camión</dt><dd>—</dd>'}${x.factura?`<dt>Factura</dt><dd>${e(x.factura.numero)} · ${x.factura.pagada?'pagada':'pendiente'}</dd>`:''}</dl></div>
+    <div><h3>Documentos</h3><div class="portal-docs">${x.docs.map(d=>`<button type="button" class="orq-doc" data-orq-doc="${e(d.tipo)}" data-orq-id="${e(d.id)}"><b>${e(d.codigo)}</b><small>${e(d.nombre)}</small></button>`).join('')||'<span class="ef-muted">—</span>'}</div></div></div>`;
+  return {tabs,html:`<section class="card flujo-top">${cuerpo}${det}</section><dialog class="wms-modal" id="orqDoc"></dialog>`};
 }

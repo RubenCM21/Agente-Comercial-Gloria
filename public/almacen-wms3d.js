@@ -5,7 +5,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {NAVES,NIVELES,ALTURA_NIVEL,zRack,anchoBahia,coordPosicion,zonas,LAB,PLANTA,ruta,puntoEnRuta,otrosProductos,montacargasEnRecarga,
   TIEMPOS_INGRESO,estadoLote,asignarPosicion,loteCausal,actividadTurno,alertaCamara,tareaOtros} from './wms-modelo.js?v=2';
-import {ahoraSim,ahoraSimMin} from './reloj-sim.js?v=1';
+import {ahoraSim,ahoraSimMin} from './reloj-sim.js?v=2';
 import {aMin} from './produccion-plan.js?v=6';
 
 const COLOR={EN_INSPECCION:0xf2b705,LIBERADO:0x16a34a,RESERVADO:0x2563eb,BLOQUEADO:0xdc2626,EN_RECEPCION:0xf97316,OTROS:0x9ca3af};

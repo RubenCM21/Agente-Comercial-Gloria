@@ -21,6 +21,8 @@ export const BOM_ABAS={
 };
 // Las demás líneas de Planta Huachipa también procesan leche cruda (supuesto académico, continuo 24 h).
 export const CONSUMO_PLANTA_L_H=4000;
+// Ritmo efectivo de las otras líneas sobre los silos (la planta lo ajusta al acopio del día: el nivel sube y baja, no se vacía ni se llena).
+export const CONSUMO_INV_L_H=4450;
 export const SILOS=[['MP-01',30000],['MP-03',30000],['MP-05',30000],['MP-07',30000]];
 export const PLANTA_HUACHIPA={nombre:'Planta Huachipa',dir:'Av. La Capitana 190, Lurigancho-Chosica, Lima',lat:-12.0053247,lng:-76.9062706};
 export const CENTRO_MAPA={lat:-12.0125,lng:-76.9122,zoom:10};
@@ -146,7 +148,7 @@ export function inventario({inicio,ops=[],ocs=[],cisternas=[],ajustes=[]},ahora)
   const t=aMin(ahora),t0=aMin(inicio);
   // Consumo de las OP iniciadas desde el arranque de la simulación (se descuentan al iniciar la OP).
   for(const o of ops.filter(o=>o.inicio&&o.inicio>=inicio&&o.inicio<=ahora&&!String(o.id_plan).startsWith('INSP-')))for(const [k,v] of Object.entries(consumoOP(o)))st[k]-=v;
-  st['INS-LECHE']-=CONSUMO_PLANTA_L_H*Math.max(0,t-t0)/60;
+  st['INS-LECHE']-=CONSUMO_INV_L_H*Math.max(0,t-t0)/60;
   const demo=x=>x.origen==='SIMULACION'||x.origen==='MANUAL';
   for(const oc of ocs){if(oc.recibida_sim&&(oc.recibida_sim>=inicio||demo(oc))&&t>=aMin(oc.recibida_sim)+MIN_RECEPCION+MIN_DESCARGA_ALM&&antes(oc.creada_sim,ahora))st[oc.insumo]+=Number(oc.conformes||0);}
   for(const c of cisternas)st['INS-LECHE']+=Math.max(0,descargadosA(c,ahora)-(c.origen==='SIMULACION'?0:descargadosA(c,inicio)));

@@ -2,7 +2,7 @@
 // y calendario mensual por máquina. Reloj operativo: fecha de la simulación + hora actual de Lima.
 import {LINEAS_OP,MTTO_SEMANAL,MTTO_MENSUAL,SILOS_COMPARTIDOS,mantenimientos,estadoOT,detalleMaquinas,sumarDiasISO,aMin,horaDe} from './produccion-plan.js?v=6';
 import {svgMaquina} from './maquinas-svg.js?v=1';
-import {ahoraOperativo,avisoSimulada} from './produccion-ui.js?v=7';
+import {ahoraOperativo,avisoSimulada} from './produccion-ui.js?v=8';
 
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const DIAS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],DIAS_C=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];

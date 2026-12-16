@@ -1,7 +1,7 @@
 // Reloj operativo único de la simulación (Producción, Mantenimiento y Almacén):
 // ahora = hora real de Lima + desfase. El desfase nace de la fecha simulada y crece con la velocidad (1x, 60x, 600x).
 // Solo avanza: nunca vuelve atrás (las fechas de la simulación no retroceden).
-const VELOCIDADES=[1,60,600];
+const VELOCIDADES=[1,5,30,60,100,300,600];
 let clave=null,estado={offset:0,v:1,t0:Date.now()};
 const limaMin=()=>{
   const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));

@@ -4,7 +4,7 @@
 import {LINEAS_OP,HORIZONTE_DIAS,aMin} from './produccion-plan.js?v=6';
 import {documentosOP,materialesOP,BOM} from './produccion-docs.js?v=2';
 import {svgMaquina} from './maquinas-svg.js?v=1';
-import {ahoraSim} from './reloj-sim.js?v=1';
+import {ahoraSim} from './reloj-sim.js?v=2';
 
 // Reloj operativo compartido (reloj-sim): hora de Lima + fecha simulada + velocidad elegida en Almacén.
 export function ahoraOperativo(fecha){
