@@ -33,6 +33,12 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
     // OC manual a Trupal (5 000 cajas × S/ 1,15): una OC sin recibir no se factura; se recibe parcial (4 800 conformes) y se factura tras la inspección.
     const nueva=await A({accion:'abas_nueva_oc',insumo:'INS-CAJA',cantidad:5000}),OC=nueva.mensaje.match(/OC-\d{4}-\d{3}/)[0];
     await A({accion:'abas_aprobar_oc',id_oc:OC});
+    // El proveedor debe aceptar la orden antes de despachar: sin aceptación no hay recepción, y una vez aceptada no se acepta dos veces.
+    let eo=(await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,AHORA);})).ocs.find(o=>o.id_oc===OC);assert.equal(eo.estado,'ESPERANDO_ACEPTACION');
+    await assert.rejects(()=>A({accion:'abas_recibir_oc',id_oc:OC,conformes:5000,danadas:0},MAS(7)),/no está en el muelle/);
+    assert.match((await A({accion:'abas_aceptar_oc',id_oc:OC})).mensaje,/aceptada/);
+    await assert.rejects(()=>A({accion:'abas_aceptar_oc',id_oc:OC}),/no está esperando aceptación/);
+    eo=(await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,AHORA);})).ocs.find(o=>o.id_oc===OC);assert.ok(['EN_TRANSITO','ESPERANDO_ADELANTO'].includes(eo.estado));
     await assert.rejects(()=>AT({accion:'abas_factura_proveedor',id_oc:OC,numero:'F001-9',cantidad:5000,precio:1.15}),/no se puede facturar|Espera que termine/);
     await A({accion:'abas_recibir_oc',id_oc:OC,conformes:4800,danadas:200,incidente:'200 cajas aplastadas'},MAS(7));
     // Cantidad distinta de lo recibido → INCIDENCIA, sin CxP y con caso para la Jefatura.
@@ -117,6 +123,19 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
     assert.equal(L.cxp_prov.proveedores.find(p=>p.id==='PRV-006').cuenta_verificada,false,'cambiar la cuenta exige verificarla de nuevo');
     await assert.rejects(()=>AT({accion:'abas_verificar_cuenta_proveedor',id_proveedor:'NO-EXISTE'}),/no encontrado/);
     assert.equal(L.cxp_prov.proveedores.length,6);
+    // Catálogo propio del proveedor: agrega y retira productos; valida precio, unidad, condición y duplicados.
+    await assert.rejects(()=>AT({accion:'abas_agregar_producto',id_proveedor:'PRV-006',nombre:'Tapa',unidad:'unid',precio:0,condicion:'Contado'}),/precio/i);
+    await assert.rejects(()=>AT({accion:'abas_agregar_producto',id_proveedor:'PRV-006',nombre:'Tapa rosca 38 mm',unidad:'unid',precio:0.2,condicion:'A tu gusto'}),/condición/);
+    await AT({accion:'abas_agregar_producto',id_proveedor:'PRV-006',nombre:'Tapa rosca 38 mm',unidad:'unid',precio:0.25,condicion:'Crédito 30 días'});
+    await assert.rejects(()=>AT({accion:'abas_agregar_producto',id_proveedor:'PRV-006',nombre:'tapa ROSCA 38 mm',unidad:'unid',precio:0.3,condicion:'Contado'}),/ya está/);
+    L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
+    const cat=L.cxp_prov.proveedores.find(p=>p.id==='PRV-006').catalogo;assert.equal(cat.length,1);assert.ok(cat[0].propio&&cat[0].precio===0.25);
+    assert.equal((await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,AHORA);})).cxp_prov.proveedores.find(p=>p.id==='PRV-006')?.catalogo.length??0,0,'antes de crearlo no existe');
+    await assert.rejects(()=>AT({accion:'abas_quitar_producto',id_proveedor:'TRU-HUA',id:cat[0].id}),/no encontrado/);
+    await AT({accion:'abas_quitar_producto',id_proveedor:'PRV-006',id:cat[0].id});
+    L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});assert.equal(L.cxp_prov.proveedores.find(p=>p.id==='PRV-006').catalogo.length,0);
+    await AT({accion:'abas_agregar_producto',id_proveedor:'PRV-006',nombre:'Tapa rosca 38 mm',unidad:'unid',precio:0.25,condicion:'Crédito 30 días'});
+    L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
     const hh={esc:x=>String(x??''),head:(i,t,s)=>`<h1>${t}</h1>`,badge:(t)=>`[${t}]`,button:(t,a)=>`<button ${a}>${t}</button>`};
     const vp=vistaProveedores(L,hh,{});
     assert.match(vp,/Empaques del Sur/);assert.match(vp,/alta_proveedor/);assert.match(vp,/Sin verificar/);assert.doesNotMatch(vp,/undefined|NaN/);

@@ -115,9 +115,11 @@ export function estadoOC(oc,ahora){
   if(antes(oc.rechazada_sim,ahora))return {...r,estado:'RECHAZADA',texto:'Propuesta rechazada'};
   if(!antes(oc.aprobada_sim,ahora))return {...r,estado:'PENDIENTE_APROBACION',texto:oc.aprobada_sim&&oc.origen==='PROGRAMA'?`Programada · el camión sale ${String(oc.aprobada_sim).slice(11,16)}`:'Propuesta · espera aprobación de Compras',programada:oc.origen==='PROGRAMA'};
   // Contado / adelanto 50 %: el proveedor despacha recién cuando Finanzas paga el adelanto.
-  let inicio=oc.aprobada_sim;
+  // Las OC emitidas por Compras esperan la aceptación del proveedor antes del adelanto y del despacho (las del programa semanal y las sembradas no).
+  if(oc.acepta_prov&&!antes(oc.aceptada_sim,ahora))return {...r,fase:1,estado:'ESPERANDO_ACEPTACION',texto:'Espera que el proveedor acepte la orden'};
+  let inicio=oc.acepta_prov&&oc.aceptada_sim>oc.aprobada_sim?oc.aceptada_sim:oc.aprobada_sim;
   if(i.adelanto){const req=Math.round(total*i.adelanto);let acum=0,cuando=null;for(const a of [...abonos].sort((x,y)=>x.fecha.localeCompare(y.fecha))){acum+=a.monto_cent;if(acum>=req){cuando=a.fecha;break;}}
-    r.adelanto_cent=req;if(!cuando)return {...r,fase:1,estado:'ESPERANDO_ADELANTO',texto:`Espera el adelanto de 50 % en Finanzas (S/ ${(req/100).toFixed(2)})`};inicio=cuando>oc.aprobada_sim?cuando:oc.aprobada_sim;}
+    r.adelanto_cent=req;if(!cuando)return {...r,fase:1,estado:'ESPERANDO_ADELANTO',texto:`Espera el adelanto de 50 % en Finanzas (S/ ${(req/100).toFixed(2)})`};inicio=cuando>inicio?cuando:inicio;}
   const tr=transitoOC(oc),llegada=aMin(inicio)+tr,t=aMin(ahora);r.salida=deMin(aMin(inicio));r.llegada=deMin(llegada);r.tiempos={salida_origen:r.salida,ruta_min:tr,llegada_muelle:r.llegada,inspeccion_min:MIN_RECEPCION,descarga_min:MIN_DESCARGA_ALM};
   if(t<llegada)return {...r,fase:1,estado:'EN_TRANSITO',texto:`Camión en ruta desde ${origen?origen.lugar:i.proveedor}`,pct:Math.round(100*(t-aMin(inicio))/tr)};
   if(!antes(oc.recibida_sim,ahora))return {...r,fase:2,estado:'EN_MUELLE',texto:'En muelle ALM-MP · lista para recepción',pct:0};
@@ -171,7 +173,7 @@ export function propuestasMRP(inv,{ops=[],ocs=[],cisternas=[]},ahora,ots=[]){
   const t=aMin(ahora),lim=deMin(t+48*60),prox=ops.filter(o=>o.inicio&&o.inicio>ahora&&o.inicio<=lim&&!String(o.id_plan).startsWith('INSP-'));
   const req=Object.fromEntries(Object.keys(INSUMOS).map(k=>[k,prox.reduce((s,o)=>s+(consumoOP(o)[k]||0),0)]));
   const estados=ocs.map(o=>[o,estadoOC(o,ahora)]).filter(x=>x[1]);
-  const vienen=e=>['PENDIENTE_APROBACION','ESPERANDO_ADELANTO','EN_TRANSITO','EN_MUELLE','EN_RECEPCION','DESCARGA_ALM'].includes(e.estado);
+  const vienen=e=>['PENDIENTE_APROBACION','ESPERANDO_ACEPTACION','ESPERANDO_ADELANTO','EN_TRANSITO','EN_MUELLE','EN_RECEPCION','DESCARGA_ALM'].includes(e.estado);
   const r=[];
   for(const k of ENVASES){
     const ent=estados.filter(([o,e])=>e.insumo===k&&vienen(e)&&(!o.aprobada_sim||o.aprobada_sim<=lim)).reduce((s,[,e])=>s+(e.conformes??e.cantidad),0);
@@ -192,7 +194,7 @@ export function cuentasPorPagar(ocs,cisternas,ahora){
   const r=[];
   for(const oc of ocs){const e=estadoOC(oc,ahora);if(!e)continue;
     if(['PENDIENTE_PAGO','PAGADA'].includes(e.estado))r.push({id:'CXP-'+e.id_oc,tipo:'oc',ref:e.id_oc,proveedor:INSUMOS[e.insumo].proveedor,concepto:`${INSUMOS[e.insumo].nombre} · ${e.conformes} ${INSUMOS[e.insumo].unidad} conformes`,condicion:INSUMOS[e.insumo].condicion,vencimiento:e.vencimiento,original_cent:e.total_cent,descuento_cent:e.descuento_cent||0,neto_cent:e.neto_cent,abonos:e.abonos,pagado_cent:e.pagado_cent,saldo_cent:e.saldo_cent,estado:e.estado,factura:e.factura});
-    else if(e.adelanto_cent&&!['PENDIENTE_APROBACION','RECHAZADA'].includes(e.estado))r.push({id:'CXP-'+e.id_oc,tipo:'oc',ref:e.id_oc,proveedor:INSUMOS[e.insumo].proveedor,concepto:`Adelanto 50 % · ${INSUMOS[e.insumo].nombre}`,condicion:INSUMOS[e.insumo].condicion,vencimiento:String(e.aprobada_sim).slice(0,10),original_cent:e.total_cent,descuento_cent:0,neto_cent:e.adelanto_cent,abonos:e.abonos,pagado_cent:e.pagado_cent,saldo_cent:Math.max(0,e.adelanto_cent-e.pagado_cent),estado:e.pagado_cent>=e.adelanto_cent?'ADELANTO_PAGADO':'ADELANTO_PENDIENTE'});
+    else if(e.adelanto_cent&&!['PENDIENTE_APROBACION','ESPERANDO_ACEPTACION','RECHAZADA'].includes(e.estado))r.push({id:'CXP-'+e.id_oc,tipo:'oc',ref:e.id_oc,proveedor:INSUMOS[e.insumo].proveedor,concepto:`Adelanto 50 % · ${INSUMOS[e.insumo].nombre}`,condicion:INSUMOS[e.insumo].condicion,vencimiento:String(e.aprobada_sim).slice(0,10),original_cent:e.total_cent,descuento_cent:0,neto_cent:e.adelanto_cent,abonos:e.abonos,pagado_cent:e.pagado_cent,saldo_cent:Math.max(0,e.adelanto_cent-e.pagado_cent),estado:e.pagado_cent>=e.adelanto_cent?'ADELANTO_PAGADO':'ADELANTO_PENDIENTE'});
   }
   for(const c of cisternas){const e=estadoCisterna(c,ahora);if(e?.estado!=='RECIBIDA')continue;
     const total=totalCent('INS-LECHE',c.litros),abonos=(c.abonos||[]).filter(a=>antes(a.fecha,ahora)),pagado=abonos.reduce((s,a)=>s+a.monto_cent,0);
@@ -203,10 +205,10 @@ export function cuentasPorPagar(ocs,cisternas,ahora){
 // ---------- calendario de llegadas (7 días): cisternas y camiones de proveedores ----------
 export function calendarioLlegadas(d,ahora,ots=[]){
   const fin=deMin(aMin(ahora)+7*1440),filas=[];
-  for(const oc of d.ocs){const e=estadoOC(oc,ahora);if(!e||!['PENDIENTE_APROBACION','ESPERANDO_ADELANTO','EN_TRANSITO','EN_MUELLE','EN_RECEPCION','DESCARGA_ALM'].includes(e.estado))continue;const i=INSUMOS[oc.insumo];
+  for(const oc of d.ocs){const e=estadoOC(oc,ahora);if(!e||!['PENDIENTE_APROBACION','ESPERANDO_ACEPTACION','ESPERANDO_ADELANTO','EN_TRANSITO','EN_MUELLE','EN_RECEPCION','DESCARGA_ALM'].includes(e.estado))continue;const i=INSUMOS[oc.insumo];
     const eta=e.llegada||(oc.aprobada_sim?deMin(aMin(oc.aprobada_sim)+transitoOC(oc)):deMin(aMin(ahora)+transitoOC(oc)));
     filas.push({tipo:'OC',codigo:e.id_oc,origen:e.origen_prov?`${e.origen_prov.nombre} (${e.origen_prov.lugar})`:i.proveedor,material:`${i.corto} · ${Number(oc.cantidad).toLocaleString('es-PE')} ${i.unidad}`,destino:'Muelle ALM-MP',eta,
-      estado:{PENDIENTE_APROBACION:e.programada?'Programada (pedido diario)':'Por aprobar · si se aprueba ahora',ESPERANDO_ADELANTO:'Espera adelanto',EN_TRANSITO:'En ruta',EN_MUELLE:'En muelle · lista para recepción',EN_RECEPCION:'Verificación física',DESCARGA_ALM:'Descarga a ALM-MP'}[e.estado],pct:e.pct,estimada:e.estado==='PENDIENTE_APROBACION'});}
+      estado:{PENDIENTE_APROBACION:e.programada?'Programada (pedido diario)':'Por aprobar · si se aprueba ahora',ESPERANDO_ACEPTACION:'Espera aceptación del proveedor',ESPERANDO_ADELANTO:'Espera adelanto',EN_TRANSITO:'En ruta',EN_MUELLE:'En muelle · lista para recepción',EN_RECEPCION:'Verificación física',DESCARGA_ALM:'Descarga a ALM-MP'}[e.estado],pct:e.pct,estimada:e.estado==='PENDIENTE_APROBACION'});}
   for(const c of d.cisternas){const e=estadoCisterna(c,ahora,ots);if(!e||['RECIBIDA','RECHAZADA'].includes(e.estado))continue;
     filas.push({tipo:'CIS',codigo:c.id,origen:e.cal.nombre,material:`Leche cruda · ${Number(c.litros).toLocaleString('es-PE')} L`,destino:'Plataforma → silos MP-*',eta:e.llegada,
       estado:{PROGRAMADA:'Programada',SUSPENDIDA:'Suspendida por mantenimiento',LLENADO:'Llenando en CAL',TRANSITO:'En ruta',EN_CALIDAD:'En plataforma · calidad',DESCARGANDO:'Descargando a silos'}[e.estado],pct:e.estado==='TRANSITO'?e.pct_fase:undefined,estimada:e.estado==='PROGRAMADA'||e.estado==='SUSPENDIDA'});}

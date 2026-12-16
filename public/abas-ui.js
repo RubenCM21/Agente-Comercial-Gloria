@@ -7,7 +7,7 @@ const S=c=>'S/ '+(Number(c||0)/100).toLocaleString('es-PE',{minimumFractionDigit
 const fmt=n=>Number(n||0).toLocaleString('es-PE');
 const fmtMin=m=>m>=60?`${Math.floor(m/60)} h ${m%60?String(m%60).padStart(2,'0')+' min':''}`.trim():`${m} min`;
 const fh=iso=>iso?`${String(iso).slice(8,10)}/${String(iso).slice(5,7)} ${String(iso).slice(11,16)}`:'—';
-const ESTADO_OC={PENDIENTE_APROBACION:['Pendiente de aprobación','warn'],RECHAZADA:['Rechazada','error'],ESPERANDO_ADELANTO:['Espera adelanto 50 %','warn'],EN_TRANSITO:['En tránsito','info'],EN_MUELLE:['Lista para recepción','warn'],EN_RECEPCION:['En recepción / QA','info'],RECIBIDA:['Pendiente de factura','success'],DESCARGA_ALM:['Descarga a almacén','info'],RECIBIDA_PARCIAL:['Recibida parcial · pendiente de factura','warn'],PENDIENTE_PAGO:['CxP pendiente','info'],PAGADA:['Pagada','success']};
+const ESTADO_OC={PENDIENTE_APROBACION:['Pendiente de aprobación','warn'],RECHAZADA:['Rechazada','error'],ESPERANDO_ACEPTACION:['Espera aceptación del proveedor','warn'],ESPERANDO_ADELANTO:['Espera adelanto 50 %','warn'],EN_TRANSITO:['En tránsito','info'],EN_MUELLE:['Lista para recepción','warn'],EN_RECEPCION:['En recepción / QA','info'],RECIBIDA:['Pendiente de factura','success'],DESCARGA_ALM:['Descarga a almacén','info'],RECIBIDA_PARCIAL:['Recibida parcial · pendiente de factura','warn'],PENDIENTE_PAGO:['CxP pendiente','info'],PAGADA:['Pagada','success']};
 const otsDe=abas=>abas?.ots||[];
 export const cisternasAhora=(abas,ahora)=>(abas?.cisternas||[]).map(c=>{const e=estadoCisterna({...c,cal:c.cal_id||c.cal?.id||c.cal},ahora,otsDe(abas));return e&&{...c,...e};}).filter(Boolean);
 export const ocsAhora=(abas,ahora)=>(abas?.ocs||[]).map(o=>estadoOC(o,ahora)).filter(Boolean);
@@ -32,7 +32,7 @@ function cabecera(abas,h){
     <div class="abas-inv-num"><strong>${fmt(lec.stock)} L</strong><span>de ${fmt(L.capacidad)} L · ${pctLeche} %</span></div>
     <div class="abas-silos-mini">${inv.silos.map(s=>`<div title="${s.id}: ${fmt(s.litros)} L"><i style="height:${s.pct}%"></i><small>${s.id.slice(3)}</small></div>`).join('')}</div>
     <p>${lec.bajo?'⚠️ Bajo el punto de reorden (35 000 L)':`Cubre ~${fmt(inv.horas_leche)} h de planta`} · reorden ${fmt(L.reorden)} L</p></article>`;
-  const tarjeta=k=>{const i=INSUMOS[k],s=inv[k],c=cob[k],max=Math.max(i.reorden*3,s.stock,1),enCamino=(abas.ocs||[]).some(o=>o.insumo===k&&['EN_TRANSITO','EN_MUELLE','EN_RECEPCION','DESCARGA_ALM','PENDIENTE_APROBACION'].includes(o.estado));
+  const tarjeta=k=>{const i=INSUMOS[k],s=inv[k],c=cob[k],max=Math.max(i.reorden*3,s.stock,1),enCamino=(abas.ocs||[]).some(o=>o.insumo===k&&['EN_TRANSITO','EN_MUELLE','EN_RECEPCION','DESCARGA_ALM','ESPERANDO_ACEPTACION','PENDIENTE_APROBACION'].includes(o.estado));
     const etiqueta=s.bajo?(enCamino?'⚠️ Bajo mínimo: OC en camino':'⚠️ Bajo mínimo: falta OC'):c.total?`Alcanza para ${c.ops} de ${c.total} OP programadas`:'Sin OP que lo usen en el plan';
     return `<article class="abas-inv ${c.semaforo} ${s.bajo?'alerta':''}"><header><b>${e(i.corto)}</b><small>${e(i.proveedor)}</small></header>
       <div class="abas-inv-num"><strong>${fmt(s.stock)}</strong><span>${i.unidad}${s.asignado?` · ${fmt(s.asignado)} a pie de máquina`:''}</span></div>
@@ -61,7 +61,7 @@ export function htmlCisternas(abas,ahora,h){
 // ---------- bloque B: órdenes de compra ----------
 function tarjetasOC(abas,ahora,h){
   const e=h.esc,todas=ocsAhora(abas,ahora);
-  const orden=o=>({EN_MUELLE:0,RECIBIDA:1,RECIBIDA_PARCIAL:1,PENDIENTE_APROBACION:o.programada?5:2,ESPERANDO_ADELANTO:3,EN_RECEPCION:3,DESCARGA_ALM:3,EN_TRANSITO:4}[o.estado]??9);
+  const orden=o=>({EN_MUELLE:0,RECIBIDA:1,RECIBIDA_PARCIAL:1,PENDIENTE_APROBACION:o.programada?5:2,ESPERANDO_ACEPTACION:3,ESPERANDO_ADELANTO:3,EN_RECEPCION:3,DESCARGA_ALM:3,EN_TRANSITO:4}[o.estado]??9);
   const ocs=todas.filter(o=>!['PAGADA','RECHAZADA','PENDIENTE_PAGO'].includes(o.estado)).sort((a,b)=>orden(a)-orden(b)||String(a.llegada||a.aprobada_sim||'').localeCompare(String(b.llegada||b.aprobada_sim||''))).slice(0,8);
   if(!ocs.length)return '<p class="ef-muted">Sin órdenes de compra abiertas.</p>';
   return ocs.map(o=>{const i=INSUMOS[o.insumo],[t,c]=ESTADO_OC[o.estado]||[o.estado,'neutral'],tt=o.tiempos||{};let acc='';
@@ -119,7 +119,7 @@ export function htmlSeguimiento(abas,codigo,ahora,h){
   const e=h.esc,id=String(codigo).replace(/ \(MRP\)$/,''),oc=ocsAhora(abas,ahora).find(o=>o.id_oc===id),c=cisternasAhora(abas,ahora).find(x=>x.id===id);
   const paso=(t,hecho,actual,det='')=>`<li class="${hecho?'done':''} ${actual?'actual':''}"><b>${e(t)}</b>${det?`<span>${det}</span>`:''}</li>`;
   let cuerpo;
-  if(oc){const i=INSUMOS[oc.insumo],orden=['PENDIENTE_APROBACION','ESPERANDO_ADELANTO','EN_TRANSITO','EN_MUELLE','EN_RECEPCION','RECIBIDA','PENDIENTE_PAGO','PAGADA'],k=orden.indexOf(oc.estado==='RECIBIDA_PARCIAL'?'RECIBIDA':oc.estado);
+  if(oc){const i=INSUMOS[oc.insumo],orden=['PENDIENTE_APROBACION','ESPERANDO_ACEPTACION','ESPERANDO_ADELANTO','EN_TRANSITO','EN_MUELLE','EN_RECEPCION','RECIBIDA','PENDIENTE_PAGO','PAGADA'],k=orden.indexOf(oc.estado==='RECIBIDA_PARCIAL'?'RECIBIDA':oc.estado);
     cuerpo=`<p>${e(i.nombre)} · ${fmt(oc.cantidad)} ${i.unidad} · ${e(i.proveedor)} · ${e(i.condicion)}</p><ol class="abas-pasos">
       ${paso('Propuesta (MRP o manual)',true,k===0,fh(oc.creada_sim))}${paso('Aprobación de Compras (Valeria Soto)',k>0,false,oc.aprobada_sim?fh(oc.aprobada_sim):'')}
       ${i.adelanto?paso('Adelanto 50 % pagado por Finanzas',k>1,k===1,oc.adelanto_cent?S(oc.adelanto_cent):''):''}

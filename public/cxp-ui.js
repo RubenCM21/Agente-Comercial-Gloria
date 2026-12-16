@@ -5,6 +5,7 @@
 import {INSUMOS} from './abas-modelo.js?v=3';
 const S=c=>'S/ '+(Number(c||0)/100).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fh=iso=>iso?`${String(iso).slice(8,10)}/${String(iso).slice(5,7)} ${String(iso).slice(11,16)}`:'—';
+const CONDICIONES=['Contado','Crédito 15 días','Crédito 30 días','Crédito 60 días','Contado / adelanto 50 %'];
 const idProv=o=>o.origen_id||INSUMOS[o.insumo]?.origen;
 const ESTADO_FACT={APROBADA:['Aprobada · cotejo conforme','success'],INCIDENCIA:['En incidencia','error'],REEMPLAZADA:['Reemplazada','neutral'],ANULADA:['Anulada','neutral']};
 const cargando=(h,t,sub,ui)=>h.head('▤',t,sub)+(ui.error?`<div class="notice error">${h.esc(ui.error)}</div>`:'<div class="loader"><div class="spin"></div><p>Cargando…</p></div>');
@@ -34,8 +35,8 @@ export function vistaAgenteCxP(abas,h,ui={}){
 
 // ---------------- Jefatura de Finanzas ----------------
 export function vistaJefatura(abas,h,ui={}){
-  const e=h.esc,head=h.head('⚖','Jefatura de Finanzas','Decide lo que excede los topes del Agente de Finanzas y fija los topes FIN · persona, no agente');
-  if(!abas||abas.sin_iniciar)return cargando(h,'Jefatura de Finanzas','',ui);
+  const e=h.esc,head=h.head('⚖','Jefatura de Finanzas · Topes y casos','Decide lo que excede los topes del Agente de Finanzas y fija los topes FIN · persona, no agente');
+  if(!abas||abas.sin_iniciar)return cargando(h,'Jefatura de Finanzas · Topes y casos','',ui);
   const cp=abas.cxp_prov||{casos:[],parametros:[]},hist=abas.historico;
   const abiertos=cp.casos.filter(c=>c.estado==='ABIERTO'),cerrados=cp.casos.filter(c=>c.estado!=='ABIERTO').slice(-6).reverse();
   const NOM={PAGO_ESCALADO:'Pago escalado',FACTURA_INCIDENCIA:'Factura en incidencia'};
@@ -58,9 +59,10 @@ export function vistaProveedor(abas,h,ui={}){
   const cp=abas.cxp_prov||{proveedores:[],facturas:[]},hist=abas.historico;
   if(!cp.proveedores.length)return head+'<div class="card empty">Sin proveedores registrados.</div>';
   const sel=cp.proveedores.find(p=>p.id===ui.proveedor)||cp.proveedores[0];
-  const mis=(abas.ocs||[]).filter(o=>idProv(o)===sel.id&&o.estado!=='RECHAZADA'),cuentas=(abas.cxp||[]).filter(c=>c.tipo==='oc'&&mis.some(o=>o.id_oc===c.ref));
+  const mis=(abas.ocs||[]).filter(o=>idProv(o)===sel.id&&o.estado!=='RECHAZADA'&&!(o.estado==='PENDIENTE_APROBACION'&&!o.programada)),cuentas=(abas.cxp||[]).filter(c=>c.tipo==='oc'&&mis.some(o=>o.id_oc===c.ref));
   const factDe=id=>cp.facturas.filter(f=>f.id_oc===id);
   const oc=o=>{const fs=factDe(o.id_oc),inc=fs.find(f=>f.estado==='INCIDENCIA'),p=INSUMOS[o.insumo].precio;let acc='';
+    if(o.estado==='ESPERANDO_ACEPTACION'&&!hist)acc=`<div class="abas-factura"><span>Gloria te emitió esta orden: ${o.cantidad.toLocaleString('es-PE')} × S/ ${p.toFixed(2)}. Acéptala para que se coordine el despacho.</span>${h.button('Aceptar orden',`data-abas="aceptar_oc" data-oc="${e(o.id_oc)}"`,'primary sm')}</div>`;
     if(['RECIBIDA','RECIBIDA_PARCIAL'].includes(o.estado)&&!o.factura&&!hist){
       acc=`<div class="abas-factura">${inc?`<span>Corrige la factura ${e(inc.numero)}: ${(inc.cotejo?.diferencias||[]).map(d=>e(d.detalle)).join('; ')}</span>`:'<span>Emite tu factura (el cotejo la compara con la orden y la recepción)</span>'}
         <input data-fnum="${e(o.id_oc)}" placeholder="F001-8820" maxlength="30" aria-label="Número de factura"><input type="number" min="1" step="1" data-fcant="${e(o.id_oc)}" value="${inc?o.conformes:o.cantidad}" aria-label="Cantidad facturada" style="width:90px"><input type="number" min="0.01" step="0.01" data-fprec="${e(o.id_oc)}" value="${p.toFixed(2)}" aria-label="Precio unitario (sin IGV)" style="width:80px">
@@ -72,15 +74,16 @@ export function vistaProveedor(abas,h,ui={}){
   return head+`<div class="toolbar"><small style="align-self:center">Simulación: estás actuando como</small>${cp.proveedores.map(p=>h.button(p.razon_social,`data-abas="prov_sel" data-prov="${e(p.id)}"`,p.id===sel.id?'primary sm':'outline sm')).join('')}</div>
     <section class="card ef-panel"><h2>${e(sel.razon_social)}</h2><div class="abas-cxp"><div><small>RUC</small><b>${e(sel.ruc)}</b></div><div><small>Cuenta de cobro (CCI)</small><b>···${e(sel.cuenta.slice(-4))}</b></div><div><small>Verificación de la cuenta</small><b>${sel.cuenta_verificada?'Verificada':'Pendiente de verificar por Gloria'}</b></div><div><small>Estado</small><b>${e(sel.estado)}</b></div></div>
       <p class="ef-muted">Para cambiar tu cuenta de cobro o tus datos, comunícate con Gloria: el cambio debe ser verificado antes de tu siguiente pago.</p></section>
-    <section class="card ef-panel"><h2>Mi catálogo</h2>${sel.catalogo.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Condición</th><th class="num">Precio (sin IGV)</th></tr></thead><tbody>${sel.catalogo.map(c=>`<tr><td>${e(c.nombre)}</td><td><small>${e(c.condicion)}</small></td><td class="num">S/ ${c.precio.toFixed(2)} / ${e(c.unidad)}</td></tr>`).join('')}</tbody></table></div><p class="ef-muted">Solo lectura: el precio de cada orden sale del catálogo vigente al emitirla.</p>`:'<p class="ef-muted">Aún no tienes productos en tu catálogo con Gloria.</p>'}</section>
+    <section class="card ef-panel"><h2>Mi catálogo</h2>${sel.catalogo.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th>Condición</th><th class="num">Precio (sin IGV)</th><th></th></tr></thead><tbody>${sel.catalogo.map(c=>`<tr><td>${e(c.nombre)}${c.propio?'':' <small>(ya te compra Gloria)</small>'}</td><td><small>${e(c.condicion)}</small></td><td class="num">S/ ${c.precio.toFixed(2)} / ${e(c.unidad)}</td><td>${c.propio&&!hist?h.button('Retirar',`data-abas="quitar_producto" data-prov="${e(sel.id)}" data-prod="${c.id}"`,'outline sm'):''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="ef-muted">Aún no tienes productos en tu catálogo.</p>'}
+      ${hist?'':`<h3>Agregar un producto</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px"><label class="field"><span>Producto</span><input id="pcNombre" placeholder="Ej. Tapa rosca 38 mm" maxlength="80"></label><label class="field"><span>Unidad de venta</span><input id="pcUnidad" placeholder="unid, kg, L, caja" maxlength="14"></label><label class="field"><span>Precio unitario (S/, sin IGV)</span><input id="pcPrecio" type="number" min="0.01" step="0.01"></label><label class="field"><span>Condición de pago</span><select id="pcCond">${CONDICIONES.map(c=>`<option>${e(c)}</option>`).join('')}</select></label></div>${h.button('Agregar producto',`data-abas="agregar_producto" data-prov="${e(sel.id)}"`,'primary')}`}</section>
     <section class="card ef-panel"><h2>Mis órdenes y facturas</h2>${mis.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Orden</th><th>Cantidad</th><th>Recepción</th><th>Estado</th><th>Factura</th></tr></thead><tbody>${mis.map(oc).join('')}</tbody></table></div>`:'<p class="ef-muted">Sin órdenes de compra.</p>'}</section>
     <section class="card ef-panel"><h2>Mis cobros</h2>${cobros?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Factura</th><th>Vence</th><th class="num">Monto neto</th><th class="num">Cobrado</th><th class="num">Saldo</th><th>Estado</th></tr></thead><tbody>${cobros}</tbody></table></div>`:'<p class="ef-muted">Aún no tienes facturas por cobrar: aparecen cuando Gloria aprueba tu factura.</p>'}</section>`;
 }
 
 // ---------------- Proveedores (lado de Gloria, como «Clientes»): lista, datos y alta ----------------
 export function vistaProveedores(abas,h,ui={}){
-  const e=h.esc,head=h.head('🚚','Proveedores','Registro de proveedores de Gloria: datos, cuenta bancaria y su actividad.');
-  if(!abas||abas.sin_iniciar)return cargando(h,'Proveedores','',ui);
+  const e=h.esc,head=h.head('🚚','Portal de proveedores','Registro de proveedores de Gloria: datos, cuenta bancaria y su actividad.');
+  if(!abas||abas.sin_iniciar)return cargando(h,'Portal de proveedores','',ui);
   const cp=abas.cxp_prov||{proveedores:[]},hist=abas.historico,ocs=abas.ocs||[],cxp=abas.cxp||[];
   const fila=p=>{const mis=ocs.filter(o=>idProv(o)===p.id&&o.estado!=='RECHAZADA'),ids=new Set(mis.map(o=>o.id_oc)),deuda=cxp.filter(c=>c.tipo==='oc'&&ids.has(c.ref)).reduce((t,c)=>t+(c.saldo_cent||0),0);
     return `<tr><td><b>${e(p.id)}</b></td><td>${e(p.razon_social)}<br><small>${p.contacto?e(p.contacto)+' · ':''}${e(p.correo||'')}${p.telefono?' · '+e(p.telefono):''}</small></td><td>${e(p.ruc)}</td>
@@ -90,7 +93,7 @@ export function vistaProveedores(abas,h,ui={}){
   return head+(ui.error?`<div class="notice error">${e(ui.error)}</div>`:'')+`<section class="card ef-panel"><h2>Registrar proveedor</h2>${hist?'<p class="ef-muted">Modo histórico: no se registran proveedores.</p>':`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px">
       ${campo('pvRuc','RUC','20123456789','maxlength="11" inputmode="numeric"')}${campo('pvRazon','Razón social','Ej. Empaques del Sur S.A.C.','maxlength="120"')}${campo('pvContacto','Contacto','Nombre y apellido','maxlength="80"')}
       ${campo('pvCorreo','Correo','ventas@proveedor.pe','maxlength="80"')}${campo('pvTel','Teléfono','999 888 777','maxlength="20"')}${campo('pvCuenta','Cuenta bancaria (CCI)','20 dígitos','maxlength="24" inputmode="numeric"')}</div>
-      ${h.button('Registrar proveedor','data-abas="alta_proveedor"','primary')}<p class="ef-muted">Queda activo con la cuenta <b>sin verificar</b>: Finanzas la verifica antes del primer pago. Los productos que ofrece se registran en su catálogo con Abastecimiento.</p>`}</section>
+      ${h.button('Registrar proveedor','data-abas="alta_proveedor"','primary')}<p class="ef-muted">Queda activo con la cuenta <b>sin verificar</b>: Finanzas la verifica antes del primer pago. Sus productos los agrega el propio proveedor desde su portal (rol «Proveedor»).</p>`}</section>
     <section class="card ef-panel"><h2>Lista de proveedores <small>· ${cp.proveedores.length}</small></h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Código</th><th>Proveedor</th><th>RUC</th><th>Cuenta</th><th>Productos</th><th class="num">Órdenes</th><th class="num">Por pagar</th><th>Acciones</th></tr></thead><tbody>${cp.proveedores.map(fila).join('')}</tbody></table></div>
     <p class="ef-muted">El proveedor emite sus facturas desde su propio portal (rol «Proveedor»); aquí solo se administran sus datos.</p></section>`;
 }

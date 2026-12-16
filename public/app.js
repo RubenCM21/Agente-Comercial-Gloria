@@ -734,7 +734,7 @@ function summaryView(q){
    ${q.estado!=='CONFIRMADA'?`${button('Modificar cotización','data-fast="modificar"','outline')} ${!q.entrega_aceptada&&q.entregas?.length?button('Aceptar entregas','data-aceptar-entrega="true"','secondary'):''} ${button('Confirmar pedido','data-confirmar="true" '+(listo?'':'disabled'),'primary')}`:badge('Pedido registrado','success')}
   </div></section>`;
 }
-function clientesView(){const c=app.datos.cliente;return `${head('♧','Clientes','Solo empresas mayoristas y distribuidoras.')}${app.rol==='personal'?alertaCobranza(app.cuenta,hUI):''}
+function clientesView(){const c=app.datos.cliente;return `${head('♧','Portal de clientes','Solo empresas mayoristas y distribuidoras.')}${app.rol==='personal'?alertaCobranza(app.cuenta,hUI):''}
   <div class="toolbar">${button('+ Registrar nuevo cliente','data-fast="nuevo_cliente"','primary')} ${button('Solicitar crédito a Finanzas','data-fast="credito"','secondary')}</div>
   <div class="cards">${app.datos.clientes.map(x=>`<article class="card item-card"><div class="staff-meta"><h3>${esc(x.razon_social)}</h3>${badge(x.segmento,'neutral')}</div><p>RUC demo: ${esc(x.ruc)}<br/>Celular: ${esc(x.celular)}<br/>Correo: ${esc(x.correo)}</p><div class="smallinfo">Crédito: <strong>${money(x.linea_credito)}</strong> · ${x.plazo_credito_dias} días</div><div class="card-actions">${button('Seleccionar cliente',`data-cliente="${esc(x.id_cliente)}"`,'secondary')}</div></article>`).join('')}</div>
   ${c?`<h2 class="section-title">Datos registrados de ${esc(c.cliente.razon_social)}</h2><div class="grid2"><div class="card panel"><h2>Contactos</h2>${c.contactos.map(x=>`<p><strong>${esc(x.nombre)}</strong> · ${esc(x.cargo)}<br/>${esc(x.celular)} · ${esc(x.correo)}</p>`).join('')}</div><div class="card panel"><h2>Direcciones</h2>${c.direcciones.map(x=>`<p><strong>${esc(x.distrito)}</strong> · ${esc(x.direccion)}<br/>${esc(x.referencia)}</p>`).join('')}</div></div>`:''}
@@ -749,7 +749,7 @@ function produccionView(){return vistaProduccion(app.datos,hUI,fechaOperativa())
 const fechaOperativa=()=>fechaDemo||app.datos?.fecha_servidor||fechaReal();
 // Reloj operativo en vivo: avance de OP y estado de mantenimientos, sin redibujar la vista.
 setInterval(()=>{if(!app.datos)return;if(app.view==='produccion')actualizarProduccion(app.datos,fechaOperativa());else if(app.view==='ag_mantenimiento'&&!app.datos.escenario_pc3)actualizarMantenimiento(fechaOperativa());},1000);
-function staffView(rol){const fin=rol==='finanzas',arr=app.staff[rol];return `${head(fin?'▤':'♙',fin?'Área de Finanzas':'Jefatura Comercial',fin?'Evaluación humana de líneas de crédito.':'Descuentos especiales mayores al 5 % y hasta 12 %, sujetos a margen mínimo.')}
+function staffView(rol){const fin=rol==='finanzas',arr=app.staff[rol];return `${head(fin?'▤':'♙',fin?'Jefatura de Finanzas':'Jefatura Comercial',fin?'Evaluación humana de líneas de crédito.':'Descuentos especiales mayores al 5 % y hasta 12 %, sujetos a margen mínimo.')}
   <div class="notice">${fin?'Finanzas puede aprobar una línea, ofrecer un monto menor o rechazarla. El cliente debe aceptar antes de que se active el crédito.':'Jefatura puede aprobar el porcentaje, ofrecer uno menor o rechazarlo; el descuento nunca se aplica sin aceptación del cliente.'}</div>
   <div class="toolbar" style="margin-top:13px">${button('Actualizar solicitudes',`data-actualizar-staff="${rol}"`,'secondary')}</div>
   <h2 class="section-title">Solicitudes recibidas</h2>
@@ -855,6 +855,9 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
     x==='aprobar_oc'||x==='rechazar_oc'?{id_oc:oc}:
     x==='recibir_oc'?{id_oc:oc,conformes:Number($(`[data-conf="${oc}"]`)?.value),danadas:Number($(`[data-dan="${oc}"]`)?.value),incidente:$(`[data-inc="${oc}"]`)?.value||''}:
     x==='factura_proveedor'?{id_oc:oc,numero:$(`[data-fnum="${oc}"]`)?.value||'',cantidad:Number($(`[data-fcant="${oc}"]`)?.value),precio:Number($(`[data-fprec="${oc}"]`)?.value),reemplaza:el.dataset.reemplaza||undefined}:
+    x==='aceptar_oc'?{id_oc:oc}:
+    x==='agregar_producto'?{id_proveedor:el.dataset.prov,nombre:$('#pcNombre')?.value,unidad:$('#pcUnidad')?.value,precio:Number($('#pcPrecio')?.value),condicion:$('#pcCond')?.value}:
+    x==='quitar_producto'?{id_proveedor:el.dataset.prov,id:el.dataset.prod}:
     x==='alta_proveedor'?{ruc:$('#pvRuc')?.value,razon_social:$('#pvRazon')?.value,contacto:$('#pvContacto')?.value,correo:$('#pvCorreo')?.value,telefono:$('#pvTel')?.value,cuenta:$('#pvCuenta')?.value}:
     x==='verificar_cuenta_proveedor'?{id_proveedor:el.dataset.prov}:
     x==='cambiar_cuenta_proveedor'?{id_proveedor:el.dataset.prov,cuenta:$(`[data-pv-cuenta="${el.dataset.prov}"]`)?.value}:
