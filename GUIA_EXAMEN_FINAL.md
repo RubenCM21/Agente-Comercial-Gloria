@@ -44,7 +44,7 @@ Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 2. En **CEO / Orquestador** elegir el pedido: ver la tarjeta del caso, el proceso por entregas y los pendientes. Documentos y Bitácora están en paneles plegables.
 3. Abrir cada agente del menú y revisar su recuadro y su pantalla; las reglas están descritas en el recuadro.
 4. Verificar que las cifras coinciden entre agentes (cajas, importes, fechas) y en **Evidencia**.
-5. Reproducir: *Nueva simulación* y repetir los pasos de la sección 2. Las pruebas automáticas se ejecutan con `npm test` (452 pruebas al 16/12/2026) y `npm run check`.
+5. Reproducir: *Nueva simulación* y repetir los pasos de la sección 2. Las pruebas automáticas se ejecutan con `npm test` (454 pruebas al 16/12/2026) y `npm run check`.
 
 ## 4. Requisitos y acceso
 
@@ -73,7 +73,7 @@ Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 - **Sin inicio de sesión real:** cualquiera con la URL usa todas las áreas; elegir una vista (Cliente, Personal, Proveedor) solo cambia los datos que se muestran. No usar datos reales.
 - El **mapa de Google** requiere una clave válida y autorizada para el dominio; si falla, la demo continúa sin abrir esa ventana.
 - La **IA** puede no estar disponible; el chat pasa al siguiente proveedor y, si todos fallan, a reglas guiadas.
-- El **chat del chofer** solo reconoce frases concretas: «Confirmo salida», «Entregado a Nombre a las HH:MM», y demoras como «tengo una demora de 20 minutos».
+- El **chat del chofer** solo reconoce frases concretas: «Confirmo salida» (o un simple «sí» / «ok» mientras espera la salida), «Entregado a Nombre a las HH:MM», y demoras como «tengo una demora de 20 minutos». La entrega solo se registra cuando el reloj simulado alcanza la hora de llegada.
 - La **contabilidad** (`CONTABILIDAD.md`) calcula asientos y estados con las operaciones de la demo; es un modelo de demostración, no un cierre contable real.
 
 ## 7. Documentos del repositorio

@@ -51,4 +51,6 @@ Criterio: instrucciones y rúbrica del examen final (I1 proceso y caso, I2 agent
 | 10, 11, 12 README, índice de documentos y guía del ZIP | Aplicado: README corregido y GUIA_EXAMEN_FINAL.md |
 | 14 Fechas, lenguaje y vista 3D de Mónica | Pendiente de verificar con el equipo |
 
-Pendiente aparte: mapa de Google (clave de Rubén), chat del chofer que acepte «sí», y armar el ZIP final cuando se conozcan grupo y empresa.
+Chat del chofer: aplicado (acepta «sí» / «ok» como confirmación de salida y explica el bloqueo por reloj).
+
+Pendiente aparte: mapa de Google (clave de Rubén) y armar el ZIP final cuando se conozcan grupo y empresa.
