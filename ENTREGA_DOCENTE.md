@@ -1,3 +1,5 @@
+> **Nota (examen final):** este documento corresponde a la entrega de la PC3 y sus enlaces apuntan al despliegue original de Sebastián. Para el examen final usar [GUIA_EXAMEN_FINAL.md](GUIA_EXAMEN_FINAL.md).
+
 # Entrega del Agente Comercial Gloria — GE703 PC3
 
 **Enlaces para el docente:** [Aplicación desplegada](https://agente-comercial-gloria.vercel.app/) · [Video de la prueba](https://youtu.be/c_QibJL2jXM) · [Repositorio GitHub](https://github.com/sebascarl28/Agente-Comercial-Gloria). La grabación es respaldo: el caso normal y la excepción se ejecutan también en vivo desde la aplicación.

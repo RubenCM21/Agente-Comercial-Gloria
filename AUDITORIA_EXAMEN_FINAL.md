@@ -37,4 +37,18 @@ Criterio: instrucciones y rúbrica del examen final (I1 proceso y caso, I2 agent
 4. Mantenimiento, Producción y Finanzas con vista del caso primero (6, 7, 8).
 5. README, índice de documentos y guía del ZIP (10, 11, 12).
 
-Nada de lo anterior está aplicado todavía.
+## Estado de aplicación (16/12/2026)
+| Hallazgo | Estado |
+|---|---|
+| 1, 2 Caso del examen y Orquestador con paneles plegados | Aplicado |
+| 3 Recibe / Regla / Entrega / Decide una persona en cada agente | Aplicado (recuadro plegable) |
+| 4 CEO y Orquestador | Rotulado como «Orquestador / CEO»; su recuadro explica qué hace |
+| 5, 13 Etiquetas sintético / simulado y aviso de sin inicio de sesión | Parcial: etiquetas en recuadros y guía; falta un aviso fijo en la vista del proveedor |
+| 6 Mantenimiento | Aplicado: máquinas en panel plegado |
+| 7 Plan de producción | Aplicado: la columna Documentos muestra un resumen |
+| 8 Finanzas | Aplicado: Vista gerencial plegada |
+| 9 Menú | Aplicado: menú único por proceso, sin barra superior repetida |
+| 10, 11, 12 README, índice de documentos y guía del ZIP | Aplicado: README corregido y GUIA_EXAMEN_FINAL.md |
+| 14 Fechas, lenguaje y vista 3D de Mónica | Pendiente de verificar con el equipo |
+
+Pendiente aparte: mapa de Google (clave de Rubén), chat del chofer que acepte «sí», y armar el ZIP final cuando se conozcan grupo y empresa.

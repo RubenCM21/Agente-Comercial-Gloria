@@ -1,14 +1,16 @@
-# Agente Comercial Gloria — PC3 y PC4 SIE (UNI)
+# Sistema integrado de agentes Gloria — GE703 (UNI · examen final)
 
-Prototipo académico **independiente del proyecto previo**. Asesor B2B de productos lácteos, diseñado para **Comercial La Alameda S.A.C.** y clientes mayoristas/distribuidores.
+Prototipo académico con datos sintéticos. Parte del trabajo comercial de las PC3 y PC4 (repositorio de Sebastián) y lo extiende con almacén, transporte, mantenimiento, abastecimiento, finanzas y un Orquestador / CEO. Diseñado para **Comercial La Alameda S.A.C.** y clientes mayoristas/distribuidores.
 
-**Abrir la demostración:** [Agente Comercial Gloria en Vercel](https://agente-comercial-gloria.vercel.app/) · [Video de prueba](https://youtu.be/c_QibJL2jXM) · [Código en GitHub](https://github.com/sebascarl28/Agente-Comercial-Gloria).
+**Para el examen final, empezar por [GUIA_EXAMEN_FINAL.md](GUIA_EXAMEN_FINAL.md)** (índice de agentes, caso, datos y cómo revisarlo).
+
+**Abrir la demostración:** [Aplicación en Vercel](https://agente-comercial-gloria-ruben.vercel.app/) · [Código en GitHub](https://github.com/RubenCM21/Agente-Comercial-Gloria). Origen de PC3/PC4: [repositorio de Sebastián](https://github.com/sebascarl28/Agente-Comercial-Gloria).
 
 El video documenta un recorrido; para la evaluación en vivo, abrir la página y pulsar **Nueva simulación** antes de iniciar cada caso.
 
 ## Qué incluye el prototipo
 
-- Interfaz responsive blanca y azul: chat principal, Clientes, Productos (con imágenes ilustrativas), Cotizaciones, Pedidos, Stock/Lotes, Plan de Producción, Finanzas y Jefatura Comercial.
+- Interfaz responsive roja, blanca y gris oscuro, con menú por proceso: Orquestador / CEO, Comercial (chat, clientes, productos, cotizaciones, pedidos, Jefatura Comercial), Abastecimiento y Producción (proveedores, abastecimiento, stock y lotes, plan de producción), Agentes (Comercial, Almacén, Transporte, Mantenimiento, Finanzas, cuentas por pagar y por cobrar) y Finanzas y Control (Jefatura de Finanzas, Evidencia).
 - **DeepSeek** interpreta primero el lenguaje natural cuando hay una clave configurada; después se prueban Groq y su segundo modelo como respaldo. El backend, no la IA, consulta PostgreSQL y aplica reglas de negocio. Si ninguna API responde, el chat funciona en modo guiado (mensajes más limitados; se indica en pantalla).
 - **La Alameda**: línea de crédito sintética de **S/ 30 000 a 30 días** aprobada previamente.
 - Stock inicial de UHT: **250 cajas liberadas + 40 en inspección que NO cuentan como disponibles**; producción programada de **50 adicionales**, disponibles tentativamente a los seis días desde la carga del SQL.
@@ -22,7 +24,7 @@ El video documenta un recorrido; para la evaluación en vivo, abrir la página y
 ## 1. Crear base de datos nueva en Supabase
 
 1. Ve a <https://supabase.com/dashboard> y crea un **proyecto nuevo** para este repositorio. No utilices el proyecto anterior si deseas mantenerlos independientes.
-2. En **SQL Editor**, ejecuta en orden `sql/01_esquema.sql`, `sql/02_datos_demo.sql`, `sql/03_simulaciones_aisladas.sql`, `sql/04_cotizaciones_multiproducto.sql` y `sql/05_escenario_pc3_360.sql`; para la PC4 agrega `sql/06_recorrido_postpedido.sql` (recorrido del pedido hasta el cobro; ver `FLUJO_PC4.md`). El de la PC3 instala el escenario académico sin cambiar los datos base de la demo normal; el de la PC4 solo crea funciones y no toca tablas existentes. Si el proyecto ya funciona, no vuelvas a ejecutar los scripts de instalación; aplica solo migraciones pendientes.
+2. En **SQL Editor**, ejecuta en orden `sql/01_esquema.sql`, `sql/02_datos_demo.sql`, `sql/03_simulaciones_aisladas.sql`, `sql/04_cotizaciones_multiproducto.sql` y `sql/05_escenario_pc3_360.sql`; para la PC4 agrega `sql/06_recorrido_postpedido.sql` (recorrido del pedido hasta el cobro; ver `FLUJO_PC4.md`). Para el examen final continúa con `sql/08` a `sql/16` en orden numérico (no existe un archivo `07`): ventana de recepción, calendario operativo, compras de insumos, ubicación en mapa, abono del excedente, programación y emisión de OP, almacén (WMS) y cupo de simulaciones. El de la PC3 instala el escenario académico sin cambiar los datos base de la demo normal; el de la PC4 solo crea funciones y no toca tablas existentes. Si el proyecto ya funciona, no vuelvas a ejecutar los scripts de instalación; aplica solo migraciones pendientes.
 3. En **Project Settings → Database → Connection string**, copia el URI del **Session Pooler** (o el método de conexión disponible). Revisa si el entorno de Vercel necesita IPv4. Usa `sslmode=require` cuando corresponda.
 4. Una contraseña que contenga caracteres reservados como `@`, `#`, `/` debe ir codificada en la URL (`@` se convierte en `%40`).
 
@@ -32,7 +34,7 @@ El esquema crea las tablas `clientes`, `contactos_cliente`, `direcciones_entrega
 
 ## 2. Código y despliegue
 
-Repositorio: **`sebascarl28/Agente-Comercial-Gloria`**. El código vive en `public/` (interfaz), `api/` (endpoints), `lib/` (reglas y servicios), `sql/` (instalación y escenarios PC3 y PC4) y `tests/` (pruebas). Los cambios se revisan en una rama y se unen a `main` mediante una pull request. Vercel despliega automáticamente los cambios de `main` si el proyecto conserva su integración con GitHub.
+Repositorio del examen final: **`RubenCM21/Agente-Comercial-Gloria`** (origen PC3/PC4: `sebascarl28/Agente-Comercial-Gloria`). El código vive en `public/` (interfaz), `api/` (endpoints), `lib/` (reglas y servicios), `sql/` (instalación y escenarios PC3 y PC4) y `tests/` (pruebas). Los cambios se revisan en una rama y se unen a `main` mediante una pull request. Vercel despliega automáticamente los cambios de `main` si el proyecto conserva su integración con GitHub.
 
 ## 3. Configurar Vercel
 
