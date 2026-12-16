@@ -45,7 +45,7 @@ export function programa(rec,ahora){
 }
 // Estado de cada etapa con lo que ya ocurrió en el pedido.
 export function estadoEtapas(rec,p,ahora){
-  const c=rec.cifras,e=p.entrega,base=e.acum-e.cajas,g=(rec.guias||[]).filter(x=>x.transporte?.paradas).at(-1);
+  const c=rec.cifras,e=p.entrega,base=e.acum-e.cajas,g=(rec.guias||[]).filter(x=>x.transporte?.paradas&&x.estado!=='ENTREGADA').at(-1);
   const preparado=c.preparado>base&&(c.preparado>=e.acum||!!rec.carga_pendiente),emb=!!rec.embalaje&&!!(rec.carga_pendiente||g);
   const hecho={picking:preparado||c.despachado>base,packing:emb||c.despachado>base,plan:!!g&&g.estado!=='ENTREGADA'||c.despachado>base,docs:!!g||c.despachado>base,
     carga:!!g?.transporte?.carga_confirmada_sim||c.despachado>base,salida:c.despachado>base,entrega:c.entregado>=e.acum};

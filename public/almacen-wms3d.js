@@ -601,6 +601,18 @@ function animar(ms){
   else ps={x:zp.staging.x-6,z:zp.staging.z+2.5,dir:0};
   caminar(seb,ps);tp.position.set(ps.x-Math.sin(seb.rotation.y)*1.1,0,ps.z-Math.cos(seb.rotation.y)*1.1);tp.rotation.y=seb.rotation.y;
   if(S.cargaSeb){S.cargaSeb.position.copy(tp.position);S.cargaSeb.rotation.y=tp.rotation.y;}
+  // Zona de packing visible y la caja que Sebastián toma del rack y deja en la transpaleta.
+  if(!S.zonaPack){S.zonaPack=new THREE.Group();const p=new THREE.Mesh(new THREE.PlaneGeometry(9,5),mat(0xfef3c7,{roughness:0.9}));p.rotation.x=-Math.PI/2;p.position.y=0.03;S.zonaPack.add(p);
+    const b=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(9,0.01,5)),new THREE.LineBasicMaterial({color:0xfacc15}));b.position.y=0.04;S.zonaPack.add(b);
+    const e=etiqueta('ZONA DE PACKING Y EMBALAJE',{escala:0.9,fondo:'rgba(250,204,21,.95)'});e.position.y=3.4;S.zonaPack.add(e);S.scene.add(S.zonaPack);
+    S.cajaMano=caja(0.5,0.36,0.42,mat(0xb45309,{roughness:0.8}));S.cajaMano.visible=false;S.scene.add(S.cajaMano);}
+  S.zonaPack.visible=!!rec;S.zonaPack.position.set(zp.staging.x-2,0,zp.staging.z+1.5);
+  const lpE=G&&G.fase==='ESPERA'?S.posLote?.get(G.lotes[G.idx]):null;
+  if(lpE){const f=ciclo(ms,2400),m=seb.userData.miembros;seb.rotation.y=Math.atan2(lpE.x-seb.position.x,lpE.z-seb.position.z);
+    if(m){m.bi.rotation.x=m.bd.rotation.x=-1.6-0.5*Math.sin(f*Math.PI);}
+    const n=Math.min(4,G.cargados||0),dst={x:tp.position.x,y:0.45+n*0.42,z:tp.position.z},a=f<0.5?f*2:1,h=Math.sin(a*Math.PI)*0.8;
+    S.cajaMano.visible=f<0.95;S.cajaMano.position.set(lpE.x+(dst.x-lpE.x)*a,Math.max(0.4,(lpE.y||1)+(dst.y-(lpE.y||1))*a+h),lpE.z+(dst.z-lpE.z)*a);}
+  else if(S.cajaMano)S.cajaMano.visible=false;
   // Pedro: plan de carga, guía y salida en el muelle.
   const enMuelle=rec&&(rec.guia_pendiente||(rec.embalaje&&rec.carga_pendiente));
   const nP=NAVES[almPed],muelleX=nP.x0+(nP.x1-nP.x0)/(nP.muelles+1);

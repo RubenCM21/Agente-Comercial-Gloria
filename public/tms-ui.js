@@ -3,7 +3,7 @@ import {chipsHtml,sugerenciasTransporte} from './chat-sugerencias.js?v=3';
 // «Más detalle» y chat del conductor / torre de control. La telemetría se calcula con el reloj de la simulación.
 import {ETAPAS_TMS,etapaTMS,telemetria,FLOTA_TMS,PERSONAL_TMS,INCIDENTES,CAJAS_PALLET,minutosDescarga,leerVentana} from './tms-modelo.js?v=2';
 import {generarCodigoDoc} from './wms-modelo.js?v=2';
-import {htmlPlanTMS,htmlParadas,ETAPAS_PLAN,estadoCarga} from './tms-plan-ui.js?v=1';
+import {htmlPlanTMS,htmlParadas,ETAPAS_PLAN,estadoCarga} from './tms-plan-ui.js?v=2';
 
 const COLOR_PROD={'PRD-001':'#2563eb','PRD-002':'#d97706','PRD-003':'#0891b2'};
 const hhmm=x=>String(x||'').slice(11,16)||'—';

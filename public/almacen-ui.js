@@ -38,6 +38,7 @@ function badgesWMS(wms,lotes,h){
     `<span class="wms-badge gris" title="Montacargas libres para pedidos de leche">🚜 ${mc} libres p/ pedidos${(wms.recargas||[]).length?' · '+wms.recargas.map(r=>r.id).join(', ')+' en recarga':''}</span>`;
 }
 export function htmlBadges(wms,ahora){return badgesWMS(wms,lotesAhora(wms,ahora),null);}
+export function controlesWMS(wms,h,n,ui){return bloqueSuperior(null,wms,lotesAhora(wms,ui.ahora),h,n,ui,'');}
 function bloqueSuperior(rec,wms,lotes,h,n,ui,principal){
   const e=h.esc,et=etapaPedido(rec);
   const barra=rec?`<div class="wms-etapas">${ETAPAS.map((s,i)=>`<span class="${et.hechos[i]?'done':''} ${i===et.idx?'actual':''}">${i+1} · ${s}</span>`).join('')}</div>`:'';

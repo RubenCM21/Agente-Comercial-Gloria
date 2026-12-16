@@ -426,14 +426,100 @@ body.modo-personal .side-footer{background:#293241;color:#e7ebf1;margin:0;paddin
 .prog-detalle{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13px;margin-bottom:4px}
 @media (max-width:1000px){.prog-hitos{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .wms-tabla .wms-acc-in{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;margin-top:5px}.wms-tabla .wms-acc-in .btn{padding:4px 8px;font-size:11px}
-/* Ruta del pedido: guía de pasos compacta */
-.ruta-ped{background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:10px 12px;margin:0 0 12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-.ruta-pasos{display:flex;gap:4px;overflow-x:auto;padding-bottom:6px}
-.ruta-paso{flex:1 0 auto;display:flex;align-items:center;gap:6px;border:0;background:#f3f5f8;color:#6b7785;border-radius:999px;padding:4px 10px 4px 4px;font-size:12px;cursor:pointer;white-space:nowrap}
-.ruta-paso i{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:#dde3ea;font-size:11px;font-weight:700}
-.ruta-paso.hecho{background:#e8f6ee;color:#1d7a46}.ruta-paso.hecho i{background:#2e9e5b;color:#fff}
-.ruta-paso.actual{background:#e30613;color:#fff;font-weight:700}.ruta-paso.actual i{background:#fff;color:#e30613}
-.ruta-accion{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
-.ruta-ent{background:#f3f5f8;border-radius:6px;padding:2px 8px;font-size:12px;color:#556}
-.ruta-esp{color:#8a5a00;font-size:12px}
-.pend-bar .pend-head{display:flex;align-items:center;gap:10px}
+/* ===== Flujo por etapas (Almacén / Transporte / Finanzas) ===== */
+#topAcciones{display:inline-flex;align-items:center;gap:8px;margin-right:8px}
+.top-sig{white-space:nowrap}
+.top-bell-wrap{position:relative}
+.top-bell{position:relative;border:1px solid #e3e8ef;background:#fff;border-radius:999px;width:36px;height:36px;font-size:16px;cursor:pointer}
+.top-bell.con{border-color:#e30613}
+.top-bell b{position:absolute;top:-6px;right:-6px;background:#e30613;color:#fff;border-radius:999px;font-size:11px;min-width:18px;height:18px;line-height:18px;padding:0 4px}
+.top-alertas{position:absolute;right:0;top:44px;z-index:60;width:380px;max-height:420px;overflow:auto;background:#fff;border:1px solid #e3e8ef;border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:8px;display:grid;gap:6px}
+.top-alertas .pend-item{display:grid;grid-template-columns:24px 1fr;gap:2px 8px;text-align:left;border:1px solid #eef1f5;border-radius:8px;background:#fafbfc;padding:8px;cursor:pointer}
+.top-alertas .pend-item small{grid-column:2;color:#6b7785}
+.top-alertas .pend-item.p1{background:#fff1f2;border-color:#fecdd3}
+.flujo-top{padding:12px 14px;margin-bottom:12px}
+.flujo-top h2{font-size:15px;margin:0 0 8px}
+.flujo-pasos{display:flex;gap:6px;list-style:none;margin:0 0 10px;padding:0;overflow-x:auto}
+.flujo-pasos li{flex:1 0 auto;display:flex;align-items:center;gap:6px;background:#f3f5f8;color:#6b7785;border-radius:999px;padding:5px 12px 5px 5px;font-size:13px;white-space:nowrap}
+.flujo-pasos li i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#dde3ea;font-size:11px;font-weight:700}
+.flujo-pasos li small{margin-left:auto;font-size:11px;opacity:.8}
+.flujo-pasos li.hecho{background:#e8f6ee;color:#1d7a46}.flujo-pasos li.hecho i{background:#2e9e5b;color:#fff}
+.flujo-pasos li.actual{background:#e30613;color:#fff;font-weight:700}.flujo-pasos li.actual i{background:#fff;color:#e30613}
+.flujo-ahora{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:14px}
+.flujo-espera{color:#8a5a00;font-size:13px}
+.flujo-fin{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:#e8f6ee;border:1px solid #b7e4c7;border-radius:10px;padding:10px 14px}
+.flujo-fin b{color:#1d7a46;font-size:16px;letter-spacing:.3px}.flujo-fin span{color:#35644a;font-size:13px}
+.flujo-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:12px;align-items:stretch;margin-bottom:12px}
+.flujo-grid>.wms3d-host{min-height:460px;margin:0}
+.flujo-grid .flujo-chat{margin:0;display:flex;flex-direction:column}
+.flujo-chat .chat-messages{flex:1;min-height:260px;max-height:420px}
+.flujo-escena{padding:0;overflow:hidden;margin:0}
+.flujo-barra{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:13px;font-weight:600;background:#fff7ed;border-bottom:1px solid #fde3c4}
+.flujo-anim{width:60px;height:8px;border-radius:4px;background:repeating-linear-gradient(90deg,#f59e0b 0 10px,#fde68a 10px 20px);background-size:40px 8px;animation:flujoMov 1s linear infinite;flex:none}
+@keyframes flujoMov{to{background-position:40px 0}}
+.despacho3d-host{position:relative;height:440px;background:#e8edf3}
+.despacho3d-host canvas{display:block;width:100%!important;height:100%!important;cursor:grab}
+.despacho3d-host.interior{height:420px;border-radius:10px;overflow:hidden}
+.d3-tip{position:absolute;pointer-events:none;background:rgba(15,23,42,.92);color:#fff;font-size:12px;line-height:1.4;padding:6px 10px;border-radius:8px;max-width:260px;z-index:5}
+.flujo-acciones{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.flujo-docs h2{margin-top:0}
+.doc-par{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.doc-hoja{border:1px solid #d9dee6;border-radius:8px;padding:14px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.05);font-size:12.5px}
+.doc-hoja header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #b91c2b;padding-bottom:8px;margin-bottom:8px}
+.doc-hoja header small{color:#b91c2b;font-weight:700;letter-spacing:.5px}.doc-hoja h3{margin:2px 0 0;font-size:18px}
+.doc-hoja dl{display:grid;grid-template-columns:130px 1fr;gap:3px 10px;margin:0 0 10px}.doc-hoja dt{color:#6b7785}.doc-hoja dd{margin:0;font-weight:600}
+.doc-hoja .data-table{font-size:12px}.doc-obs{background:#fff7ed;border-radius:6px;padding:6px 8px}
+.flota-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.veh-card{border:1px solid #e3e8ef;border-radius:12px;padding:12px;background:#fff;display:flex;flex-direction:column;gap:6px}
+.veh-card.reco{border-color:#e30613;box-shadow:0 0 0 2px rgba(227,6,19,.12)}
+.veh-card.bloq{opacity:.62;background:#f8fafc}
+.veh-card header{display:flex;align-items:center;gap:8px}.veh-card header span{color:#6b7785;font-size:12px}
+.veh-card header em{margin-left:auto;font-style:normal;font-size:11px;font-weight:700;background:#e30613;color:#fff;border-radius:999px;padding:2px 8px}
+.veh-card header em.op{background:#e3e8ef;color:#334155}.veh-card header em.no{background:#94a3b8}
+.veh-card>small{color:#6b7785}
+.veh-cond{align-self:flex-start;font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 8px}
+.veh-cond.frio{background:#e0f2fe;color:#075985}.veh-cond.seco{background:#fef3c7;color:#92400e}.veh-cond.mixto{background:#ede9fe;color:#5b21b6}
+.camion-lat{width:100%;height:auto}
+.camion-lat .caja-cont{fill:#f8fafc;stroke:#64748b;stroke-width:1.5}.camion-lat .caja-cont.frio{fill:#f0f9ff;stroke:#0284c7}.camion-lat .caja-cont.seco{fill:#fffbeb;stroke:#b45309}
+.camion-lat .pal{stroke:#0f172a;stroke-width:.6}.camion-lat .pal.otro{fill:#94a3b8}.camion-lat .pal.propio{fill:#b91c2b}.camion-lat .pal.libre{fill:none;stroke:#cbd5e1;stroke-dasharray:3 3}
+.camion-lat .pal-base{stroke:#7c5a33;stroke-width:3}
+.camion-lat .cabina{fill:#b91c2b}.camion-lat .ventana{fill:#bfdbfe}.camion-lat .chasis{fill:#334155}.camion-lat .rueda{fill:#111827}.camion-lat .aro{fill:#9ca3af}
+.camion-lat .reefer{fill:#64748b}.camion-lat .reefer-t{font-size:10px;fill:#fff}.camion-lat .bi-div{stroke:#7c3aed;stroke-width:2;stroke-dasharray:4 3}
+.veh-ley{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:#556}
+.veh-ley i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.veh-ley i.otro{background:#94a3b8}.veh-ley i.propio{background:#b91c2b}.veh-ley i.libre{border:1px dashed #94a3b8}
+.veh-chofer{margin:0;font-size:12.5px}.veh-motivo{margin:0;font-size:12px;color:#8a5a00}
+.crew-grid{display:grid;grid-template-columns:minmax(220px,1fr) 2fr;gap:14px}
+.crew-grid article{border:1px solid #e3e8ef;border-radius:10px;padding:12px}
+.crew-chofer b{display:block;font-size:16px;margin:4px 0}.crew-chofer span{font-size:13px;color:#556}
+.crew-ay{display:grid;gap:8px}
+.crew-ay label{display:grid;grid-template-columns:22px 1fr;gap:0 8px;align-items:center;border:1px solid #eef1f5;border-radius:8px;padding:8px;cursor:pointer}
+.crew-ay label span{grid-column:2;font-size:12px;color:#6b7785}.crew-ay label.bloq{opacity:.5;cursor:not-allowed}
+.flujo-rutas{display:grid;grid-template-columns:260px 1fr;gap:12px}
+.rutas-lista{display:grid;gap:8px;align-content:start}
+.ruta-op{display:grid;gap:2px;text-align:left;border:1px solid #e3e8ef;border-radius:10px;background:#fff;padding:10px;cursor:pointer}
+.ruta-op span{font-size:13px}.ruta-op small{color:#6b7785}
+.ruta-op.sel{border-color:#e30613;background:#fff5f5;box-shadow:0 0 0 2px rgba(227,6,19,.12)}
+.rutas-mapa{display:grid;grid-template-rows:minmax(300px,1fr) auto;gap:10px}
+.rutas-mapa .tms-mapa-host{min-height:320px;border-radius:10px;overflow:hidden;background:#eef2f6}
+.ruta-sin-mapa{display:grid;place-items:center;height:100%;color:#6b7785}
+.ruta-det{display:grid;gap:6px}.ruta-det span{font-size:13px;color:#445}
+.ruta-det ol{margin:0;padding-left:18px;font-size:13px}.ruta-det li.propia{color:#b91c2b;font-weight:700}
+.ruta-det .btn{justify-self:end}
+.transito-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:12px}
+.transito-grid .tms-mapa-host{min-height:440px;border-radius:10px;overflow:hidden}
+.transito-lado{display:flex;flex-direction:column;gap:10px}
+.transito-veh b{display:block}.transito-veh span{font-size:12.5px;color:#556}
+.transito-kpi{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.transito-kpi div{background:#f6f8fa;border-radius:8px;padding:6px 8px}.transito-kpi small{display:block;color:#6b7785;font-size:11px}
+.transito-paradas{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.transito-paradas li{border:1px solid #eef1f5;border-radius:8px;padding:6px 8px}.transito-paradas li.propia{border-color:#fecaca;background:#fff5f5}
+.transito-paradas li small{display:block;color:#6b7785;font-size:11.5px}
+.transito-log{list-style:none;margin:0;padding:0;font-size:12px;color:#445;display:grid;gap:3px}
+.transito-log span{color:#6b7785;margin-right:6px}
+.fin-estado-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.fin-estado-grid ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.fin-estado-grid li{display:flex;gap:10px;align-items:center;border:1px solid #eef1f5;border-radius:8px;padding:6px 10px;font-size:13px}
+.fin-estado-grid li .badge{margin-left:auto}
+@media (max-width:1000px){.flujo-grid,.transito-grid,.flujo-rutas,.doc-par,.crew-grid,.fin-estado-grid{grid-template-columns:1fr}}
+@media (max-width:1750px){.user-badge,#dateBadge,.brand small,.brand-divider,.bot-mark{display:none}.brand{min-width:0}.brand strong{font-size:14px;line-height:1.15;max-width:110px;display:block}.top-tab{padding:8px 9px;font-size:13px}.role-btn{padding:6px 8px;font-size:12.5px}.topbar{gap:8px}#demoDate{max-width:118px!important}}
