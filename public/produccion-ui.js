@@ -60,7 +60,7 @@ export function vistaProduccion(datos,h,fecha){
   return `${h.head('▥','Producción · Órdenes de producción','Programación de las OP, su avance y sus documentos hasta la entrega del lote a almacén.')}
   <div class="card pp-reloj"><div><small>RELOJ OPERATIVO</small><b data-reloj-op>${diaNombre(ahora)} ${dmy(ahora)} · ${String(ahora).slice(11,19)}</b>${avisoSimulada(fecha)}</div><div><small>HORIZONTE</small><b>${HORIZONTE_DIAS} días</b></div><div><small>DOCUMENTOS POR OP</small><b>OP · SEM · RFC · ICO · TRP</b></div></div>
   <div class="pp-kpis">${resumen}</div>
-  <div class="table-wrap pp-tabla"><table class="data-table"><thead><tr><th>OP · Lote</th><th>Producto · Línea</th><th>Horario</th><th>Liberación estimada (Calidad)</th><th>Cajas plan.</th><th>Fabricadas</th><th>Estado OP</th><th>Avance</th><th>Documentos</th><th></th></tr></thead><tbody>${filas||'<tr><td colspan="10">No hay OP programadas.</td></tr>'}</tbody></table></div>
+  <div class="table-wrap pp-tabla"><table class="data-table"><thead><tr><th>OP · Lote</th><th>Producto · Línea</th><th>Horario</th><th>Liberación estimada (Calidad)</th><th>Cajas plan.</th><th>Fabricadas</th><th>Estado OP</th><th>Avance</th><th>Documentos</th><th></th></tr></thead><tbody>${filas||'<tr><td colspan="10">No hay OP programadas.</td></tr>'}</tbody></table></div>
   ${sinHorario.length?`<div class="notice warn" style="margin-top:12px">${sinHorario.length} OP sin horario (simulación anterior a la programación detallada). Abre una simulación nueva.</div>`:''}`;
 }
 
