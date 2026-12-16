@@ -607,3 +607,18 @@ body{padding-bottom:52px}
 .orq-det>section.card{box-shadow:none;border:0;border-top:1px solid #eef1f5;border-radius:0;margin:0}
 @media (max-width:1100px){.ef-ficha dl,.orq-caso-grid{grid-template-columns:1fr 1fr}.orq-lat{margin-left:0;width:100%}}
 @media (max-width:600px){.ef-ficha dl,.orq-caso-grid{grid-template-columns:1fr}}
+
+/* ---- Menú único y pantallas más ligeras ---- */
+.top-meta{margin-left:auto}
+.mt-todas{padding:0;margin:12px 0}
+.mt-todas>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:12px 16px}
+.mt-todas>summary::before{content:'▸';color:#b91c2b}.mt-todas[open]>summary::before{content:'▾'}
+.mt-todas>summary span{color:#6b7785;font-size:12px}
+.mt-todas>.mt-chips,.mt-todas>.mt-maqs,.mt-todas>.mt-otros{margin-left:16px;margin-right:16px}.mt-todas>.mt-maqs:last-child,.mt-todas>.mt-otros:last-child{margin-bottom:16px}
+.pd-resumen{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;background:#f3f5f8;color:#6b7785;white-space:nowrap}
+.pd-resumen.gen{background:#fff7ed;color:#9a5b00}.pd-resumen.ok{background:#e8f6ee;color:#1d7a46}
+.fin-ger{padding:0;margin:12px 0}
+.fin-ger>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:12px 16px}
+.fin-ger>summary::before{content:'▸';color:#b91c2b}.fin-ger[open]>summary::before{content:'▾'}
+.fin-ger>summary span{color:#6b7785;font-size:12px}
+.fin-ger>.fin-kpis,.fin-ger>.fin-indicadores,.fin-ger>.fin-grid{margin-left:16px;margin-right:16px}.fin-ger>.fin-grid{margin-bottom:16px}
