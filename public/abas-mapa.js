@@ -71,7 +71,7 @@ export function moverVehiculos(abas,ahora){
   }
   for(const o of ocsAhora(abas,ahora)){
     if(!['EN_TRANSITO','EN_MUELLE','EN_RECEPCION','DESCARGA_ALM'].includes(o.estado))continue;
-    const origen=o.origen_id||Object.keys(PROVEEDORES).find(p=>PROVEEDORES[p].insumo===o.insumo),ruta=M.rutas[origen];
+    const origen=o.origen_id||Object.keys(PROVEEDORES).find(p=>PROVEEDORES[p].insumo===o.insumo),ruta=M.rutas[origen]||M.rutas[Object.keys(PROVEEDORES).find(p=>PROVEEDORES[p].insumo===o.insumo)];
     const t=o.tiempos||{},pos=o.estado==='EN_TRANSITO'&&ruta?puntoEn(ruta,o.pct/100):enPlanta(k++);vivos.add(o.id_oc);if(origen)activas.add(origen);
     marca(o.id_oc,pos,`🚚 ${o.id_oc} · ${o.estado==='EN_TRANSITO'?`${o.pct} % · ETA ${hm(t.llegada_muelle)}`:o.estado==='EN_MUELLE'?'en muelle':'en recepción'}`,'#ea580c',`${o.id_oc} · ${o.origen_prov?.nombre||''}`,
       `<b>🚚 ${o.id_oc}</b> · placa ${o.placa}<br>${o.origen_prov?.nombre||''} (${o.origen_prov?.lugar||''})<br>${Number(o.cantidad).toLocaleString('es-PE')} u. · ${o.insumo}<br>Sale ${hm(t.salida_origen)} · ${t.ruta_min} min de ruta · llega a muelle ${hm(t.llegada_muelle)}<br>Verificación ${t.inspeccion_min} min · descarga ${t.descarga_min} min<br><b>${o.texto}</b>`);

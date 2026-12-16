@@ -123,19 +123,31 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
     assert.equal(L.cxp_prov.proveedores.find(p=>p.id==='PRV-006').cuenta_verificada,false,'cambiar la cuenta exige verificarla de nuevo');
     await assert.rejects(()=>AT({accion:'abas_verificar_cuenta_proveedor',id_proveedor:'NO-EXISTE'}),/no encontrado/);
     assert.equal(L.cxp_prov.proveedores.length,6);
-    // Catálogo propio del proveedor: agrega y retira productos; valida precio, unidad, condición y duplicados.
-    await assert.rejects(()=>AT({accion:'abas_agregar_producto',id_proveedor:'PRV-006',nombre:'Tapa',unidad:'unid',precio:0,condicion:'Contado'}),/precio/i);
-    await assert.rejects(()=>AT({accion:'abas_agregar_producto',id_proveedor:'PRV-006',nombre:'Tapa rosca 38 mm',unidad:'unid',precio:0.2,condicion:'A tu gusto'}),/condición/);
-    await AT({accion:'abas_agregar_producto',id_proveedor:'PRV-006',nombre:'Tapa rosca 38 mm',unidad:'unid',precio:0.25,condicion:'Crédito 30 días'});
-    await assert.rejects(()=>AT({accion:'abas_agregar_producto',id_proveedor:'PRV-006',nombre:'tapa ROSCA 38 mm',unidad:'unid',precio:0.3,condicion:'Contado'}),/ya está/);
+    // Catálogo: el proveedor solo elige entre insumos ya configurados y fija su propio precio.
+    await assert.rejects(()=>AT({accion:'abas_ofrecer_producto',id_proveedor:'PRV-006',insumo:'INS-LATA',precio:0}),/precio/i);
+    await assert.rejects(()=>AT({accion:'abas_ofrecer_producto',id_proveedor:'PRV-006',insumo:'INS-INEXISTENTE',precio:0.3}));
+    await assert.rejects(()=>AT({accion:'abas_ofrecer_producto',id_proveedor:'PRV-006',insumo:'INS-LATA',precio:50}),/precio/i);
+    await AT({accion:'abas_ofrecer_producto',id_proveedor:'PRV-006',insumo:'INS-LATA',precio:0.25});
     L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
-    const cat=L.cxp_prov.proveedores.find(p=>p.id==='PRV-006').catalogo;assert.equal(cat.length,1);assert.ok(cat[0].propio&&cat[0].precio===0.25);
-    assert.equal((await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,AHORA);})).cxp_prov.proveedores.find(p=>p.id==='PRV-006')?.catalogo.length??0,0,'antes de crearlo no existe');
-    await assert.rejects(()=>AT({accion:'abas_quitar_producto',id_proveedor:'TRU-HUA',id:cat[0].id}),/no encontrado/);
-    await AT({accion:'abas_quitar_producto',id_proveedor:'PRV-006',id:cat[0].id});
+    let cat=L.cxp_prov.proveedores.find(p=>p.id==='PRV-006').catalogo;assert.equal(cat.length,1);assert.ok(cat[0].insumo==='INS-LATA'&&cat[0].precio===0.25&&!cat[0].habitual);
+    assert.equal(L.cxp_prov.proveedores.find(p=>p.id==='ENV-GLO').catalogo.find(c=>c.insumo==='INS-LATA').precio,0.31,'el habitual conserva su precio');
+    await AT({accion:'abas_ofrecer_producto',id_proveedor:'PRV-006',insumo:'INS-LATA',precio:0.27});
+    L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
+    assert.equal(L.cxp_prov.proveedores.find(p=>p.id==='PRV-006').catalogo.find(c=>c.insumo==='INS-LATA').precio,0.27,'rige el último precio');
+    await assert.rejects(()=>AT({accion:'abas_quitar_producto',id_proveedor:'ENV-GLO',insumo:'INS-LATA'}));
+    await AT({accion:'abas_quitar_producto',id_proveedor:'PRV-006',insumo:'INS-LATA'});
     L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});assert.equal(L.cxp_prov.proveedores.find(p=>p.id==='PRV-006').catalogo.length,0);
-    await AT({accion:'abas_agregar_producto',id_proveedor:'PRV-006',nombre:'Tapa rosca 38 mm',unidad:'unid',precio:0.25,condicion:'Crédito 30 días'});
+    await AT({accion:'abas_ofrecer_producto',id_proveedor:'PRV-006',insumo:'INS-LATA',precio:0.25});
     L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
+    // OC manual a un proveedor alterno: usa SU precio; sin id_proveedor se queda con el habitual.
+    await assert.rejects(()=>AT({accion:'abas_nueva_oc',insumo:'INS-TETRA',cantidad:1000,id_proveedor:'PRV-006'}),/ofrece|cat/i);
+    const alt=await AT({accion:'abas_nueva_oc',insumo:'INS-LATA',cantidad:1000,id_proveedor:'PRV-006'}),OCA=alt.mensaje.match(/OC-\d{4}-\d{3}/)[0];
+    const def=await AT({accion:'abas_nueva_oc',insumo:'INS-LATA',cantidad:1000}),OCD=def.mensaje.match(/OC-\d{4}-\d{3}/)[0];
+    L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
+    const oa=L.ocs.find(o=>o.id_oc===OCA),od=L.ocs.find(o=>o.id_oc===OCD);
+    assert.ok(oa&&od,'ambas OC existen');
+    assert.equal(oa.precio_cent,25);assert.match(oa.proveedor,/Empaques del Sur/);
+    assert.equal(od.precio_cent,31);assert.equal(od.origen_id??'ENV-GLO','ENV-GLO','por defecto el habitual');
     const hh={esc:x=>String(x??''),head:(i,t,s)=>`<h1>${t}</h1>`,badge:(t)=>`[${t}]`,button:(t,a)=>`<button ${a}>${t}</button>`};
     const vp=vistaProveedores(L,hh,{});
     assert.match(vp,/Empaques del Sur/);assert.match(vp,/alta_proveedor/);assert.match(vp,/Sin verificar/);assert.doesNotMatch(vp,/undefined|NaN/);

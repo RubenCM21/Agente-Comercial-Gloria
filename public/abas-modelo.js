@@ -66,6 +66,8 @@ export const MIN_LLENADO=30,MIN_CALIDAD=15,MIN_DESCARGA=35,MIN_RECEPCION=45,MIN_
 const cent=x=>Math.round(x*100);
 export const IGV=0.18;
 export const totalCent=(ins,cant)=>{const i=INSUMOS[ins],base=cent(i.precio*cant);return i.igv===false?base:base+Math.round(base*IGV);};
+// Total de una OC con SU precio (el del proveedor elegido, congelado al emitirla); sin precio propio usa el de referencia del insumo.
+export const totalOC=(oc,cant)=>{const i=INSUMOS[oc.insumo],p=oc.precio_cent!=null?Number(oc.precio_cent):cent(i.precio),base=Math.round(p*cant);return i.igv===false?base:base+Math.round(base*IGV);};
 const sumarDias=(iso,d)=>deMin(aMin(iso)+d*1440).slice(0,10);
 const antes=(x,ahora)=>!!x&&String(x)<=String(ahora);
 const placa=id=>{const h=[...String(id)].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);return `${'ABCDFGHKMTX'[h%11]}${h%10}${'KMPTX'[h%5]}-${String(100+h%900)}`;};
@@ -109,7 +111,7 @@ const descargadosA=(c,iso)=>{if(c.dictamen!=='APROBADA'||!antes(c.dictamen_sim,i
 const transitoOC=oc=>Number(oc.transito_min)||INSUMOS[oc.insumo].plazo_h*60;
 export function estadoOC(oc,ahora){
   if(!antes(oc.creada_sim,ahora))return null;
-  const i=INSUMOS[oc.insumo],total=totalCent(oc.insumo,oc.cantidad),origen=PROVEEDORES[oc.origen_id||i.origen];
+  const i=INSUMOS[oc.insumo],total=totalOC(oc,oc.cantidad),origen=PROVEEDORES[oc.origen_id]||PROVEEDORES[i.origen];
   const abonos=(oc.abonos||[]).filter(a=>antes(a.fecha,ahora)),pagado=abonos.reduce((s,a)=>s+a.monto_cent,0);
   const r={...oc,abonos,pagado_cent:pagado,total_cent:total,origen_prov:origen,placa:placa(oc.id_oc),documentos:[{codigo:oc.id_oc,nombre:'Orden de compra',fecha:oc.creada_sim}],fase:0};
   if(antes(oc.rechazada_sim,ahora))return {...r,estado:'RECHAZADA',texto:'Propuesta rechazada'};
@@ -127,7 +129,7 @@ export function estadoOC(oc,ahora){
   r.tiempos.recepcion=oc.recibida_sim;r.tiempos.fin_almacenaje=deMin(finDesc);
   r.documentos.push({codigo:'REC-'+oc.id_oc,nombre:'Acta de recepción y verificación',fecha:oc.recibida_sim});
   if(oc.danadas>0)r.documentos.push({codigo:'NC-PROV-'+oc.id_oc,nombre:'Nota de reclamo al proveedor',fecha:oc.recibida_sim});
-  r.descuento_cent=oc.danadas>0?totalCent(oc.insumo,oc.danadas):0;r.neto_cent=totalCent(oc.insumo,oc.conformes);
+  r.descuento_cent=oc.danadas>0?totalOC(oc,oc.danadas):0;r.neto_cent=totalOC(oc,oc.conformes);
   if(t<finIns)return {...r,fase:2,estado:'EN_RECEPCION',texto:'Verificación física y calidad (45 min)',pct:Math.round(50*(t-ini)/MIN_RECEPCION)};
   if(t<finDesc)return {...r,fase:2,estado:'DESCARGA_ALM',texto:'Descarga y almacenaje en ALM-MP (30 min)',pct:50+Math.round(50*(t-finIns)/MIN_DESCARGA_ALM)};
   if(!antes(oc.factura_sim,ahora))return {...r,fase:3,estado:oc.danadas>0?'RECIBIDA_PARCIAL':'RECIBIDA',texto:oc.danadas>0?`Recibida parcial: ${oc.conformes} conformes, ${oc.danadas} dañadas/faltantes · falta la factura`:'Recibida conforme · falta la factura'};
@@ -193,8 +195,8 @@ export function propuestasMRP(inv,{ops=[],ocs=[],cisternas=[]},ahora,ots=[]){
 export function cuentasPorPagar(ocs,cisternas,ahora){
   const r=[];
   for(const oc of ocs){const e=estadoOC(oc,ahora);if(!e)continue;
-    if(['PENDIENTE_PAGO','PAGADA'].includes(e.estado))r.push({id:'CXP-'+e.id_oc,tipo:'oc',ref:e.id_oc,proveedor:INSUMOS[e.insumo].proveedor,concepto:`${INSUMOS[e.insumo].nombre} · ${e.conformes} ${INSUMOS[e.insumo].unidad} conformes`,condicion:INSUMOS[e.insumo].condicion,vencimiento:e.vencimiento,original_cent:e.total_cent,descuento_cent:e.descuento_cent||0,neto_cent:e.neto_cent,abonos:e.abonos,pagado_cent:e.pagado_cent,saldo_cent:e.saldo_cent,estado:e.estado,factura:e.factura});
-    else if(e.adelanto_cent&&!['PENDIENTE_APROBACION','ESPERANDO_ACEPTACION','RECHAZADA'].includes(e.estado))r.push({id:'CXP-'+e.id_oc,tipo:'oc',ref:e.id_oc,proveedor:INSUMOS[e.insumo].proveedor,concepto:`Adelanto 50 % · ${INSUMOS[e.insumo].nombre}`,condicion:INSUMOS[e.insumo].condicion,vencimiento:String(e.aprobada_sim).slice(0,10),original_cent:e.total_cent,descuento_cent:0,neto_cent:e.adelanto_cent,abonos:e.abonos,pagado_cent:e.pagado_cent,saldo_cent:Math.max(0,e.adelanto_cent-e.pagado_cent),estado:e.pagado_cent>=e.adelanto_cent?'ADELANTO_PAGADO':'ADELANTO_PENDIENTE'});
+    if(['PENDIENTE_PAGO','PAGADA'].includes(e.estado))r.push({id:'CXP-'+e.id_oc,tipo:'oc',ref:e.id_oc,proveedor:e.proveedor||INSUMOS[e.insumo].proveedor,concepto:`${INSUMOS[e.insumo].nombre} · ${e.conformes} ${INSUMOS[e.insumo].unidad} conformes`,condicion:INSUMOS[e.insumo].condicion,vencimiento:e.vencimiento,original_cent:e.total_cent,descuento_cent:e.descuento_cent||0,neto_cent:e.neto_cent,abonos:e.abonos,pagado_cent:e.pagado_cent,saldo_cent:e.saldo_cent,estado:e.estado,factura:e.factura});
+    else if(e.adelanto_cent&&!['PENDIENTE_APROBACION','ESPERANDO_ACEPTACION','RECHAZADA'].includes(e.estado))r.push({id:'CXP-'+e.id_oc,tipo:'oc',ref:e.id_oc,proveedor:e.proveedor||INSUMOS[e.insumo].proveedor,concepto:`Adelanto 50 % · ${INSUMOS[e.insumo].nombre}`,condicion:INSUMOS[e.insumo].condicion,vencimiento:String(e.aprobada_sim).slice(0,10),original_cent:e.total_cent,descuento_cent:0,neto_cent:e.adelanto_cent,abonos:e.abonos,pagado_cent:e.pagado_cent,saldo_cent:Math.max(0,e.adelanto_cent-e.pagado_cent),estado:e.pagado_cent>=e.adelanto_cent?'ADELANTO_PAGADO':'ADELANTO_PENDIENTE'});
   }
   for(const c of cisternas){const e=estadoCisterna(c,ahora);if(e?.estado!=='RECIBIDA')continue;
     const total=totalCent('INS-LECHE',c.litros),abonos=(c.abonos||[]).filter(a=>antes(a.fecha,ahora)),pagado=abonos.reduce((s,a)=>s+a.monto_cent,0);

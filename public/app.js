@@ -851,19 +851,19 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
  if(el.matches('[data-mapa-entrega]')){const q=quote();abrirSelectorUbicacion({clave:app.datos?.maps_key,inicial:q?.lat?{lat:q.lat,lng:q.lng,direccion:q.direccion,distrito:q.distrito}:null,onConfirmar:enviarUbicacion});return;}
   if(el.dataset.wmsUbicacion!==undefined){seleccionarUbicacionWMS(el.dataset.wmsUbicacion);render();return;}
   if(el.dataset.wmsCam){vistaCamara(el.dataset.wmsCam);return;}
-  if(el.dataset.abasModal){const d=$('#abasModal');if(d){d.innerHTML=el.dataset.abasModal==='bom'?htmlBOM(hUI):htmlNuevaOC(hUI);if(!d.open)d.showModal();}return;}
+  if(el.dataset.abasModal){const d=$('#abasModal');if(d){d.innerHTML=el.dataset.abasModal==='bom'?htmlBOM(hUI):htmlNuevaOC(hUI,app.abas);if(!d.open)d.showModal();}return;}
   if(el.dataset.abasCerrar!==undefined){$('#abasModal')?.close();return;}
   if(el.dataset.abasMsg)return run(()=>accionAbas({accion:'chat_abastecimiento',mensaje:el.dataset.abasMsg}));
   if(el.dataset.jfTab){app.jefFinTab=el.dataset.jfTab;render();return;}
   if(el.dataset.abas==='prov_sel'){app.provSel=el.dataset.prov;render();return;}
   if(el.dataset.abas){const x=el.dataset.abas,oc=el.dataset.oc,cis=el.dataset.cis,body=
-    x==='nueva_oc'?{insumo:$('#abasInsumo')?.value,cantidad:Number($('#abasCantidad')?.value)}:
+    x==='nueva_oc'?{insumo:($('#abasInsumo')?.value||'').split('|')[0],id_proveedor:($('#abasInsumo')?.value||'').split('|')[1],cantidad:Number($('#abasCantidad')?.value)}:
     x==='aprobar_oc'||x==='rechazar_oc'?{id_oc:oc}:
     x==='recibir_oc'?{id_oc:oc,conformes:Number($(`[data-conf="${oc}"]`)?.value),danadas:Number($(`[data-dan="${oc}"]`)?.value),incidente:$(`[data-inc="${oc}"]`)?.value||''}:
     x==='factura_proveedor'?{id_oc:oc,numero:$(`[data-fnum="${oc}"]`)?.value||'',cantidad:Number($(`[data-fcant="${oc}"]`)?.value),precio:Number($(`[data-fprec="${oc}"]`)?.value),reemplaza:el.dataset.reemplaza||undefined}:
     x==='aceptar_oc'?{id_oc:oc}:
-    x==='agregar_producto'?{id_proveedor:el.dataset.prov,nombre:$('#pcNombre')?.value,unidad:$('#pcUnidad')?.value,precio:Number($('#pcPrecio')?.value),condicion:$('#pcCond')?.value}:
-    x==='quitar_producto'?{id_proveedor:el.dataset.prov,id:el.dataset.prod}:
+    x==='ofrecer_producto'?(el.dataset.ins?{id_proveedor:el.dataset.prov,insumo:el.dataset.ins,precio:Number($(`[data-pc-precio="${el.dataset.ins}"]`)?.value)}:{id_proveedor:el.dataset.prov,insumo:$('#pcInsumo')?.value,precio:Number($('#pcPrecio')?.value)}):
+    x==='quitar_producto'?{id_proveedor:el.dataset.prov,insumo:el.dataset.ins}:
     x==='alta_proveedor'?{ruc:$('#pvRuc')?.value,razon_social:$('#pvRazon')?.value,contacto:$('#pvContacto')?.value,correo:$('#pvCorreo')?.value,telefono:$('#pvTel')?.value,cuenta:$('#pvCuenta')?.value}:
     x==='verificar_cuenta_proveedor'?{id_proveedor:el.dataset.prov}:
     x==='cambiar_cuenta_proveedor'?{id_proveedor:el.dataset.prov,cuenta:$(`[data-pv-cuenta="${el.dataset.prov}"]`)?.value}:

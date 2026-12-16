@@ -8,6 +8,8 @@ const fmt=n=>Number(n||0).toLocaleString('es-PE');
 const fmtMin=m=>m>=60?`${Math.floor(m/60)} h ${m%60?String(m%60).padStart(2,'0')+' min':''}`.trim():`${m} min`;
 const fh=iso=>iso?`${String(iso).slice(8,10)}/${String(iso).slice(5,7)} ${String(iso).slice(11,16)}`:'—';
 const ESTADO_OC={PENDIENTE_APROBACION:['Pendiente de aprobación','warn'],RECHAZADA:['Rechazada','error'],ESPERANDO_ACEPTACION:['Espera aceptación del proveedor','warn'],ESPERANDO_ADELANTO:['Espera adelanto 50 %','warn'],EN_TRANSITO:['En tránsito','info'],EN_MUELLE:['Lista para recepción','warn'],EN_RECEPCION:['En recepción / QA','info'],RECIBIDA:['Pendiente de factura','success'],DESCARGA_ALM:['Descarga a almacén','info'],RECIBIDA_PARCIAL:['Recibida parcial · pendiente de factura','warn'],PENDIENTE_PAGO:['CxP pendiente','info'],PAGADA:['Pagada','success']};
+// El insumo con los datos propios de esa orden (proveedor elegido y su precio, congelado al emitirla).
+const delOC=o=>{const i=INSUMOS[o.insumo];return {...i,precio:o.precio_cent!=null?o.precio_cent/100:i.precio,proveedor:o.proveedor||i.proveedor};};
 const otsDe=abas=>abas?.ots||[];
 export const cisternasAhora=(abas,ahora)=>(abas?.cisternas||[]).map(c=>{const e=estadoCisterna({...c,cal:c.cal_id||c.cal?.id||c.cal},ahora,otsDe(abas));return e&&{...c,...e};}).filter(Boolean);
 export const ocsAhora=(abas,ahora)=>(abas?.ocs||[]).map(o=>estadoOC(o,ahora)).filter(Boolean);
@@ -18,9 +20,12 @@ export function htmlBOM(h){
   ${Object.entries(BOM_ABAS).map(([p,b])=>`<tr><td><b>${p}</b></td>${Object.keys(INSUMOS).map(k=>`<td>${b[k]?`${b[k]} ${INSUMOS[k].unidad}`:'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
   <p class="ef-muted">Incluye merma técnica. Los materiales quedan asignados a pie de máquina 2 h antes del inicio de la OP y se descuentan al iniciar. Además, las otras líneas de la planta consumen leche cruda de forma continua (1 200 L/h, supuesto académico).</p>`;
 }
-export function htmlNuevaOC(h){
+export function htmlNuevaOC(h,abas){
+  const provs=abas?.cxp_prov?.proveedores||[];
+  const opc=ENVASES.flatMap(k=>provs.map(p=>({k,p,c:(p.catalogo||[]).find(x=>x.insumo===k)})).filter(x=>x.c).sort((x,y)=>Number(y.c.habitual)-Number(x.c.habitual)).map(({p,c})=>`<option value="${k}|${h.esc(p.id)}">${h.esc(INSUMOS[k].nombre)} · ${h.esc(p.razon_social)} · S/ ${c.precio.toFixed(2)}${c.habitual?' (proveedor habitual)':''}</option>`)).join('')||ENVASES.map(k=>`<option value="${k}|${h.esc(INSUMOS[k].origen)}">${h.esc(INSUMOS[k].nombre)} · ${h.esc(INSUMOS[k].proveedor)}</option>`).join('');
   return `<header class="wms-modal-head"><div><small>COMPRAS · OP-ABA-01 VALERIA SOTO</small><h2>Nueva OC manual</h2></div><button class="btn outline sm" data-abas-cerrar>Cerrar</button></header>
-  <label class="field">Insumo<select id="abasInsumo">${ENVASES.map(k=>`<option value="${k}">${k} · ${h.esc(INSUMOS[k].nombre)} · ${h.esc(INSUMOS[k].proveedor)}</option>`).join('')}</select></label>
+  <label class="field">Producto y proveedor<select id="abasInsumo">${opc}</select></label>
+  <p class="ef-muted">El proveedor habitual va primero. Si eliges otro, la orden queda con el precio que ese proveedor ofrece hoy; el plazo de entrega y la condición de pago son los del producto.</p>
   <label class="field">Cantidad<input id="abasCantidad" type="number" min="1" step="1" value="5000"></label>
   <p class="ef-muted">Queda como propuesta y requiere la aprobación de Compras para emitirse.</p>${h.button('Crear propuesta de OC','data-abas="nueva_oc"','primary')}`;
 }
@@ -64,7 +69,7 @@ function tarjetasOC(abas,ahora,h){
   const orden=o=>({EN_MUELLE:0,RECIBIDA:1,RECIBIDA_PARCIAL:1,PENDIENTE_APROBACION:o.programada?5:2,ESPERANDO_ACEPTACION:3,ESPERANDO_ADELANTO:3,EN_RECEPCION:3,DESCARGA_ALM:3,EN_TRANSITO:4}[o.estado]??9);
   const ocs=todas.filter(o=>!['PAGADA','RECHAZADA','PENDIENTE_PAGO'].includes(o.estado)).sort((a,b)=>orden(a)-orden(b)||String(a.llegada||a.aprobada_sim||'').localeCompare(String(b.llegada||b.aprobada_sim||''))).slice(0,8);
   if(!ocs.length)return '<p class="ef-muted">Sin órdenes de compra abiertas.</p>';
-  return ocs.map(o=>{const i=INSUMOS[o.insumo],[t,c]=ESTADO_OC[o.estado]||[o.estado,'neutral'],tt=o.tiempos||{};let acc='';
+  return ocs.map(o=>{const i=delOC(o),[t,c]=ESTADO_OC[o.estado]||[o.estado,'neutral'],tt=o.tiempos||{};let acc='';
     if(o.estado==='PENDIENTE_APROBACION'&&!o.programada)acc=h.button('Aprobar (Valeria)','data-abas="aprobar_oc" data-oc="'+e(o.id_oc)+'"','primary sm')+h.button('Rechazar','data-abas="rechazar_oc" data-oc="'+e(o.id_oc)+'"','outline sm');
     else if(o.estado==='EN_MUELLE')acc=`<details class="abas-form"><summary class="btn primary sm">📦 Registrar recepción y verificación</summary><div class="abas-form-body"><small>Héctor Ramírez (ALM-MP) e Ing. Raúl Medina (calidad)</small>
       <label>Unidades conformes<input type="number" data-conf="${e(o.id_oc)}" value="${o.cantidad}" min="0" max="${o.cantidad}"></label><label>Dañadas / faltantes<input type="number" data-dan="${e(o.id_oc)}" value="0" min="0"></label>
@@ -85,7 +90,7 @@ export function htmlDocumento(abas,codigo,ahora,h){
   const ocId=(cod.match(/OC-\d{4}-\d{3}/)||[])[0],cisId=(cod.match(/CIS-[A-Z0-9-]+$/)||[])[0];
   const oc=ocId&&ocsAhora(abas,ahora).find(o=>o.id_oc===ocId),c=cisId&&cisternasAhora(abas,ahora).find(x=>x.id===cisId);
   let html='<p>Documento no encontrado a esta hora.</p>';
-  if(oc){const i=INSUMOS[oc.insumo],base=Math.round(i.precio*oc.cantidad*100),fecha=(oc.documentos.find(d=>d.codigo===cod)||{}).fecha;
+  if(oc){const i=delOC(oc),base=Math.round(i.precio*oc.cantidad*100),fecha=(oc.documentos.find(d=>d.codigo===cod)||{}).fecha;
     if(cod===oc.id_oc)html=cab('ORDEN DE COMPRA',cod,oc.creada_sim)+`<table class="abas-doc-tabla">${fila('Proveedor',e(i.proveedor))}${fila('Material',`${e(i.nombre)} (${e(oc.insumo)})`)}${fila('Cantidad',`${fmt(oc.cantidad)} ${i.unidad}`)}${fila('Precio unitario',`S/ ${i.precio.toFixed(2)} sin IGV`)}${fila('Subtotal',S(base))}${fila('IGV 18 %',S(oc.total_cent-base))}${fila('Total',`<b>${S(oc.total_cent)}</b>`)}${fila('Condición',e(i.condicion))}${fila('Entrega','Muelle ALM-MP, Planta Huachipa')}${fila('Estado',e(oc.texto))}</table>`+firmas('Valeria Soto · Jefa de Planeamiento MRP y Compras',oc.origen==='PROGRAMA'?'Pedido abierto (programa diario)':'Generada por '+oc.origen);
     else if(cod.startsWith('REC-'))html=cab('ACTA DE RECEPCIÓN Y VERIFICACIÓN',cod,fecha)+`<table class="abas-doc-tabla">${fila('Orden',e(oc.id_oc))}${fila('Proveedor',e(i.proveedor))}${fila('Cantidad pedida',`${fmt(oc.cantidad)} ${i.unidad}`)}${fila('Conformes',`${fmt(oc.conformes)} ${i.unidad}`)}${fila('Dañadas / faltantes',`${fmt(oc.danadas||0)} ${i.unidad}`)}${fila('Observación',e(oc.incidente||'Sin observaciones'))}${fila('Muelle','ALM-MP')}</table>`+firmas('Héctor Ramírez · Almacenero ALM-MP','Ing. Raúl Medina · Calidad de materia prima');
     else if(cod.startsWith('NC-PROV-'))html=cab('NOTA DE RECLAMO AL PROVEEDOR',cod,fecha)+`<table class="abas-doc-tabla">${fila('Proveedor',e(i.proveedor))}${fila('Orden',e(oc.id_oc))}${fila('Material observado',`${fmt(oc.danadas)} ${i.unidad} de ${e(i.nombre)}`)}${fila('Motivo',e(oc.incidente||'Material dañado o faltante'))}${fila('Valor sin IGV',S(Math.round(i.precio*oc.danadas*100)))}${fila('Importe con IGV a descontar',`<b>${S(oc.descuento_cent)}</b>`)}</table>`+firmas('Héctor Ramírez · Almacenero ALM-MP','Valeria Soto · Compras');
@@ -119,7 +124,7 @@ export function htmlSeguimiento(abas,codigo,ahora,h){
   const e=h.esc,id=String(codigo).replace(/ \(MRP\)$/,''),oc=ocsAhora(abas,ahora).find(o=>o.id_oc===id),c=cisternasAhora(abas,ahora).find(x=>x.id===id);
   const paso=(t,hecho,actual,det='')=>`<li class="${hecho?'done':''} ${actual?'actual':''}"><b>${e(t)}</b>${det?`<span>${det}</span>`:''}</li>`;
   let cuerpo;
-  if(oc){const i=INSUMOS[oc.insumo],orden=['PENDIENTE_APROBACION','ESPERANDO_ACEPTACION','ESPERANDO_ADELANTO','EN_TRANSITO','EN_MUELLE','EN_RECEPCION','RECIBIDA','PENDIENTE_PAGO','PAGADA'],k=orden.indexOf(oc.estado==='RECIBIDA_PARCIAL'?'RECIBIDA':oc.estado);
+  if(oc){const i=delOC(oc),orden=['PENDIENTE_APROBACION','ESPERANDO_ACEPTACION','ESPERANDO_ADELANTO','EN_TRANSITO','EN_MUELLE','EN_RECEPCION','RECIBIDA','PENDIENTE_PAGO','PAGADA'],k=orden.indexOf(oc.estado==='RECIBIDA_PARCIAL'?'RECIBIDA':oc.estado);
     cuerpo=`<p>${e(i.nombre)} · ${fmt(oc.cantidad)} ${i.unidad} · ${e(i.proveedor)} · ${e(i.condicion)}</p><ol class="abas-pasos">
       ${paso('Propuesta (MRP o manual)',true,k===0,fh(oc.creada_sim))}${paso('Aprobación de Compras (Valeria Soto)',k>0,false,oc.aprobada_sim?fh(oc.aprobada_sim):'')}
       ${i.adelanto?paso('Adelanto 50 % pagado por Finanzas',k>1,k===1,oc.adelanto_cent?S(oc.adelanto_cent):''):''}
