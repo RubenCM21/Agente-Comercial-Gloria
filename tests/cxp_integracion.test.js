@@ -98,6 +98,28 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
     const h={esc:x=>String(x??''),head:(i,t)=>`<h1>${t}</h1>`,button:(t,a)=>`<button ${a}>${t}</button>`,badge:t=>`<b>${t}</b>`,money:x=>x,day:x=>x};
     const ag=vistaAgenteCxP(F,h),je=vistaJefatura(F,h),pr=vistaProveedor(F,h,{proveedor:'TRU-HUA'});
     assert.match(ag,/Proponer pago por lote|Pagada/);assert.match(je,/id="topes-fin"/);assert.match(je,/lote_pago_max/);assert.match(pr,/Mis órdenes y facturas/);assert.doesNotMatch(ag+je+pr,/undefined|NaN/);
+    // Alta de proveedores desde el portal «Proveedores»: datos válidos, RUC único, cuenta sin verificar hasta que Finanzas la verifique.
+    const {vistaProveedores}=await import('../public/cxp-ui.js');
+    await assert.rejects(()=>AT({accion:'abas_alta_proveedor',ruc:'123',razon_social:'X S.A.',cuenta:'00219400000000000099'}),/RUC/);
+    await assert.rejects(()=>AT({accion:'abas_alta_proveedor',ruc:'20555666777',razon_social:'  ',cuenta:'00219400000000000099'}),/razón social/);
+    await assert.rejects(()=>AT({accion:'abas_alta_proveedor',ruc:'20555666777',razon_social:'Empaques del Sur',cuenta:'12'}),/CCI/);
+    await assert.rejects(()=>AT({accion:'abas_alta_proveedor',ruc:'20555666777',razon_social:'Empaques del Sur',cuenta:'00219400000000000099',correo:'mal'}),/correo/);
+    const alta=await AT({accion:'abas_alta_proveedor',ruc:'20555666777',razon_social:'Empaques del Sur S.A.C.',contacto:'Ana Torres',correo:'ana@empaques.pe',telefono:'999 888 777',cuenta:'0021 9400-0000 0000 0099'});
+    assert.match(alta.mensaje,/PRV-006/);
+    await assert.rejects(()=>AT({accion:'abas_alta_proveedor',ruc:'20555666777',razon_social:'Otra',cuenta:'00219400000000000098'}),/ya existe/i);
+    L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
+    const nuevo=L.cxp_prov.proveedores.find(p=>p.id==='PRV-006');
+    assert.ok(nuevo&&nuevo.cuenta_verificada===false&&nuevo.cuenta==='00219400000000000099'&&nuevo.contacto==='Ana Torres'&&nuevo.catalogo.length===0);
+    assert.equal(L.cxp_prov.proveedores.length,6);
+    await AT({accion:'abas_verificar_cuenta_proveedor',id_proveedor:'PRV-006'});
+    await AT({accion:'abas_cambiar_cuenta_proveedor',id_proveedor:'PRV-006',cuenta:'00219400000000000077'});
+    L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
+    assert.equal(L.cxp_prov.proveedores.find(p=>p.id==='PRV-006').cuenta_verificada,false,'cambiar la cuenta exige verificarla de nuevo');
+    await assert.rejects(()=>AT({accion:'abas_verificar_cuenta_proveedor',id_proveedor:'NO-EXISTE'}),/no encontrado/);
+    assert.equal(L.cxp_prov.proveedores.length,6);
+    const hh={esc:x=>String(x??''),head:(i,t,s)=>`<h1>${t}</h1>`,badge:(t)=>`[${t}]`,button:(t,a)=>`<button ${a}>${t}</button>`};
+    const vp=vistaProveedores(L,hh,{});
+    assert.match(vp,/Empaques del Sur/);assert.match(vp,/alta_proveedor/);assert.match(vp,/Sin verificar/);assert.doesNotMatch(vp,/undefined|NaN/);
     const {prepararConta,contabilizar,leerConta}=await import('../lib/contabilidad.js');
     // Clientes: factura, cobro y abono excedente (con su aplicación, que no mueve caja) se contabilizan sin duplicar caja.
     await cn.query(`CREATE TABLE facturas(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),id_pedido uuid,numero text,fecha date,lineas jsonb,subtotal numeric,igv numeric,total numeric,estado text DEFAULT 'EMITIDA',creado_en timestamptz DEFAULT now())`);

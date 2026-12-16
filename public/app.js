@@ -1,6 +1,6 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
-import {vistaAgenteCxP,vistaJefatura,vistaProveedor} from './cxp-ui.js?v=1';
+import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=2';
 import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL} from './abas-ui.js?v=5';
 import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=4';
 import {vistaFinanzasModulo} from './fin-ui.js?v=3';
@@ -54,8 +54,8 @@ configurarReloj(sesionActual,fechaDemo);
 function fechaDelReloj(){if(ES_CASO_PC3)return false;const d=ahoraSim().slice(0,10);if(d>(fechaDemo||fechaReal())){fechaDemo=d;sessionStorage.setItem(fechaKey(app.sesionId),d);return true;}return false;}
 // Vista del CLIENTE (solo el chat y lo suyo) o del PERSONAL de Gloria (agentes, jefatura, finanzas, evidencia). Es un simulador: no hay inicio de sesión.
 const ROL_KEY='gloria_rol_v1';
-const rolInicial=(()=>{try{const r=new URLSearchParams(location.search).get('vista')||sessionStorage.getItem(ROL_KEY);return r==='personal'?'personal':'cliente';}catch{return 'cliente';}})();
-const app={sesionId:sesionActual,view:rolInicial==='personal'?'ag_orquestador':'chat',rol:rolInicial,clienteId:'CLI-LA-001',cotizacionId:null,conversacionId:null,mensajes:[],datos:null,staff:{finanzas:[],jefatura:[]},ultimoMotor:null,ultimoProveedor:null,diagnosticoGroq:null,busy:false,recorrido:null,recorridoError:null};
+const rolInicial=(()=>{try{const r=new URLSearchParams(location.search).get('vista')||sessionStorage.getItem(ROL_KEY);return r==='personal'||r==='proveedor'?r:'cliente';}catch{return 'cliente';}})();
+const app={sesionId:sesionActual,view:rolInicial==='personal'?'ag_orquestador':rolInicial==='proveedor'?'proveedor':'chat',rol:rolInicial,clienteId:'CLI-LA-001',cotizacionId:null,conversacionId:null,mensajes:[],datos:null,staff:{finanzas:[],jefatura:[]},ultimoMotor:null,ultimoProveedor:null,diagnosticoGroq:null,busy:false,recorrido:null,recorridoError:null};
 let compras=[],comprasError='';
 // Abastecimiento (MRP, acopio, compras) y Finanzas → CxP: estado a la hora simulada.
 // Finanzas operativas y gerenciales (P&L, tesorería, CxC/CxP, radiografía del pedido).
@@ -257,7 +257,7 @@ async function cargar({silencioso=false,recorridoListo=false}={}){
     if(!d.cliente && d.clientes.length)app.clienteId=d.clientes[0].id_cliente;
     if(!recorridoListo)await cargarRecorrido();
     if(app.view==='ag_orquestador'){await cargarPedidosCEO();await cargarTorre();if(ceo.seleccion&&app.recorrido?.pedido.id_pedido!==ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}}
-    if(['compras','cxp','jefatura_fin','proveedor','ag_mantenimiento'].includes(app.view))await cargarCompras();
+    if(['compras','cxp','jefatura_fin','proveedor','proveedores','ag_mantenimiento'].includes(app.view))await cargarCompras();
     if(app.view==='ag_finanzas')await cargarFinanzas();
     if(['clientes','pedidos','cotizaciones'].includes(app.view))await cargarCuenta();
     cargarPendientes();
@@ -269,15 +269,16 @@ async function cargar({silencioso=false,recorridoListo=false}={}){
   }
 }
 const VISTAS_CLIENTE=['chat','productos','cotizaciones','pedidos'];
-const vistaInicial=()=>app.rol==='personal'?'ag_orquestador':'chat';
-const permitida=v=>app.rol==='personal'?v!=='chat':VISTAS_CLIENTE.includes(v);
+const vistaInicial=()=>app.rol==='personal'?'ag_orquestador':app.rol==='proveedor'?'proveedor':'chat';
+const permitida=v=>app.rol==='personal'?v!=='chat'&&v!=='proveedor':app.rol==='proveedor'?v==='proveedor':VISTAS_CLIENTE.includes(v);
 function aplicarRol(){
   document.body.classList.toggle('modo-personal',app.rol==='personal');
-  document.body.classList.toggle('modo-cliente',app.rol!=='personal');
+  document.body.classList.toggle('modo-cliente',app.rol==='cliente');
+  document.body.classList.toggle('modo-proveedor',app.rol==='proveedor');
   $$('[data-modo]').forEach(b=>b.classList.toggle('selected',b.dataset.modo===app.rol));
 }
 function setRol(rol){
-  app.rol=rol==='personal'?'personal':'cliente';app.pedidoOperativo=null;
+  app.rol=rol==='personal'||rol==='proveedor'?rol:'cliente';app.pedidoOperativo=null;
   try{sessionStorage.setItem(ROL_KEY,app.rol);}catch{}
   elegirVista(vistaInicial());
 }
@@ -286,7 +287,7 @@ async function elegirVista(view){
   if(!permitida(view))view=vistaInicial();
   app.view=view;render();
   if(['finanzas','jefatura'].includes(view))cargarStaff(view);
-  if(['compras','cxp','jefatura_fin','proveedor','ag_mantenimiento'].includes(view))await cargarCompras();
+  if(['compras','cxp','jefatura_fin','proveedor','proveedores','ag_mantenimiento'].includes(view))await cargarCompras();
   if(view==='ag_finanzas'){await cargarFinanzas();render();}
   if(['clientes','pedidos','cotizaciones'].includes(view)){await cargarCuenta();render();}
   if(view==='ag_almacen'&&!app.datos?.escenario_pc3){await cargarWMS();render();}
@@ -477,7 +478,7 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 document.addEventListener('close',e=>{if(e.target?.tagName==='DIALOG'&&redibujoDiferido)setTimeout(render,50);},true);
 function renderBase(){menu();if(!app.datos)return;avisosChat();queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
   const v=app.view;
-  $('#workspace').innerHTML=(pend.html=barraPendientes())+rutaHtml()+selectorEscenario()+(v==='cxp'?vistaAgenteCxP(app.abas,hUI,{error:comprasError}):v==='jefatura_fin'?vistaJefatura(app.abas,hUI,{error:comprasError}):v==='proveedor'?vistaProveedor(app.abas,hUI,{error:comprasError,proveedor:app.provSel}):v==='compras'?vistaAbas(app.abas,hUI,{ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
+  $('#workspace').innerHTML=(pend.html=barraPendientes())+rutaHtml()+selectorEscenario()+(v==='cxp'?vistaAgenteCxP(app.abas,hUI,{error:comprasError}):v==='jefatura_fin'?vistaJefatura(app.abas,hUI,{error:comprasError}):v==='proveedor'?vistaProveedor(app.abas,hUI,{error:comprasError,proveedor:app.provSel,hoy:ahoraSim().slice(0,10)}):v==='proveedores'?vistaProveedores(app.abas,hUI,{error:comprasError}):v==='compras'?vistaAbas(app.abas,hUI,{ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
   if(v==='ag_finanzas'){const box=$('.fin-chat');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='ag_almacen')montarAlmacen3D();
@@ -500,7 +501,7 @@ setInterval(async()=>{if(app.view!=='chat'||!app.conversacionId||app.busy||docum
     if(Array.isArray(d.mensajes)&&d.mensajes.length>(app.mensajes||[]).length){app.mensajes=d.mensajes;await cargar({silencioso:true});toast('Nueva respuesta en el chat');}}catch{}},5000);
 setInterval(async()=>{if(app.view!=='ag_orquestador'||app.busy||document.hidden||enfocado())return;await cargarTorre();render();},15000);
 setInterval(async()=>{if(app.view!=='ag_finanzas'||app.busy||document.hidden||enfocado())return;try{await cargarFinanzas();if(!enfocado())render();}catch{}},12000);
-setInterval(async()=>{if(!['compras','cxp','jefatura_fin','proveedor','ag_mantenimiento'].includes(app.view)||app.busy||document.hidden||enfocado())return;
+setInterval(async()=>{if(!['compras','cxp','jefatura_fin','proveedor','proveedores','ag_mantenimiento'].includes(app.view)||app.busy||document.hidden||enfocado())return;
   try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(!enfocado())render();}catch{}},8000);
 // ---- TMS: mapa en vivo, ruta óptima (Google una vez por guía), telemetría con el reloj simulado ----
 const rutasIntentadas=new Set();
@@ -854,6 +855,9 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
     x==='aprobar_oc'||x==='rechazar_oc'?{id_oc:oc}:
     x==='recibir_oc'?{id_oc:oc,conformes:Number($(`[data-conf="${oc}"]`)?.value),danadas:Number($(`[data-dan="${oc}"]`)?.value),incidente:$(`[data-inc="${oc}"]`)?.value||''}:
     x==='factura_proveedor'?{id_oc:oc,numero:$(`[data-fnum="${oc}"]`)?.value||'',cantidad:Number($(`[data-fcant="${oc}"]`)?.value),precio:Number($(`[data-fprec="${oc}"]`)?.value),reemplaza:el.dataset.reemplaza||undefined}:
+    x==='alta_proveedor'?{ruc:$('#pvRuc')?.value,razon_social:$('#pvRazon')?.value,contacto:$('#pvContacto')?.value,correo:$('#pvCorreo')?.value,telefono:$('#pvTel')?.value,cuenta:$('#pvCuenta')?.value}:
+    x==='verificar_cuenta_proveedor'?{id_proveedor:el.dataset.prov}:
+    x==='cambiar_cuenta_proveedor'?{id_proveedor:el.dataset.prov,cuenta:$(`[data-pv-cuenta="${el.dataset.prov}"]`)?.value}:
     x==='proponer_lote'?{ids:el.dataset.cxp?[el.dataset.cxp]:undefined}:
     x==='aplicar_lote'?{id_lote:el.dataset.lote}:
     x==='decidir_caso'?{id_caso:el.dataset.caso,decision:el.dataset.decision,nota:$(`[data-caso-nota="${el.dataset.caso}"]`)?.value||''}:

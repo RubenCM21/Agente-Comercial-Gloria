@@ -32,3 +32,8 @@ Tablas creadas al vuelo por `prepararCxp(q,sesion)` en el esquema de la simulaci
 
 ## Fuera de alcance (segunda parte)
 Mora, prórrogas, notas de crédito, conciliación bancaria, proyección de caja, gastos, asientos y cierre; alta de proveedores desde la interfaz.
+
+## Proveedores: alta, lista y portal externo
+- **Personal de Gloria → «Proveedores»** (análogo a «Clientes»): lista con RUC, contacto, cuenta bancaria (verificada o no), productos, órdenes y saldo por pagar; formulario de alta (RUC único de 11 dígitos, razón social, contacto, correo, teléfono y CCI); «Verificar cuenta (Finanzas)» y «Cambiar cuenta». Un proveedor nuevo nace ACTIVO con la cuenta sin verificar, así que su primer pago escala hasta que Finanzas la verifique; cambiar la cuenta exige verificarla de nuevo.
+- **Rol «Proveedor»** (al mismo nivel que «Cliente» y «Personal de Gloria»): menú propio con solo el portal. Ahí el proveedor ve sus datos, su catálogo, sus órdenes, envía su factura (cotejo a 3 vías) y consulta «Mis cobros». No ve cuentas por pagar internas, lotes ni topes. El selector de proveedor es de la simulación (no hay inicio de sesión).
+- Pendiente: el catálogo de un proveedor nuevo sigue saliendo de `INSUMOS` (código); un proveedor recién creado aparece «Sin productos» y no recibe órdenes hasta que exista el alta de catálogo.
