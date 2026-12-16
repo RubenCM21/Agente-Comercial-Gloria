@@ -1,8 +1,8 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
-import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=4';
-import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL} from './abas-ui.js?v=8';
-import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=7';
+import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=5';
+import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL,siguienteAbas} from './abas-ui.js?v=12';
+import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=11';
 import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=6';
 import {htmlEstadoCuenta,alertaCobranza,semaforoPedido} from './cuenta-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
@@ -97,7 +97,7 @@ async function siguienteAccion(){
 }
 // Estado de cuenta del cliente (Finanzas, solo lectura) para Comercial y para el propio cliente.
 async function cargarCuenta(){if(!app.clienteId)return;try{const d=await api('/api/recorrido?cuenta=1&id_cliente='+encodeURIComponent(app.clienteId));app.cuenta=d.cuenta;}catch{app.cuenta=null;}}
-async function cargarCompras(){try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;comprasError='';}catch(e){comprasError=e.message;}render();}
+async function cargarCompras(){try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(app.abas&&app.abasFoco)app.abas.foco=app.abasFoco;comprasError='';}catch(e){comprasError=e.message;}render();}
 const ceo={pedidos:[],seleccion:'',mensajes:[],cargando:false,error:null};
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=x=>new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(Number(x||0));
@@ -545,7 +545,7 @@ function renderBase(){menu();if(!app.datos)return;avisosChat();queueMicrotask(()
   if(v==='compras'&&$('#abasMapaHost'))montarMapaAbas($('#abasMapaHost'),app.datos?.maps_key).then(ok=>{if(ok&&app.abas)moverVehiculos(app.abas,ahoraSim());});
 }
 async function accionAbas(body){
-  const d=await api('/api/recorrido',{method:'POST',body});app.abas=d.abas;$('#abasModal')?.close();
+  const d=await api('/api/recorrido',{method:'POST',body});app.abas=d.abas;app.abasFoco=null;$('#abasModal')?.close();
   if(app.view==='ag_finanzas')await cargarFinanzas();
   if(body.accion==='chat_abastecimiento')render();else{toast(d.resultado.mensaje);if(d.resultado?.ir_cxp)return elegirVista('cxp');render();}
 }
@@ -560,7 +560,7 @@ setInterval(async()=>{if(app.view!=='chat'||!app.conversacionId||app.busy||docum
 setInterval(async()=>{if(app.view!=='ag_orquestador'||app.busy||document.hidden||enfocado())return;await cargarTorre();render();},15000);
 setInterval(async()=>{if(app.view!=='ag_finanzas'||app.busy||document.hidden||enfocado())return;try{await cargarFinanzas();if(!enfocado())render();}catch{}},12000);
 setInterval(async()=>{if(!['compras','cxp','finanzas','proveedor','proveedores','ag_mantenimiento'].includes(app.view)||app.busy||document.hidden||enfocado())return;
-  try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(!enfocado())render();}catch{}},8000);
+  try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(app.abasFoco)app.abas.foco=app.abasFoco;if(!enfocado())render();}catch{}},8000);
 // ---- TMS: mapa en vivo, ruta óptima (Google una vez por guía), telemetría con el reloj simulado ----
 const rutasIntentadas=new Set();
 const rutasPlanPedidas=new Set();
@@ -915,6 +915,11 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
   if(el.dataset.abasCerrar!==undefined){$('#abasModal')?.close();return;}
   if(el.dataset.abasMsg)return run(()=>accionAbas({accion:'chat_abastecimiento',mensaje:el.dataset.abasMsg}));
   if(el.dataset.jfTab){app.jefFinTab=el.dataset.jfTab;render();return;}
+  if(el.dataset.abasSig!==undefined)return run(async()=>{let x=siguienteAbas(app.abas,ahoraSim());
+    if(x?.tipo==='reloj'){await cambiarHora('hasta:'+x.hasta);await cargarCompras();x=siguienteAbas(app.abas,ahoraSim())||x;}
+    if(!x)return;toast(x.texto);
+    if(x.tipo==='vista'){await elegirVista(x.vista);const c=x.id&&document.getElementById('cxp-'+x.id);if(c){c.classList.add('abas-foco');c.scrollIntoView({behavior:'smooth',block:'center'});}return;}
+    if(x.tipo==='foco'){app.abasFoco=app.abas.foco=x.id;render();const c=document.getElementById('abas-'+x.id);if(x.abrir)c?.querySelector('details.abas-form')?.setAttribute('open','');c?.scrollIntoView({behavior:'smooth',block:'center'});}});
   if(el.dataset.abasHasta)return run(async()=>{await cambiarHora('hasta:'+el.dataset.abasHasta);await cargarCompras();});
   if(el.dataset.abas==='prov_sel'){app.provSel=el.dataset.prov;render();return;}
   if(el.dataset.abas){const x=el.dataset.abas,oc=el.dataset.oc,cis=el.dataset.cis,body=

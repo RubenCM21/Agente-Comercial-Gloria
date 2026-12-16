@@ -12,6 +12,7 @@ const ESTADO_OC={PENDIENTE_APROBACION:['Pendiente de aprobación','warn'],RECHAZ
 const delOC=o=>{const i=INSUMOS[o.insumo];return {...i,precio:o.precio_cent!=null?o.precio_cent/100:i.precio,proveedor:o.proveedor||i.proveedor};};
 const otsDe=abas=>abas?.ots||[];
 export const cisternasAhora=(abas,ahora)=>(abas?.cisternas||[]).map(c=>{const e=estadoCisterna({...c,cal:c.cal_id||c.cal?.id||c.cal},ahora,otsDe(abas));return e&&{...c,...e};}).filter(Boolean);
+const enSim=(abas,o)=>(abas.sim_ids||[]).includes(o.id_oc)||(o.origen==='MANUAL'&&String(o.creada_sim)>=String(abas.simulacion));
 export const ocsAhora=(abas,ahora)=>(abas?.ocs||[]).map(o=>estadoOC(o,ahora)).filter(Boolean);
 
 export function htmlBOM(h){
@@ -44,13 +45,13 @@ function cabecera(abas,h){
       <div class="abas-barra"><i style="width:${Math.min(100,100*s.stock/max)}%"></i><b style="left:${Math.min(100,100*i.reorden/max)}%" title="Punto de reorden ${fmt(i.reorden)}"></b></div>
       <p><span class="sem"></span>${e(etiqueta)}</p></article>`;};
   return `<section class="abas-cabecera">${silos}${ENVASES.map(tarjeta).join('')}</section>
-    <div class="abas-toolbar"><span class="ef-muted">Recepción de proveedores hoy: <b>${e(abas.recepcion?.texto||'')}</b> · ${abas.recepcion?.abierto?'🟢 muelle abierto':'🔴 muelle cerrado'} · Cisternas de leche 24/7</span>${h.button('Ver fórmulas BOM','data-abas-modal="bom"','outline sm')}${h.button('+ Nueva OC propia','data-abas-modal="oc"','outline sm')}${abas.simulacion?h.button('↩ Volver a la operación automática','data-abas="simulacion_fin"','outline sm'):h.button('🧪 Simulación','data-abas="simulacion"','primary sm')}</div>`;
+    <div class="abas-toolbar"><span class="ef-muted">Recepción de proveedores hoy: <b>${e(abas.recepcion?.texto||'')}</b> · ${abas.recepcion?.abierto?'🟢 muelle abierto':'🔴 muelle cerrado'} · Cisternas de leche 24/7</span>${h.button('Ver fórmulas BOM','data-abas-modal="bom"','outline sm')}${h.button('+ Nueva OC propia','data-abas-modal="oc"','outline sm')}${h.button('⏭ Siguiente acción de abastecimiento','data-abas-sig','primary sm')}${abas.simulacion?h.button('↩ Volver a la operación automática','data-abas="simulacion_fin"','outline sm'):h.button('🧪 Simulación','data-abas="simulacion"','outline sm')}</div>`;
 }
 const docs=(lista,h)=>lista?.length?`<div class="abas-docs"><small>📄 Ver documentos:</small>${lista.map(d=>`<button type="button" class="abas-doc-btn" data-abas-doc="${h.esc(d.codigo)}">${h.esc(d.codigo)}</button>`).join('')}</div>`:'';
 const barraFases=(fases,fase)=>`<div class="abas-fases">${fases.map(([,t],i)=>`<span class="${i<fase?'done':''} ${i===fase?'actual':''}">${i+1}. ${t}</span>`).join('')}</div>`;
 // ---------- bloque A: cisternas ----------
 export function htmlCisternas(abas,ahora,h){
-  const e=h.esc,sim=!!abas.simulacion,todas=cisternasAhora(abas,ahora).filter(c=>sim?c.origen==='SIMULACION':c.origen!=='SIMULACION');
+  const e=h.esc,sim=!!abas.simulacion,todas=cisternasAhora(abas,ahora).filter(c=>sim?(abas.sim_ids||[]).includes(c.id):c.origen!=='SIMULACION');
   const activas=todas.filter(c=>!['RECIBIDA','RECHAZADA','PROGRAMADA'].includes(c.estado)),ultimas=todas.filter(c=>c.estado==='RECIBIDA').slice(-1),prox=todas.filter(c=>c.estado==='PROGRAMADA').slice(0,1);
   const cs=[...activas,...ultimas,...prox];
   if(!cs.length)return '<p class="ef-muted">Sin cisternas en curso.</p>';
@@ -59,13 +60,13 @@ export function htmlCisternas(abas,ahora,h){
     const pct=c.fase<0?0:Math.round((Math.min(4,c.fase)+(c.fase<4?c.pct_fase/100:0))*25),t=c.tiempos||{};
     const acc=c.estado==='EN_CALIDAD'?(!sim?'<p class="ef-muted">Calidad la verifica automáticamente (operación diaria).</p>':c.puede_dictaminar?`<div class="abas-acc">${h.button('✅ Verificar y aprobar (Ing. Raúl)','data-abas="dictamen" data-aprobar="1" data-cis="'+e(c.id)+'"','primary sm')}<input data-motivo-cis="${e(c.id)}" placeholder="Motivo: acidez, antibióticos…" maxlength="120">${h.button('❌ Rechazar cisterna','data-abas="dictamen" data-cis="'+e(c.id)+'"','danger sm')}</div>`:'<p class="ef-muted">Toma de muestra y análisis en curso (15 min).</p>'):'';
     const an=c.analisis&&c.fase>=2?`<p class="ef-muted">Muestra: ${c.analisis.temperatura_c.toFixed(1)} °C · acidez ${c.analisis.acidez_d.toFixed(1)} °D · densidad ${c.analisis.densidad.toFixed(3)} · alcohol ${e(c.analisis.alcohol)} · antibióticos ${e(c.analisis.antibioticos)}</p>`:'';
-    return `<article class="abas-card ${c.estado==='EN_CALIDAD'?'destacada':''}"><div class="abas-card-head"><b>🚛 ${e(c.id)}</b><span>${e(c.cal.nombre)} → Planta Huachipa · placa ${e(c.placa)}</span>${h.badge(c.texto,c.estado==='RECHAZADA'||c.estado==='SUSPENDIDA'?'error':c.estado==='RECIBIDA'?'success':c.estado==='EN_CALIDAD'?'warn':'info')}</div>
+    return `<article id="abas-${e(c.id)}" class="abas-card ${c.estado==='EN_CALIDAD'?'destacada':''} ${abas.foco===c.id?'abas-foco':''}"><div class="abas-card-head"><b>🚛 ${e(c.id)}</b><span>${e(c.cal.nombre)} → Planta Huachipa · placa ${e(c.placa)}</span>${h.badge(c.texto,c.estado==='RECHAZADA'||c.estado==='SUSPENDIDA'?'error':c.estado==='RECIBIDA'?'success':c.estado==='EN_CALIDAD'?'warn':'info')}</div>
       <div class="abas-datos"><span><small>Litros</small>${fmt(c.litros)} L</span><span><small>Temperatura</small>${String((c.temp||3.8).toFixed(1)).replace('.',',')} °C</span><span><small>Sale del CAL</small>${fh(t.salida_cal)}</span><span><small>En ruta</small>${fmtMin(t.ruta_min)}</span><span><small>Llega a plataforma</small>${fh(t.llegada_muelle)}</span></div>
       ${barraFases(FASES_CIS,c.fase)}<div class="wms-mini grande"><i style="width:${pct}%"></i></div><small>${pct} % del ciclo · calidad ${MIN_CALIDAD} min · descarga ${MIN_DESCARGA} min${t.fin_descarga?` · fin ${fh(t.fin_descarga)}`:''}</small>${an}${acc}${docs(c.documentos,h)}</article>`;}).join('');
 }
 // ---------- bloque B: órdenes de compra ----------
 function tarjetasOC(abas,ahora,h){
-  const e=h.esc,sim=!!abas.simulacion,todas=ocsAhora(abas,ahora).filter(o=>sim?['SIMULACION','MANUAL'].includes(o.origen):o.origen!=='SIMULACION');
+  const e=h.esc,sim=!!abas.simulacion,todas=ocsAhora(abas,ahora).filter(o=>sim?enSim(abas,o):o.origen!=='SIMULACION');
   const orden=o=>({EN_MUELLE:0,RECIBIDA:1,RECIBIDA_PARCIAL:1,PENDIENTE_APROBACION:o.programada?5:2,ESPERANDO_ACEPTACION:3,ESPERANDO_ADELANTO:3,EN_RECEPCION:3,DESCARGA_ALM:3,EN_TRANSITO:4}[o.estado]??9);
   const mia=o=>['SIMULACION','MANUAL'].includes(o.origen);
   const ocs=todas.filter(o=>!['PAGADA','RECHAZADA'].includes(o.estado)&&(o.estado!=='PENDIENTE_PAGO'||mia(o))).sort((a,b)=>orden(a)-orden(b)||String(a.llegada||a.aprobada_sim||'').localeCompare(String(b.llegada||b.aprobada_sim||''))).slice(0,8);
@@ -73,7 +74,7 @@ function tarjetasOC(abas,ahora,h){
   return ocs.map(o=>{const i=delOC(o),[t,c]=ESTADO_OC[o.estado]||[o.estado,'neutral'],tt=o.tiempos||{};let acc='';
     if(!mia(o))acc='';
     else if(o.estado==='PENDIENTE_APROBACION'&&!o.programada)acc=h.button('Aprobar (Valeria)','data-abas="aprobar_oc" data-oc="'+e(o.id_oc)+'"','primary sm')+h.button('Rechazar','data-abas="rechazar_oc" data-oc="'+e(o.id_oc)+'"','outline sm');
-    else if(o.estado==='EN_MUELLE')acc=`<details class="abas-form"><summary class="btn primary sm">📦 Verificar cantidad recibida</summary><div class="abas-form-body"><small>Héctor Ramírez (ALM-MP) e Ing. Raúl Medina (calidad)</small>
+    else if(o.estado==='EN_MUELLE')acc=`<details class="abas-form" ${abas.foco===o.id_oc?'open':''}><summary class="btn primary sm">📦 Verificar cantidad recibida</summary><div class="abas-form-body"><small>Héctor Ramírez (ALM-MP) e Ing. Raúl Medina (calidad)</small>
       <label>Unidades conformes<input type="number" data-conf="${e(o.id_oc)}" value="${o.cantidad}" min="0" max="${o.cantidad}"></label><label>Dañadas / faltantes<input type="number" data-dan="${e(o.id_oc)}" value="0" min="0"></label>
       <label class="ancho">Observación<input data-inc="${e(o.id_oc)}" placeholder="Ej. 200 cajas aplastadas en el pallet 3" maxlength="200"></label>
       <p class="ef-muted">Verificación 45 min + descarga 30 min; luego lo conforme suma al stock. Si hay dañadas/faltantes se emite NC-PROV-${e(o.id_oc)}.</p>${h.button('Confirmar recepción','data-abas="recibir_oc" data-oc="'+e(o.id_oc)+'"','primary sm')}</div></details>`;
@@ -84,7 +85,7 @@ function tarjetasOC(abas,ahora,h){
     else if(o.estado==='PENDIENTE_PAGO')acc=h.button('💳 Pagar en Finanzas → Cuentas por pagar','data-view="cxp"','primary sm');
     const tiempos=tt.salida_origen?`<div class="abas-datos"><span><small>Sale de</small>${e(o.origen_prov?.lugar||'')} ${fh(tt.salida_origen)}</span><span><small>En ruta</small>${fmtMin(tt.ruta_min)}</span><span><small>Llega a muelle</small>${fh(tt.llegada_muelle)}</span><span><small>Verificación</small>${tt.inspeccion_min} min</span><span><small>Descarga</small>${tt.descarga_min} min</span></div>`:'';
     const pct=o.estado==='EN_TRANSITO'||o.estado==='EN_RECEPCION'||o.estado==='DESCARGA_ALM'?`<div class="wms-mini grande"><i style="width:${o.pct}%"></i></div><small>${o.pct} % · ${e(o.texto)}</small>`:`<small>${e(o.texto)} · ${o.origen==='PROGRAMA'?'entrega diaria programada':o.origen==='MRP'?'propuesta MRP':o.origen==='SIMULACION'?'stock bajo · simulación':'OC propia'} · ${S(o.total_cent)}</small>`;
-    return `<article class="abas-card ${['EN_MUELLE','RECIBIDA','RECIBIDA_PARCIAL'].includes(o.estado)?'destacada':''}"><div class="abas-card-head"><b>📦 ${e(o.id_oc)}</b><span>${e(i.corto)} · ${fmt(o.cantidad)} ${i.unidad} · ${e(i.proveedor)}</span>${h.badge(t,c)}</div>
+    return `<article id="abas-${e(o.id_oc)}" class="abas-card ${['EN_MUELLE','RECIBIDA','RECIBIDA_PARCIAL'].includes(o.estado)?'destacada':''} ${abas.foco===o.id_oc?'abas-foco':''}"><div class="abas-card-head"><b>📦 ${e(o.id_oc)}</b><span>${e(i.corto)} · ${fmt(o.cantidad)} ${i.unidad} · ${e(i.proveedor)}</span>${h.badge(t,c)}</div>
       ${tiempos}${barraFases(FASES_OC,Math.min(3,o.fase))}${pct}${acc?`<div class="abas-acc">${acc}</div>`:''}${docs(o.documentos,h)}</article>`;}).join('');
 }
 // ---------- visor de documentos ----------
@@ -182,4 +183,29 @@ export function htmlRedCAL(abas,h){
         ${cor.map(o=>`<div class="abas-acc">${h.button(`Cerrar ${e(o.id)}`,`data-abas="ot_cerrar" data-ot="${e(o.id)}"`,'primary sm')}</div>`).join('')}
         ${hist?'':`<details class="abas-form"><summary class="btn outline sm">🔧 Abrir OT correctiva</summary><div class="abas-form-body"><label>Equipo<select data-ot-equipo="${e(c.id)}">${(c.equipos||[]).map(q=>`<option>${e(q)}</option>`).join('')}</select></label><label class="ancho">Descripción<input data-ot-desc="${e(c.id)}" placeholder="Ej. compresor del tanque no enfría" maxlength="160"></label>${h.button('Abrir OT','data-abas="ot_abrir" data-cal="'+e(c.id)+'"','danger sm')}</div></details>`}
       </article>`;}).join('')}</div></section>`;
+}
+
+// Siguiente acción MANUAL de abastecimiento (lo que espera al usuario): verificar una cisterna, aprobar/recibir/pagar una OC
+// propia o de la simulación. Si hay que esperar, indica hasta qué hora adelantar el reloj.
+export function siguienteAbas(abas,ahora){
+  if(!abas||abas.sin_iniciar)return null;
+  const sim=!!abas.simulacion,mas=(iso,m)=>new Date(Date.parse(String(iso).slice(0,19)+'Z')+m*60000).toISOString().slice(0,16);
+  const cs=sim?cisternasAhora(abas,ahora).filter(c=>(abas.sim_ids||[]).includes(c.id)):[];
+  const ocs=ocsAhora(abas,ahora).filter(o=>sim?enSim(abas,o):o.origen==='MANUAL');
+  const acc=[];
+  for(const c of cs){
+    if(c.estado==='EN_CALIDAD'&&c.puede_dictaminar)acc.push({tipo:'foco',id:c.id,t:0,texto:`Verifica la calidad de la cisterna ${c.id} y apruébala.`});
+    else if(c.estado==='EN_CALIDAD')acc.push({tipo:'reloj',hasta:mas(c.llegada,16),t:1,texto:`${c.id}: el análisis de plataforma termina a las ${mas(c.llegada,16).slice(11,16)}.`});
+    else if(['LLENADO','TRANSITO'].includes(c.estado))acc.push({tipo:'reloj',hasta:mas(c.llegada,16),t:2,texto:`${c.id} llega a plataforma a las ${String(c.llegada).slice(11,16)}; luego la verificas.`});}
+  for(const o of ocs){
+    if(o.estado==='PENDIENTE_APROBACION'&&!o.programada)acc.push({tipo:'foco',id:o.id_oc,t:0,texto:`Aprueba la ${o.id_oc}.`});
+    else if(o.estado==='EN_MUELLE')acc.push({tipo:'foco',id:o.id_oc,t:0,abrir:true,texto:`Verifica la cantidad recibida de la ${o.id_oc}.`});
+    else if(o.estado==='ESPERANDO_ADELANTO')acc.push({tipo:'vista',vista:'cxp',id:'CXP-'+o.id_oc,t:1,texto:`Paga el adelanto de la ${o.id_oc}: «Proponer pago por lote» y luego «Aplicar» el lote.`});
+    else if(o.estado==='PENDIENTE_PAGO')acc.push({tipo:'vista',vista:'cxp',id:'CXP-'+o.id_oc,t:1,texto:`Paga la ${o.id_oc}: «Proponer pago por lote» y luego «Aplicar» el lote.`});
+    else if(o.estado==='EN_TRANSITO')acc.push({tipo:'reloj',hasta:mas(o.llegada,2),t:2,texto:`La ${o.id_oc} llega al muelle a las ${String(o.llegada).slice(11,16)}; luego verificas la cantidad.`});
+    else if(['EN_RECEPCION','DESCARGA_ALM','RECIBIDA','RECIBIDA_PARCIAL'].includes(o.estado)&&o.tiempos?.fin_almacenaje)acc.push({tipo:'reloj',hasta:mas(o.tiempos.fin_almacenaje,2),t:3,texto:`La ${o.id_oc} termina de almacenarse a las ${String(o.tiempos.fin_almacenaje).slice(11,16)}.`});}
+  acc.sort((a,b)=>a.t-b.t||String(a.hasta||'').localeCompare(String(b.hasta||'')));
+  if(acc.length)return acc[0];
+  return sim?{tipo:'fin',texto:'✅ Simulación completa: todo verificado y pagado. Puedes crear una OC propia o volver a la operación automática.'}
+    :{tipo:'modal',texto:'Todo el abastecimiento avanza solo. Para probarlo tú mismo, crea una OC propia o pulsa 🧪 Simulación.'};
 }
