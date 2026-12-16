@@ -102,3 +102,5 @@ body.modo-cliente .top-tabs,body.modo-proveedor .top-tabs{visibility:hidden}
 .rc-form{display:flex;flex-wrap:wrap;gap:12px 18px;margin-top:12px;align-items:flex-end}
 .rc-form select{padding:7px 9px;border:1px solid #cbdcf4;border-radius:8px;min-width:220px}
 .rc-pod{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
+.side-sub-link.side-sub-nivel2{padding-left:26px;font-size:12.5px}

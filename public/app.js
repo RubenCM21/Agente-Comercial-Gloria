@@ -3,7 +3,7 @@ import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=2';
 import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL} from './abas-ui.js?v=5';
 import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=4';
-import {vistaFinanzasModulo} from './fin-ui.js?v=3';
+import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=4';
 import {htmlEstadoCuenta,alertaCobranza,semaforoPedido} from './cuenta-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=6';
@@ -257,8 +257,8 @@ async function cargar({silencioso=false,recorridoListo=false}={}){
     if(!d.cliente && d.clientes.length)app.clienteId=d.clientes[0].id_cliente;
     if(!recorridoListo)await cargarRecorrido();
     if(app.view==='ag_orquestador'){await cargarPedidosCEO();await cargarTorre();if(ceo.seleccion&&app.recorrido?.pedido.id_pedido!==ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}}
-    if(['compras','cxp','jefatura_fin','proveedor','proveedores','ag_mantenimiento'].includes(app.view))await cargarCompras();
-    if(app.view==='ag_finanzas')await cargarFinanzas();
+    if(['compras','cxp','finanzas','proveedor','proveedores','ag_mantenimiento'].includes(app.view))await cargarCompras();
+    if(['ag_finanzas','cxc'].includes(app.view))await cargarFinanzas();
     if(['clientes','pedidos','cotizaciones'].includes(app.view))await cargarCuenta();
     cargarPendientes();
     if(app.view==='ag_almacen'&&!d.escenario_pc3)await cargarWMS();
@@ -284,10 +284,12 @@ function setRol(rol){
 }
 async function elegirVista(view){
   if(view==='agentes')view='ag_orquestador';
+  if(view==='jefatura_fin'){app.jefFinTab='topes';view='finanzas';}
   if(!permitida(view))view=vistaInicial();
   app.view=view;render();
   if(['finanzas','jefatura'].includes(view))cargarStaff(view);
-  if(['compras','cxp','jefatura_fin','proveedor','proveedores','ag_mantenimiento'].includes(view))await cargarCompras();
+  if(view==='cxc'){await cargarFinanzas();render();}
+  if(['compras','cxp','finanzas','proveedor','proveedores','ag_mantenimiento'].includes(view))await cargarCompras();
   if(view==='ag_finanzas'){await cargarFinanzas();render();}
   if(['clientes','pedidos','cotizaciones'].includes(view)){await cargarCuenta();render();}
   if(view==='ag_almacen'&&!app.datos?.escenario_pc3){await cargarWMS();render();}
@@ -299,9 +301,9 @@ function menu(){
   aplicarRol();
   // «Agente Comercial» (sublista) comparte vista con «Atención de Clientes»: solo esta se resalta.
   $$('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===app.view&&!(b.classList.contains('side-sub-link')&&app.view==='chat')));
-  const topActual=['finanzas','jefatura','evidencia'].includes(app.view)?app.view:app.view.startsWith('ag_')?'agentes':'chat';
+  const topActual=['finanzas','jefatura','evidencia'].includes(app.view)?app.view:app.view.startsWith('ag_')||['cxp','cxc'].includes(app.view)?'agentes':'chat';
   $$('[data-top]').forEach(b=>b.classList.toggle('selected',b.dataset.top===topActual));
-  $('#subAgentes')?.classList.toggle('abierto',app.view.startsWith('ag_')||$('#subAgentes').classList.contains('abierto'));
+  $('#subAgentes')?.classList.toggle('abierto',app.view.startsWith('ag_')||['cxp','cxc'].includes(app.view)||$('#subAgentes').classList.contains('abierto'));
   const corte=ES_CASO_PC3?app.datos?.escenario_pc3?.fecha_corte:fechaDemo;
   const control=$('#demoDateControl'),entrada=$('#demoDate');if(control&&entrada){control.hidden=ES_CASO_PC3||app.rol!=='personal';entrada.min=fechaDemo||app.datos?.fecha_servidor||fechaReal();entrada.value=fechaDemo||app.datos?.fecha_servidor||fechaReal();}
   // En el caso PC3 la pantalla muestra la fecha SIMULADA (la del caso), no la real, para que todo sea coherente.
@@ -478,7 +480,7 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 document.addEventListener('close',e=>{if(e.target?.tagName==='DIALOG'&&redibujoDiferido)setTimeout(render,50);},true);
 function renderBase(){menu();if(!app.datos)return;avisosChat();queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
   const v=app.view;
-  $('#workspace').innerHTML=(pend.html=barraPendientes())+rutaHtml()+selectorEscenario()+(v==='cxp'?vistaAgenteCxP(app.abas,hUI,{error:comprasError}):v==='jefatura_fin'?vistaJefatura(app.abas,hUI,{error:comprasError}):v==='proveedor'?vistaProveedor(app.abas,hUI,{error:comprasError,proveedor:app.provSel,hoy:ahoraSim().slice(0,10)}):v==='proveedores'?vistaProveedores(app.abas,hUI,{error:comprasError}):v==='compras'?vistaAbas(app.abas,hUI,{ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'||v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
+  $('#workspace').innerHTML=(pend.html=barraPendientes())+rutaHtml()+selectorEscenario()+(v==='cxp'?vistaAgenteCxP(app.abas,hUI,{error:comprasError}):v==='jefatura_fin'?vistaJefatura(app.abas,hUI,{error:comprasError}):v==='proveedor'?vistaProveedor(app.abas,hUI,{error:comprasError,proveedor:app.provSel,hoy:ahoraSim().slice(0,10)}):v==='proveedores'?vistaProveedores(app.abas,hUI,{error:comprasError}):v==='compras'?vistaAbas(app.abas,hUI,{ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'?jefaturaFinView():v==='cxc'?vistaCuentasPorCobrar(app.fin,hUI,{error:fin.error}):v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
   if(v==='ag_finanzas'){const box=$('.fin-chat');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='ag_almacen')montarAlmacen3D();
@@ -501,7 +503,7 @@ setInterval(async()=>{if(app.view!=='chat'||!app.conversacionId||app.busy||docum
     if(Array.isArray(d.mensajes)&&d.mensajes.length>(app.mensajes||[]).length){app.mensajes=d.mensajes;await cargar({silencioso:true});toast('Nueva respuesta en el chat');}}catch{}},5000);
 setInterval(async()=>{if(app.view!=='ag_orquestador'||app.busy||document.hidden||enfocado())return;await cargarTorre();render();},15000);
 setInterval(async()=>{if(app.view!=='ag_finanzas'||app.busy||document.hidden||enfocado())return;try{await cargarFinanzas();if(!enfocado())render();}catch{}},12000);
-setInterval(async()=>{if(!['compras','cxp','jefatura_fin','proveedor','proveedores','ag_mantenimiento'].includes(app.view)||app.busy||document.hidden||enfocado())return;
+setInterval(async()=>{if(!['compras','cxp','finanzas','proveedor','proveedores','ag_mantenimiento'].includes(app.view)||app.busy||document.hidden||enfocado())return;
   try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(!enfocado())render();}catch{}},8000);
 // ---- TMS: mapa en vivo, ruta óptima (Google una vez por guía), telemetría con el reloj simulado ----
 const rutasIntentadas=new Set();
@@ -749,7 +751,10 @@ function produccionView(){return vistaProduccion(app.datos,hUI,fechaOperativa())
 const fechaOperativa=()=>fechaDemo||app.datos?.fecha_servidor||fechaReal();
 // Reloj operativo en vivo: avance de OP y estado de mantenimientos, sin redibujar la vista.
 setInterval(()=>{if(!app.datos)return;if(app.view==='produccion')actualizarProduccion(app.datos,fechaOperativa());else if(app.view==='ag_mantenimiento'&&!app.datos.escenario_pc3)actualizarMantenimiento(fechaOperativa());},1000);
-function staffView(rol){const fin=rol==='finanzas',arr=app.staff[rol];return `${head(fin?'▤':'♙',fin?'Jefatura de Finanzas':'Jefatura Comercial',fin?'Evaluación humana de líneas de crédito.':'Descuentos especiales mayores al 5 % y hasta 12 %, sujetos a margen mínimo.')}
+function jefaturaFinView(){const tab=app.jefFinTab==='topes'?'topes':'creditos';
+  const tabs=`<div class="fin-tabs">${[['creditos','Solicitudes de crédito','Líneas de crédito de clientes'],['topes','Casos y parámetros de pago','Casos escalados de Cuentas por pagar y topes FIN']].map(([k,t,s])=>`<button type="button" class="fin-tab ${tab===k?'activa':''}" data-jf-tab="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>`;
+  return head('⚖','Jefatura de Finanzas','Decisiones de la Jefatura: líneas de crédito, casos escalados de pago y parámetros FIN.')+tabs+(tab==='topes'?vistaJefatura(app.abas,hUI,{error:comprasError,sinCabecera:true}):staffView('finanzas',{sinCabecera:true}));}
+function staffView(rol,opc={}){const fin=rol==='finanzas',arr=app.staff[rol];return `${opc.sinCabecera?'':head(fin?'▤':'♙',fin?'Jefatura de Finanzas':'Jefatura Comercial',fin?'Evaluación humana de líneas de crédito.':'Descuentos especiales mayores al 5 % y hasta 12 %, sujetos a margen mínimo.')}
   <div class="notice">${fin?'Finanzas puede aprobar una línea, ofrecer un monto menor o rechazarla. El cliente debe aceptar antes de que se active el crédito.':'Jefatura puede aprobar el porcentaje, ofrecer uno menor o rechazarlo; el descuento nunca se aplica sin aceptación del cliente.'}</div>
   <div class="toolbar" style="margin-top:13px">${button('Actualizar solicitudes',`data-actualizar-staff="${rol}"`,'secondary')}</div>
   <h2 class="section-title">Solicitudes recibidas</h2>
@@ -849,6 +854,7 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
   if(el.dataset.abasModal){const d=$('#abasModal');if(d){d.innerHTML=el.dataset.abasModal==='bom'?htmlBOM(hUI):htmlNuevaOC(hUI);if(!d.open)d.showModal();}return;}
   if(el.dataset.abasCerrar!==undefined){$('#abasModal')?.close();return;}
   if(el.dataset.abasMsg)return run(()=>accionAbas({accion:'chat_abastecimiento',mensaje:el.dataset.abasMsg}));
+  if(el.dataset.jfTab){app.jefFinTab=el.dataset.jfTab;render();return;}
   if(el.dataset.abas==='prov_sel'){app.provSel=el.dataset.prov;render();return;}
   if(el.dataset.abas){const x=el.dataset.abas,oc=el.dataset.oc,cis=el.dataset.cis,body=
     x==='nueva_oc'?{insumo:$('#abasInsumo')?.value,cantidad:Number($('#abasCantidad')?.value)}:

@@ -35,9 +35,10 @@ export function vistaAgenteCxP(abas,h,ui={}){
 
 // ---------------- Jefatura de Finanzas ----------------
 export function vistaJefatura(abas,h,ui={}){
-  const e=h.esc,head=h.head('⚖','Jefatura de Finanzas · Topes y casos','Decide lo que excede los topes del Agente de Finanzas y fija los topes FIN · persona, no agente');
-  if(!abas||abas.sin_iniciar)return cargando(h,'Jefatura de Finanzas · Topes y casos','',ui);
+  const e=h.esc,head=h.head('⚖','Jefatura de Finanzas','Decide lo que excede los topes del Agente de Finanzas y fija los parámetros de pago · persona, no agente');
+  if(!abas||abas.sin_iniciar)return cargando(h,'Jefatura de Finanzas','',ui);
   const cp=abas.cxp_prov||{casos:[],parametros:[]},hist=abas.historico;
+  const cab=ui.sinCabecera?'':head;
   const abiertos=cp.casos.filter(c=>c.estado==='ABIERTO'),cerrados=cp.casos.filter(c=>c.estado!=='ABIERTO').slice(-6).reverse();
   const NOM={PAGO_ESCALADO:'Pago escalado',FACTURA_INCIDENCIA:'Factura en incidencia'};
   const caso=c=>`<article class="card ef-panel"><h2>${e(c.id)} · ${e(NOM[c.tipo]||c.tipo)} <small>· ${e(c.ref)} · ${S(c.monto_cent)}</small></h2>
@@ -47,7 +48,7 @@ export function vistaJefatura(abas,h,ui={}){
   const par=`<section class="card ef-panel" id="topes-fin"><h2>Topes y tolerancias FIN</h2><p class="ef-muted">Los fija la Jefatura de Finanzas; el agente solo los aplica y la IA nunca los cambia.</p>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Parámetro</th><th>Regla</th><th>Valor</th><th></th></tr></thead><tbody>${cp.parametros.map(p=>`<tr><td><b>${e(p.clave)}</b>${p.ajustado?' ✎':''}<br><small>${e(p.flujo)}</small></td><td><small>${e(p.descripcion)}</small></td>
       <td>${hist?e(p.valor):`<input type="number" step="any" min="0" data-param="${e(p.clave)}" value="${e(p.valor)}" aria-label="${e(p.clave)}">`}</td><td>${hist?'':h.button('Guardar',`data-abas="fijar_parametro" data-clave="${e(p.clave)}"`,'primary sm')}</td></tr>`).join('')}</tbody></table></div></section>`;
-  return head+`<div class="toolbar">${h.button('Volver a Finanzas · CxP','data-view="cxp"','outline')}</div>
+  return cab+`<div class="toolbar">${h.button('Ver Finanzas · Cuentas por pagar','data-view="cxp"','outline')}</div>
     <section class="ef-panel"><h2>Casos por decidir (${abiertos.length})</h2>${abiertos.length?abiertos.map(caso).join(''):'<div class="card empty">Sin casos pendientes: el agente resolvió todo dentro de sus topes.</div>'}</section>${par}
     ${cerrados.length?`<section class="card ef-panel"><h2>Últimas decisiones</h2><ul>${cerrados.map(c=>`<li><b>${e(c.id)}</b> · ${e(NOM[c.tipo]||c.tipo)} · ${e(c.ref)} · ${e(c.decision||c.estado)} por ${e(c.decidido_por||'—')}${c.nota?' · '+e(c.nota):''}</li>`).join('')}</ul></section>`:''}`;
 }
