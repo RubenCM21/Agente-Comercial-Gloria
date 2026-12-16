@@ -42,11 +42,12 @@ export function vistaProduccion(datos,h,fecha){
   let diaPrevio='';
   const filas=ops.map(op=>{
     const c=LINEAS_OP[op.id_producto],d=documentosOP(op,ahora),dia=op.inicio.slice(0,10),pct=Math.round(d.fabricadas/op.cajas*100);
-    const sep=dia!==diaPrevio?`<tr class="pp-sep"><td colspan="9">${diaNombre(dia)} ${dmy(dia)}</td></tr>`:'';diaPrevio=dia;
+    const sep=dia!==diaPrevio?`<tr class="pp-sep"><td colspan="10">${diaNombre(dia)} ${dmy(dia)}</td></tr>`:'';diaPrevio=dia;
     return `${sep}<tr data-op-fila="${esc(op.id_plan)}">
       <td><b>${esc(d.docs[0].codigo||op.referencia_pp_pi)}</b><small class="pp-sub">${esc(op.lote||'')}</small></td>
       <td><span class="pp-dot pp-${c.cod.toLowerCase()}"></span>${esc(c.nombre)}<small class="pp-sub">${esc(op.linea||c.linea)}</small></td>
       <td class="pp-num">${hms(op.inicio)} – ${hms(op.fin)}<small class="pp-sub">${dur(aMin(op.fin)-aMin(op.inicio))}</small></td>
+      <td class="pp-num">${op.disponible_estimado?`${diaNombre(op.disponible_estimado)} ${dmy(op.disponible_estimado)}<small class="pp-sub">desde ${hms(op.disponible_estimado)}</small>`:'—'}</td>
       <td class="pp-num">${op.cajas}</td>
       <td class="pp-num" data-op-fab>${d.fabricadas}</td>
       <td><span class="badge ${claseOP[d.estadoOP]}" data-op-estado>${esc(d.estadoOP)}</span></td>
@@ -57,7 +58,7 @@ export function vistaProduccion(datos,h,fecha){
   return `${h.head('▥','Producción · Órdenes de producción','Programación de las OP, su avance y sus documentos hasta la entrega del lote a almacén.')}
   <div class="card pp-reloj"><div><small>RELOJ OPERATIVO</small><b data-reloj-op>${diaNombre(ahora)} ${dmy(ahora)} · ${String(ahora).slice(11,19)}</b>${avisoSimulada(fecha)}</div><div><small>HORIZONTE</small><b>${HORIZONTE_DIAS} días</b></div><div><small>DOCUMENTOS POR OP</small><b>OP · SEM · RFC · ICO · TRP</b></div></div>
   <div class="pp-kpis">${resumen}</div>
-  <div class="table-wrap pp-tabla"><table class="data-table"><thead><tr><th>OP · Lote</th><th>Producto · Línea</th><th>Horario</th><th>Cajas plan.</th><th>Fabricadas</th><th>Estado OP</th><th>Avance</th><th>Documentos</th><th></th></tr></thead><tbody>${filas||'<tr><td colspan="9">No hay OP programadas.</td></tr>'}</tbody></table></div>
+  <div class="table-wrap pp-tabla"><table class="data-table"><thead><tr><th>OP · Lote</th><th>Producto · Línea</th><th>Horario</th><th>Liberación estimada (Calidad)</th><th>Cajas plan.</th><th>Fabricadas</th><th>Estado OP</th><th>Avance</th><th>Documentos</th><th></th></tr></thead><tbody>${filas||'<tr><td colspan="10">No hay OP programadas.</td></tr>'}</tbody></table></div>
   <div class="pd-leyenda"><span class="pd-chip pend">·</span>Pendiente<span class="pd-chip gen">·</span>Generado<span class="pd-chip act">·</span>En actualización<span class="pd-chip ok">·</span>Completado</div>
   ${sinHorario.length?`<div class="notice warn" style="margin-top:12px">${sinHorario.length} OP sin horario (simulación anterior a la programación detallada). Abre una simulación nueva.</div>`:''}`;
 }
