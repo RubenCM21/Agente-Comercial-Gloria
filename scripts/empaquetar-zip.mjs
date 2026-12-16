@@ -39,13 +39,15 @@ const PATRONES=[
   ['clave de Google',/\bAIza[0-9A-Za-z_-]{35}/],
   ['clave privada',/-----BEGIN [A-Z ]*PRIVATE KEY-----/]
 ];
+// Una base de datos en la propia máquina (p. ej. la de prueba del CI) no es una credencial.
+const LOCAL=/@(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//;
 const archivos=git('ls-files').split('\n').filter(Boolean);
 const hallazgos=[];
 for(const f of archivos){
   if(/(^|\/)\.env(\.|$)/.test(f)&&!/\.example$/.test(f))hallazgos.push(`${f}: archivo de entorno en el repositorio`);
   if(/\.(png|jpe?g|gif|webp|ico|woff2?|zip|pdf)$/i.test(f))continue;
   let texto;try{texto=readFileSync(f,'utf8');}catch{continue;}
-  texto.split('\n').forEach((linea,i)=>{for(const [n,r] of PATRONES)if(r.test(linea))hallazgos.push(`${f}:${i+1}: ${n}`);});
+  texto.split('\n').forEach((linea,i)=>{for(const [n,r] of PATRONES)if(r.test(linea)&&!LOCAL.test(linea))hallazgos.push(`${f}:${i+1}: ${n}`);});
 }
 if(hallazgos.length){
   console.error('Se detuvo: posibles credenciales en el repositorio. Quítalas y vuelve a intentar:\n'+hallazgos.map(x=>'  '+x).join('\n'));
