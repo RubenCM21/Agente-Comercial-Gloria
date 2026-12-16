@@ -548,6 +548,7 @@ async function enviarAlmacen(mensaje){
 // plegar «Más detalle», mover el scroll ni bajar los chats que se están leyendo ----
 let ultimaInteraccion=0,redibujoDiferido=false;
 for(const ev of ['pointerdown','keydown','submit','change'])document.addEventListener(ev,()=>{ultimaInteraccion=Date.now();},true);
+let ultimoEnvio=0;document.addEventListener('submit',()=>{ultimoEnvio=Date.now();},true); // al enviar un mensaje de chat, la página no debe volver arriba
 const claveDet=(d,i)=>d.id||(d.dataset.finDet&&'fin:'+d.dataset.finDet)||'s:'+(d.querySelector('summary')?.textContent||'').trim().slice(0,60)+':'+i;
 function render(){
   const ws=$('#workspace');
@@ -563,7 +564,7 @@ function render(){
   if(!ws||!mismaVista)return;
   ws.querySelectorAll('details').forEach((d,i)=>{const k=claveDet(d,i);if(dets.has(k)&&d.open!==dets.get(k))d.open=dets.get(k);});
   ws.querySelectorAll('.chat-messages').forEach((b,i)=>{const c=chats.get(i);if(c&&!c.abajo&&b.children.length===c.n)b.scrollTop=c.top;});
-  if(auto)window.scrollTo(0,y);
+  if(auto||Date.now()-ultimoEnvio<10000)window.scrollTo(0,y);
 }
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&redibujoDiferido)setTimeout(render,50);});
 document.addEventListener('close',e=>{if(e.target?.tagName==='DIALOG'&&redibujoDiferido)setTimeout(render,50);},true);
