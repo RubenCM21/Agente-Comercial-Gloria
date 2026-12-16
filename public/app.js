@@ -1,9 +1,9 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
-import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=2';
-import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL} from './abas-ui.js?v=5';
-import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=4';
-import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=4';
+import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=4';
+import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL} from './abas-ui.js?v=8';
+import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=7';
+import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=6';
 import {htmlEstadoCuenta,alertaCobranza,semaforoPedido} from './cuenta-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=7';
@@ -547,7 +547,7 @@ function renderBase(){menu();if(!app.datos)return;avisosChat();queueMicrotask(()
 async function accionAbas(body){
   const d=await api('/api/recorrido',{method:'POST',body});app.abas=d.abas;$('#abasModal')?.close();
   if(app.view==='ag_finanzas')await cargarFinanzas();
-  if(body.accion==='chat_abastecimiento')render();else{toast(d.resultado.mensaje);render();}
+  if(body.accion==='chat_abastecimiento')render();else{toast(d.resultado.mensaje);if(d.resultado?.ir_cxp)return elegirVista('cxp');render();}
 }
 const enfocado=()=>document.activeElement?.matches?.('textarea,input,select');
 setInterval(()=>{if(app.view!=='compras'||!app.abas)return;moverVehiculos(app.abas,ahoraSim());
@@ -915,6 +915,7 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
   if(el.dataset.abasCerrar!==undefined){$('#abasModal')?.close();return;}
   if(el.dataset.abasMsg)return run(()=>accionAbas({accion:'chat_abastecimiento',mensaje:el.dataset.abasMsg}));
   if(el.dataset.jfTab){app.jefFinTab=el.dataset.jfTab;render();return;}
+  if(el.dataset.abasHasta)return run(async()=>{await cambiarHora('hasta:'+el.dataset.abasHasta);await cargarCompras();});
   if(el.dataset.abas==='prov_sel'){app.provSel=el.dataset.prov;render();return;}
   if(el.dataset.abas){const x=el.dataset.abas,oc=el.dataset.oc,cis=el.dataset.cis,body=
     x==='nueva_oc'?{insumo:($('#abasInsumo')?.value||'').split('|')[0],id_proveedor:($('#abasInsumo')?.value||'').split('|')[1],cantidad:Number($('#abasCantidad')?.value)}:

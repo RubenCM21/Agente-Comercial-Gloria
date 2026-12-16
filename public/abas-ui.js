@@ -1,7 +1,7 @@
 import {chipsHtml} from './chat-sugerencias.js?v=3';
 // Vista de Abastecimiento (MRP + acopio + compras) y Finanzas → CxP. Diseño: cabecera con silos y cobertura,
 // mapa de acopio (55 %) + tarjetas de cisternas y OC (45 %), «Más detalle» y chat de abastecimiento.
-import {INSUMOS,ENVASES,BOM_ABAS,CALS_HUACHIPA,FASES_CIS,FASES_OC,PLANTA_HUACHIPA,MIN_CALIDAD,MIN_DESCARGA,totalCent,estadoCisterna,estadoOC} from './abas-modelo.js?v=3';
+import {INSUMOS,ENVASES,BOM_ABAS,CALS_HUACHIPA,FASES_CIS,FASES_OC,PLANTA_HUACHIPA,MIN_CALIDAD,MIN_DESCARGA,totalCent,estadoCisterna,estadoOC} from './abas-modelo.js?v=5';
 
 const S=c=>'S/ '+(Number(c||0)/100).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fmt=n=>Number(n||0).toLocaleString('es-PE');
@@ -44,20 +44,20 @@ function cabecera(abas,h){
       <div class="abas-barra"><i style="width:${Math.min(100,100*s.stock/max)}%"></i><b style="left:${Math.min(100,100*i.reorden/max)}%" title="Punto de reorden ${fmt(i.reorden)}"></b></div>
       <p><span class="sem"></span>${e(etiqueta)}</p></article>`;};
   return `<section class="abas-cabecera">${silos}${ENVASES.map(tarjeta).join('')}</section>
-    <div class="abas-toolbar"><span class="ef-muted">Recepción de proveedores hoy: <b>${e(abas.recepcion?.texto||'')}</b> · ${abas.recepcion?.abierto?'🟢 muelle abierto':'🔴 muelle cerrado'} · Cisternas de leche 24/7</span>${h.button('Ver fórmulas BOM','data-abas-modal="bom"','outline sm')}${h.button('+ Nueva OC manual','data-abas-modal="oc"','primary sm')}</div>`;
+    <div class="abas-toolbar"><span class="ef-muted">Recepción de proveedores hoy: <b>${e(abas.recepcion?.texto||'')}</b> · ${abas.recepcion?.abierto?'🟢 muelle abierto':'🔴 muelle cerrado'} · Cisternas de leche 24/7</span>${h.button('Ver fórmulas BOM','data-abas-modal="bom"','outline sm')}${h.button('+ Nueva OC propia','data-abas-modal="oc"','outline sm')}${abas.simulacion?h.button('↩ Volver a la operación automática','data-abas="simulacion_fin"','outline sm'):h.button('🧪 Simulación','data-abas="simulacion"','primary sm')}</div>`;
 }
 const docs=(lista,h)=>lista?.length?`<div class="abas-docs"><small>📄 Ver documentos:</small>${lista.map(d=>`<button type="button" class="abas-doc-btn" data-abas-doc="${h.esc(d.codigo)}">${h.esc(d.codigo)}</button>`).join('')}</div>`:'';
 const barraFases=(fases,fase)=>`<div class="abas-fases">${fases.map(([,t],i)=>`<span class="${i<fase?'done':''} ${i===fase?'actual':''}">${i+1}. ${t}</span>`).join('')}</div>`;
 // ---------- bloque A: cisternas ----------
 export function htmlCisternas(abas,ahora,h){
-  const e=h.esc,todas=cisternasAhora(abas,ahora);
+  const e=h.esc,sim=!!abas.simulacion,todas=cisternasAhora(abas,ahora).filter(c=>sim?c.origen==='SIMULACION':c.origen!=='SIMULACION');
   const activas=todas.filter(c=>!['RECIBIDA','RECHAZADA','PROGRAMADA'].includes(c.estado)),ultimas=todas.filter(c=>c.estado==='RECIBIDA').slice(-1),prox=todas.filter(c=>c.estado==='PROGRAMADA').slice(0,1);
   const cs=[...activas,...ultimas,...prox];
   if(!cs.length)return '<p class="ef-muted">Sin cisternas en curso.</p>';
   const listas=activas.filter(c=>c.estado==='EN_CALIDAD'&&c.puede_dictaminar).length;
-  return (listas>1?`<div class="abas-acc">${h.button(`✅ Aprobar las ${listas} cisternas listas (Ing. Raúl)`,'data-abas="aprobar_cisternas"','primary sm')}</div>`:'')+cs.map(c=>{
+  return cs.map(c=>{
     const pct=c.fase<0?0:Math.round((Math.min(4,c.fase)+(c.fase<4?c.pct_fase/100:0))*25),t=c.tiempos||{};
-    const acc=c.estado==='EN_CALIDAD'?(c.puede_dictaminar?`<div class="abas-acc">${h.button('✅ Aprobar calidad (Ing. Raúl)','data-abas="dictamen" data-aprobar="1" data-cis="'+e(c.id)+'"','primary sm')}<input data-motivo-cis="${e(c.id)}" placeholder="Motivo: acidez, antibióticos…" maxlength="120">${h.button('❌ Rechazar cisterna','data-abas="dictamen" data-cis="'+e(c.id)+'"','danger sm')}</div>`:'<p class="ef-muted">Toma de muestra y análisis en curso (15 min).</p>'):'';
+    const acc=c.estado==='EN_CALIDAD'?(!sim?'<p class="ef-muted">Calidad la verifica automáticamente (operación diaria).</p>':c.puede_dictaminar?`<div class="abas-acc">${h.button('✅ Verificar y aprobar (Ing. Raúl)','data-abas="dictamen" data-aprobar="1" data-cis="'+e(c.id)+'"','primary sm')}<input data-motivo-cis="${e(c.id)}" placeholder="Motivo: acidez, antibióticos…" maxlength="120">${h.button('❌ Rechazar cisterna','data-abas="dictamen" data-cis="'+e(c.id)+'"','danger sm')}</div>`:'<p class="ef-muted">Toma de muestra y análisis en curso (15 min).</p>'):'';
     const an=c.analisis&&c.fase>=2?`<p class="ef-muted">Muestra: ${c.analisis.temperatura_c.toFixed(1)} °C · acidez ${c.analisis.acidez_d.toFixed(1)} °D · densidad ${c.analisis.densidad.toFixed(3)} · alcohol ${e(c.analisis.alcohol)} · antibióticos ${e(c.analisis.antibioticos)}</p>`:'';
     return `<article class="abas-card ${c.estado==='EN_CALIDAD'?'destacada':''}"><div class="abas-card-head"><b>🚛 ${e(c.id)}</b><span>${e(c.cal.nombre)} → Planta Huachipa · placa ${e(c.placa)}</span>${h.badge(c.texto,c.estado==='RECHAZADA'||c.estado==='SUSPENDIDA'?'error':c.estado==='RECIBIDA'?'success':c.estado==='EN_CALIDAD'?'warn':'info')}</div>
       <div class="abas-datos"><span><small>Litros</small>${fmt(c.litros)} L</span><span><small>Temperatura</small>${String((c.temp||3.8).toFixed(1)).replace('.',',')} °C</span><span><small>Sale del CAL</small>${fh(t.salida_cal)}</span><span><small>En ruta</small>${fmtMin(t.ruta_min)}</span><span><small>Llega a plataforma</small>${fh(t.llegada_muelle)}</span></div>
@@ -65,20 +65,25 @@ export function htmlCisternas(abas,ahora,h){
 }
 // ---------- bloque B: órdenes de compra ----------
 function tarjetasOC(abas,ahora,h){
-  const e=h.esc,todas=ocsAhora(abas,ahora);
+  const e=h.esc,sim=!!abas.simulacion,todas=ocsAhora(abas,ahora).filter(o=>sim?['SIMULACION','MANUAL'].includes(o.origen):o.origen!=='SIMULACION');
   const orden=o=>({EN_MUELLE:0,RECIBIDA:1,RECIBIDA_PARCIAL:1,PENDIENTE_APROBACION:o.programada?5:2,ESPERANDO_ACEPTACION:3,ESPERANDO_ADELANTO:3,EN_RECEPCION:3,DESCARGA_ALM:3,EN_TRANSITO:4}[o.estado]??9);
-  const ocs=todas.filter(o=>!['PAGADA','RECHAZADA','PENDIENTE_PAGO'].includes(o.estado)).sort((a,b)=>orden(a)-orden(b)||String(a.llegada||a.aprobada_sim||'').localeCompare(String(b.llegada||b.aprobada_sim||''))).slice(0,8);
-  if(!ocs.length)return '<p class="ef-muted">Sin órdenes de compra abiertas.</p>';
+  const mia=o=>['SIMULACION','MANUAL'].includes(o.origen);
+  const ocs=todas.filter(o=>!['PAGADA','RECHAZADA'].includes(o.estado)&&(o.estado!=='PENDIENTE_PAGO'||mia(o))).sort((a,b)=>orden(a)-orden(b)||String(a.llegada||a.aprobada_sim||'').localeCompare(String(b.llegada||b.aprobada_sim||''))).slice(0,8);
+  if(!ocs.length)return `<p class="ef-muted">${sim?'Sin órdenes por verificar.':'Sin órdenes de compra abiertas.'}</p>`;
   return ocs.map(o=>{const i=delOC(o),[t,c]=ESTADO_OC[o.estado]||[o.estado,'neutral'],tt=o.tiempos||{};let acc='';
-    if(o.estado==='PENDIENTE_APROBACION'&&!o.programada)acc=h.button('Aprobar (Valeria)','data-abas="aprobar_oc" data-oc="'+e(o.id_oc)+'"','primary sm')+h.button('Rechazar','data-abas="rechazar_oc" data-oc="'+e(o.id_oc)+'"','outline sm');
-    else if(o.estado==='EN_MUELLE')acc=`<details class="abas-form"><summary class="btn primary sm">📦 Registrar recepción y verificación</summary><div class="abas-form-body"><small>Héctor Ramírez (ALM-MP) e Ing. Raúl Medina (calidad)</small>
+    if(!mia(o))acc='';
+    else if(o.estado==='PENDIENTE_APROBACION'&&!o.programada)acc=h.button('Aprobar (Valeria)','data-abas="aprobar_oc" data-oc="'+e(o.id_oc)+'"','primary sm')+h.button('Rechazar','data-abas="rechazar_oc" data-oc="'+e(o.id_oc)+'"','outline sm');
+    else if(o.estado==='EN_MUELLE')acc=`<details class="abas-form"><summary class="btn primary sm">📦 Verificar cantidad recibida</summary><div class="abas-form-body"><small>Héctor Ramírez (ALM-MP) e Ing. Raúl Medina (calidad)</small>
       <label>Unidades conformes<input type="number" data-conf="${e(o.id_oc)}" value="${o.cantidad}" min="0" max="${o.cantidad}"></label><label>Dañadas / faltantes<input type="number" data-dan="${e(o.id_oc)}" value="0" min="0"></label>
       <label class="ancho">Observación<input data-inc="${e(o.id_oc)}" placeholder="Ej. 200 cajas aplastadas en el pallet 3" maxlength="200"></label>
       <p class="ef-muted">Verificación 45 min + descarga 30 min; luego lo conforme suma al stock. Si hay dañadas/faltantes se emite NC-PROV-${e(o.id_oc)}.</p>${h.button('Confirmar recepción','data-abas="recibir_oc" data-oc="'+e(o.id_oc)+'"','primary sm')}</div></details>`;
     else if(['RECIBIDA','RECIBIDA_PARCIAL'].includes(o.estado))acc=`<div class="abas-factura"><span>${o.factura?`Factura ${e(o.factura)} del proveedor aprobada en el cotejo.`:`Esperando la factura del proveedor (cotejo a 3 vías: ${fmt(o.conformes)} conformes × S/ ${i.precio.toFixed(2)} + 18 % IGV = <b>${S(o.neto_cent)}</b>)`}</span></div>`;
     else if(o.estado==='ESPERANDO_ADELANTO')acc=h.button('Pagar adelanto en Finanzas','data-view="cxp"','outline sm');
+    else if(o.estado==='EN_TRANSITO')acc=h.button(`⏩ Adelantar hasta la llegada (${String(o.llegada).slice(11,16)})`,`data-abas-hasta="${e(new Date(Date.parse(String(o.llegada).slice(0,19)+'Z')+120000).toISOString().slice(0,16))}"`,'outline sm');
+    else if(o.estado==='ESPERANDO_ACEPTACION')acc='<span class="ef-muted">El proveedor la está aceptando…</span>';
+    else if(o.estado==='PENDIENTE_PAGO')acc=h.button('💳 Pagar en Finanzas → Cuentas por pagar','data-view="cxp"','primary sm');
     const tiempos=tt.salida_origen?`<div class="abas-datos"><span><small>Sale de</small>${e(o.origen_prov?.lugar||'')} ${fh(tt.salida_origen)}</span><span><small>En ruta</small>${fmtMin(tt.ruta_min)}</span><span><small>Llega a muelle</small>${fh(tt.llegada_muelle)}</span><span><small>Verificación</small>${tt.inspeccion_min} min</span><span><small>Descarga</small>${tt.descarga_min} min</span></div>`:'';
-    const pct=o.estado==='EN_TRANSITO'||o.estado==='EN_RECEPCION'||o.estado==='DESCARGA_ALM'?`<div class="wms-mini grande"><i style="width:${o.pct}%"></i></div><small>${o.pct} % · ${e(o.texto)}</small>`:`<small>${e(o.texto)} · ${o.origen==='PROGRAMA'?'entrega diaria programada':o.origen==='MRP'?'propuesta MRP':'OC manual'} · ${S(o.total_cent)}</small>`;
+    const pct=o.estado==='EN_TRANSITO'||o.estado==='EN_RECEPCION'||o.estado==='DESCARGA_ALM'?`<div class="wms-mini grande"><i style="width:${o.pct}%"></i></div><small>${o.pct} % · ${e(o.texto)}</small>`:`<small>${e(o.texto)} · ${o.origen==='PROGRAMA'?'entrega diaria programada':o.origen==='MRP'?'propuesta MRP':o.origen==='SIMULACION'?'stock bajo · simulación':'OC propia'} · ${S(o.total_cent)}</small>`;
     return `<article class="abas-card ${['EN_MUELLE','RECIBIDA','RECIBIDA_PARCIAL'].includes(o.estado)?'destacada':''}"><div class="abas-card-head"><b>📦 ${e(o.id_oc)}</b><span>${e(i.corto)} · ${fmt(o.cantidad)} ${i.unidad} · ${e(i.proveedor)}</span>${h.badge(t,c)}</div>
       ${tiempos}${barraFases(FASES_OC,Math.min(3,o.fase))}${pct}${acc?`<div class="abas-acc">${acc}</div>`:''}${docs(o.documentos,h)}</article>`;}).join('');
 }
@@ -157,9 +162,10 @@ export function vistaAbas(abas,h,ui={}){
   const hist=abas.historico?`<div class="wms-historico" style="margin-bottom:12px"><b>Modo histórico · ${fh(ui.ahora)}</b> Se ocultan cisternas, OC, recepciones, reclamos, facturas y pagos posteriores. Vuelve al presente simulado (control de fecha/hora en Almacén) para operar.</div>`:'';
   const chat=`<section class="card ef-panel ef-wms-chat"><h2>Chat SIE · Abastecimiento</h2><p class="ef-muted">Valeria Soto (compras) · Héctor Ramírez (ALM-MP) · Ing. Raúl Medina (calidad de MP)</p><div class="chat-messages">${[{rol:'agente',texto:'Hola. Pregúntame «¿Cómo va el abastecimiento?», «Ver fórmulas», «Aprobar OC-2026-001», «Consolidar compras», «Aprobar cisterna CIS-001», «Recibir OC-2026-001: 9500 conformes, 500 dañadas» o «¿Cómo va la factura de OC-2026-001?».'},...(abas.chat||[])].map(m=>`<div class="chat-row ${m.rol==='usuario'?'client':''}">${m.rol==='usuario'?'':'<div class="avatar">A</div>'}<div class="bubble">${e(m.texto)}</div></div>`).join('')}</div>
     ${abas.pendiente_chat?`<div class="notice warn chat-pend"><b>Esperando tu confirmación:</b> ${abas.pendiente_chat.length} acción(es) propuesta(s) en el chat.</div>`:''}${chipsHtml(abas.sugerencias||['¿Cómo va el abastecimiento?','Ver fórmulas'],'data-abas-msg',h,{destino:'#abasChatForm textarea'})}<form class="composer" id="abasChatForm"><textarea name="mensaje" required maxlength="500" aria-label="Mensaje de abastecimiento" placeholder="Ej. Aprobar cisterna CIS-001"></textarea><button type="submit" aria-label="Enviar">➤</button></form></section>`;
-  return head+hist+cabecera(abas,h)+`<div class="abas-grid"><section class="card tms-mapa-card"><div class="tms-incidentes"><small>MAPA EN VIVO · 🚛 CISTERNAS (azul) · 🚚 PROVEEDORES (naranja) · PROGRAMAR CISTERNA EXTRA</small>${CALS_HUACHIPA.map(c=>h.button(`${c.id} · ${c.km} km`,`data-abas="programar" data-cal="${c.id}"`,'outline sm')).join('')}</div><div id="abasMapaHost" class="tms-mapa-host"></div></section>
-    <div class="abas-col"><section class="card ef-panel"><h2>A · Cisternas de leche cruda <small>(24/7 · 4 llegadas diarias)</small></h2><div id="abasCisternas">${htmlCisternas(abas,ui.ahora,h)}</div></section><section class="card ef-panel"><h2>B · Órdenes de compra de insumos <small>(L-V 07–18 · sáb 07–13)</small></h2><div id="abasOCs">${tarjetasOC(abas,ui.ahora,h)}</div></section></div></div>
-    ${calendario(abas,h)}${htmlKardex(abas,h)}${detalle(abas,ui.ahora,h,ui.detalle)}${chat}<dialog class="wms-modal" id="abasModal"></dialog>`;
+  const banner=abas.simulacion?`<div class="flujo-ahora card abas-sim"><b>🧪 Modo simulación</b><span>4 cisternas de leche en etapas distintas y 2 órdenes de compra de los insumos más bajos. Verifica la cisterna que espera en plataforma y la cantidad de cada OC: el inventario sube al instante y la cuenta por pagar pasa a Finanzas.</span></div>`:`<div class="flujo-ahora card abas-sim"><b>⚙️ Operación automática</b><span>Las cisternas llegan 4 veces al día, Calidad las aprueba y las OC de insumos se emiten, reciben y pagan solas; Producción consume todo el día. Pulsa <b>🧪 Simulación</b> para probar el proceso tú mismo, o crea una <b>OC propia</b>.</span></div>`;
+  return head+hist+banner+cabecera(abas,h)+`<div class="abas-grid"><section class="card tms-mapa-card"><div class="tms-incidentes"><small>MAPA EN VIVO · 🚛 CISTERNAS DE LECHE (azul) · 🚚 PROVEEDORES DE INSUMOS (naranja)</small></div><div id="abasMapaHost" class="tms-mapa-host"></div></section>
+    <div class="abas-col"><section class="card ef-panel"><h2>A · Cisternas de leche cruda <small>${abas.simulacion?'(simulación)':'(automático · 4 llegadas diarias)'}</small></h2><div id="abasCisternas">${htmlCisternas(abas,ui.ahora,h)}</div></section><section class="card ef-panel"><h2>B · Órdenes de compra de insumos <small>${abas.simulacion?'(simulación y OC propias)':'(automáticas y propias)'}</small></h2><div id="abasOCs">${tarjetasOC(abas,ui.ahora,h)}</div></section></div></div>
+    <details class="card wms-detalle-pedido"><summary>Más detalle · calendario de llegadas, kardex valorizado y evidencia</summary>${calendario(abas,h)}${htmlKardex(abas,h)}${detalle(abas,ui.ahora,h,ui.detalle)}</details>${chat}<dialog class="wms-modal" id="abasModal"></dialog>`;
 }
 // Mantenimiento → red nacional de centros de acopio: equipos críticos, OT preventivas/correctivas y bloqueo de despachos.
 export function htmlRedCAL(abas,h){

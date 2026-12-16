@@ -2,7 +2,7 @@
 //  · Agente de Finanzas (Finanzas · CxP): cotejo a 3 vías ya hecho, propone y aplica lotes de pago dentro de sus topes.
 //  · Jefatura de Finanzas: decide los casos escalados y fija los topes FIN. El agente no puede aprobar sus propias excepciones.
 //  · Portal del proveedor: sus datos, catálogo, órdenes (con el estado real de Abastecimiento), facturas y pagos.
-import {INSUMOS} from './abas-modelo.js?v=3';
+import {INSUMOS} from './abas-modelo.js?v=5';
 const S=c=>'S/ '+(Number(c||0)/100).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const fh=iso=>iso?`${String(iso).slice(8,10)}/${String(iso).slice(5,7)} ${String(iso).slice(11,16)}`:'—';
 const CONDICIONES=['Contado','Crédito 15 días','Crédito 30 días','Crédito 60 días','Contado / adelanto 50 %'];

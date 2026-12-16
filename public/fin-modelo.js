@@ -1,7 +1,7 @@
 // Motor financiero (Finanzas Operativas y Gerenciales). Funciones puras: las usan el servidor (P&L de la empresa)
 // y el navegador (radiografía del pedido). Montos en soles; los precios de venta y costos son sin IGV.
 // Separación NIIF / PCGE: COSTOS de producción (inventariables → Costo de Ventas) vs. GASTOS operativos (OPEX).
-import {INSUMOS,BOM_ABAS,CONSUMO_PLANTA_L_H} from './abas-modelo.js?v=3';
+import {INSUMOS,BOM_ABAS,CONSUMO_PLANTA_L_H} from './abas-modelo.js?v=5';
 import {mantenimientos} from './produccion-plan.js?v=6';
 import {costoRuta,FLOTA_TMS,DIESEL_GALON,COSTO_HORA_TRIPULACION} from './tms-modelo.js?v=2';
 
