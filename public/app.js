@@ -1,8 +1,8 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=6';
-import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL,siguienteAbas} from './abas-ui.js?v=15';
-import {montarMapaAbas,moverVehiculos,modoMapa} from './abas-mapa.js?v=15';
+import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL,siguienteAbas} from './abas-ui.js?v=16';
+import {montarMapaAbas,moverVehiculos,modoMapa} from './abas-mapa.js?v=16';
 import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=6';
 import {htmlEstadoCuenta,alertaCobranza,semaforoPedido} from './cuenta-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
@@ -348,6 +348,7 @@ function setRol(rol){
 }
 async function elegirVista(view){
   if(view==='agentes')view='ag_orquestador';
+  if(view==='compras_ins'){app.abasTab='insumos';view='compras';}
   if(view==='jefatura_fin'){app.jefFinTab='topes';view='finanzas';}
   if(!permitida(view))view=vistaInicial();
   if(app.view!==view)window.scrollTo(0,0);
@@ -566,7 +567,7 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 document.addEventListener('close',e=>{if(e.target?.tagName==='DIALOG'&&redibujoDiferido)setTimeout(render,50);},true);
 function renderBase(){menu();pintarReloj();if(!app.datos)return;avisosChat();queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
   const v=app.view;
-  pintarPendientes();$('#workspace').innerHTML=selectorEscenario()+(v==='cxp'?vistaAgenteCxP(app.abas,hUI,{error:comprasError}):v==='jefatura_fin'?vistaJefatura(app.abas,hUI,{error:comprasError}):v==='proveedor'?vistaProveedor(app.abas,hUI,{error:comprasError,proveedor:app.provSel,hoy:ahoraSim().slice(0,10)}):v==='proveedores'?vistaProveedores(app.abas,hUI,{error:comprasError}):v==='compras'||v==='compras_ins'?vistaAbas(app.abas,hUI,{tab:v==='compras_ins'?'insumos':'leche',ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'?jefaturaFinView():v==='cxc'?vistaCuentasPorCobrar(app.fin,hUI,{error:fin.error}):v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
+  pintarPendientes();$('#workspace').innerHTML=selectorEscenario()+(v==='cxp'?vistaAgenteCxP(app.abas,hUI,{error:comprasError}):v==='jefatura_fin'?vistaJefatura(app.abas,hUI,{error:comprasError}):v==='proveedor'?vistaProveedor(app.abas,hUI,{error:comprasError,proveedor:app.provSel,hoy:ahoraSim().slice(0,10)}):v==='proveedores'?vistaProveedores(app.abas,hUI,{error:comprasError}):v==='compras'||v==='compras_ins'?vistaAbas(app.abas,hUI,{tab:app.abasTab||'leche',ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'?jefaturaFinView():v==='cxc'?vistaCuentasPorCobrar(app.fin,hUI,{error:fin.error}):v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
   if(v==='ag_finanzas'){const box=$('.fin-chat');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='ag_almacen')montarAlmacen3D();
@@ -574,7 +575,7 @@ function renderBase(){menu();pintarReloj();if(!app.datos)return;avisosChat();que
   if(v==='ag_transporte'&&$('#tmsRutaMapa')&&app.datos?.maps_key)previsualizarRuta();
   const d3=$('#despacho3dHost');if(d3)montarDespacho3D(d3,d3.dataset.modo,datosDespacho());
   if(v==='ag_transporte')rutasPlanAuto();
-  if((v==='compras'||v==='compras_ins')&&$('#abasMapaHost')){modoMapa(v==='compras_ins'?'insumos':'leche');montarMapaAbas($('#abasMapaHost'),app.datos?.maps_key).then(ok=>{if(ok&&app.abas)moverVehiculos(app.abas,ahoraSim());});}
+  if((v==='compras'||v==='compras_ins')&&$('#abasMapaHost')){modoMapa(app.abasTab||'leche');montarMapaAbas($('#abasMapaHost'),app.datos?.maps_key).then(ok=>{if(ok&&app.abas)moverVehiculos(app.abas,ahoraSim());});}
 }
 async function accionAbas(body){
   const d=await api('/api/recorrido',{method:'POST',body});app.abas=d.abas;app.abasFoco=null;$('#abasModal')?.close();
@@ -920,6 +921,7 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
   const ev=e.target.closest('[data-etapa-ver]');if(ev){etapaVer=ev.dataset.etapaVer;render();return;}
   const tb=e.target.closest('[data-torre-bit],[data-torre-ir]');if(tb){if(tb.dataset.torreBit){torreUi.bit=tb.dataset.torreBit;render();return;}let f=null;try{f=JSON.parse(tb.dataset.torreFoco||'null');}catch{}return irYUbicar(tb.dataset.torreIr,f);}
   if(e.target.closest('[data-siguiente]'))return run(siguienteAccion);
+  const at=e.target.closest('[data-abas-tab]');if(at){app.abasTab=at.dataset.abasTab;render();return;}
   const rl=e.target.closest('[data-reloj]');if(rl){const v=rl.dataset.reloj;if(v==='ir'){const x=$('#rbFecha')?.value;if(!x)return toast('Elige fecha y hora.',true);return run(()=>cambiarHora('hasta:'+x));}return run(()=>cambiarHora(v));}
   const rvl=e.target.closest('[data-reloj-vel]');if(rvl){setVelocidad(Number(rvl.dataset.relojVel));pintarReloj();toast(`Velocidad del reloj: x${velocidad()}`);return;}
   const oi=e.target.closest('[data-orq-ir]');if(oi){app.entregaSel=Number(oi.dataset.orqEntrega)||null;if(oi.dataset.orqIr==='ag_finanzas')fin.tab='pedido';return run(()=>elegirVista(oi.dataset.orqIr));}
@@ -955,9 +957,9 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
   if(el.dataset.abasCerrar!==undefined){$('#abasModal')?.close();return;}
   if(el.dataset.abasMsg)return run(()=>accionAbas({accion:'chat_abastecimiento',mensaje:el.dataset.abasMsg}));
   if(el.dataset.jfTab){app.jefFinTab=el.dataset.jfTab;render();return;}
-  if(el.dataset.abasSig!==undefined)return run(async()=>{const tabA=app.view==='compras_ins'?'insumos':'leche';let x=siguienteAbas(app.abas,ahoraSim(),tabA);
+  if(el.dataset.abasSig!==undefined)return run(async()=>{const tabA=app.abasTab||'leche';let x=siguienteAbas(app.abas,ahoraSim(),tabA);
     if(x?.tipo==='reloj'){await cambiarHora('hasta:'+x.hasta);await cargarCompras();x=siguienteAbas(app.abas,ahoraSim(),tabA)||x;}
-    if(x?.vista&&['compras','compras_ins'].includes(x.vista)&&x.vista!==app.view&&x.tipo==='foco')await elegirVista(x.vista);
+    if(x?.vista&&['compras','compras_ins'].includes(x.vista)&&x.tipo==='foco'){const tb=x.vista==='compras_ins'?'insumos':'leche';if(tb!==app.abasTab||app.view!=='compras'){app.abasTab=tb;await elegirVista('compras');}}
     if(!x)return;toast(x.texto);
     if(x.tipo==='vista'){await elegirVista(x.vista);const c=x.id&&document.getElementById('cxp-'+x.id);if(c){c.classList.add('abas-foco');c.scrollIntoView({behavior:'smooth',block:'center'});}return;}
     if(x.tipo==='foco'){app.abasFoco=app.abas.foco=x.id;render();const c=document.getElementById('abas-'+x.id);if(x.abrir)c?.querySelector('details.abas-form')?.setAttribute('open','');c?.scrollIntoView({behavior:'smooth',block:'center'});}});

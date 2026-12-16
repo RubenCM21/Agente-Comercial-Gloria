@@ -161,8 +161,7 @@ export function htmlKardex(abas,h){
 }
 export function vistaAbas(abas,h,ui={}){
   const e=h.esc,tab=ui.tab==='insumos'?'insumos':'leche';
-  const head=tab==='insumos'?h.head('📦','Abastecimiento · Insumos','Envases y aditivos de proveedores externos: orden de compra, recepción, reclamos y pago (con Finanzas)')
-    :h.head('🥛','Abastecimiento · Leche','Cisternas desde los centros de acopio (CAL) hasta los silos de Planta Huachipa');
+  const head=h.head('▤','Abastecimiento','Leche cruda de los centros de acopio y otros insumos de proveedores externos · Planta Huachipa');
   if(ui.error)return head+`<div class="notice error">${e(ui.error)}</div>`;
   if(!abas||abas.sin_iniciar)return head+'<div class="loader"><div class="spin"></div><p>Cargando abastecimiento…</p></div>';
   const hist=abas.historico?`<div class="wms-historico" style="margin-bottom:12px"><b>Modo histórico · ${fh(ui.ahora)}</b> Se ocultan cisternas, OC, recepciones, reclamos, facturas y pagos posteriores. Vuelve al presente simulado (control de fecha/hora en Almacén) para operar.</div>`:'';
@@ -175,7 +174,8 @@ export function vistaAbas(abas,h,ui={}){
     :`<section class="card ef-panel"><h2>Cisternas de leche cruda <small>${abas.simulacion?'(simulación)':'(automático)'}</small></h2><div id="abasCisternas">${htmlCisternas(abas,ui.ahora,h)}</div></section>`;
   const mas=tab==='insumos'?`<details class="card wms-detalle-pedido"><summary>Más detalle · kardex valorizado, calendario y evidencia</summary>${htmlKardex(abas,h)}${calendario(abas,h)}${detalle(abas,ui.ahora,h,ui.detalle)}</details>`
     :`<details class="card wms-detalle-pedido"><summary>Más detalle · calendario de llegadas y evidencia</summary>${calendario(abas,h)}</details>`;
-  return head+hist+banner+cabecera(abas,h,tab)+`<div class="abas-grid">${mapa}<div class="abas-col">${lista}</div></div>${mas}${chat}<dialog class="wms-modal" id="abasModal"></dialog>`;
+  const secciones=`<div class="abas-secciones"><button type="button" class="${tab==='leche'?'sel':''}" data-abas-tab="leche"><b>🥛 Leche cruda</b><small>Centros de acopio → silos de planta</small></button><button type="button" class="${tab==='insumos'?'sel':''}" data-abas-tab="insumos"><b>📦 Otros insumos</b><small>Envases y aditivos de proveedores externos</small></button></div>`;
+  return head+hist+secciones+banner+cabecera(abas,h,tab)+`<div class="abas-grid">${mapa}<div class="abas-col">${lista}</div></div>${mas}${chat}<dialog class="wms-modal" id="abasModal"></dialog>`;
 }
 // Mantenimiento → red nacional de centros de acopio: equipos críticos, OT preventivas/correctivas y bloqueo de despachos.
 export function htmlRedCAL(abas,h){
