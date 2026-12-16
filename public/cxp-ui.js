@@ -16,6 +16,12 @@ export function vistaAgenteCxP(abas,h,ui={}){
   if(!abas||abas.sin_iniciar)return cargando(h,'Finanzas · Cuentas por pagar','Agente de Finanzas',ui);
   const cx=abas.cxp||[],cp=abas.cxp_prov||{lotes:[],casos:[],facturas:[]},hist=abas.historico;
   const saldo=cx.reduce((s,x)=>s+x.saldo_cent,0);
+  // Orden y agilidad: arriba solo las cuentas de lo que hiciste tú (simulación u OC propias); las automáticas, resumidas aparte.
+  const propia=new Set([...(abas.ocs||[]).filter(o=>['MANUAL','SIMULACION'].includes(o.origen)).map(o=>o.id_oc),...(abas.cisternas||[]).filter(c=>c.origen==='SIMULACION').map(c=>c.id)]);
+  const mias=cx.filter(x=>propia.has(x.ref)&&(x.saldo_cent>0||ui.verPagadas)),autos=cx.filter(x=>!propia.has(x.ref)&&x.saldo_cent>0);
+  const comprometidas=(abas.ocs||[]).filter(o=>['MANUAL','SIMULACION'].includes(o.origen)&&!cx.some(x=>x.ref===o.id_oc)&&!['RECHAZADA'].includes(o.estado));
+  const resumenAuto=autos.length?`<details class="card wms-detalle-pedido"><summary>Cuentas automáticas de la operación diaria · ${autos.length} · ${S(autos.reduce((t,x)=>t+x.saldo_cent,0))} (se pagan solas al vencer)</summary><div class="table-wrap"><table class="data-table"><thead><tr><th>Cuenta</th><th>Proveedor</th><th>Vence</th><th class="num">Saldo</th></tr></thead><tbody>${autos.map(x=>`<tr><td>${e(x.id)}</td><td>${e(x.proveedor)}</td><td>${e(x.vencimiento||'—')}</td><td class="num">${S(x.saldo_cent)}</td></tr>`).join('')}</tbody></table></div></details>`:'';
+  const resumenComp=comprometidas.length?`<section class="card ef-panel"><h2>OC emitidas · por pagar al recibir y facturar</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>OC</th><th>Proveedor</th><th>Estado</th><th class="num">Monto</th></tr></thead><tbody>${comprometidas.map(o=>`<tr><td><b>${e(o.id_oc)}</b></td><td>${e(o.proveedor||'')}</td><td>${e(o.texto||o.estado||'')}</td><td class="num">${S(o.total_cent||0)}</td></tr>`).join('')}</tbody></table></div></section>`:'';
   const abiertos=new Set(cp.casos.filter(c=>c.tipo==='PAGO_ESCALADO'&&c.estado==='ABIERTO').map(c=>c.ref));
   const lim=(cp.parametros.find(p=>p.clave==='lote_pago_max')||{}).valor;
   const propuestos=cp.lotes.filter(l=>l.estado==='PROPUESTO');
@@ -27,10 +33,10 @@ export function vistaAgenteCxP(abas,h,ui={}){
     <div class="card ef-kpi"><small>Esperan a la Jefatura</small><strong>${abiertos.size}</strong></div></div>
     <p class="ef-muted">La factura la emite el <b>proveedor</b> y el cotejo a 3 vías (orden · recepción · factura) decide si nace la cuenta. El pago no se registra libremente: el agente propone un lote, lo aplica si cabe en sus topes y la caja alcanza, y escala el resto.</p>
     ${propuestos.length||cp.lotes.length?`<section class="card ef-panel"><h2>Lotes de pago</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Lote</th><th>Propuesto</th><th class="num">Total</th><th>Cuentas</th><th></th></tr></thead><tbody>${lotes}</tbody></table></div></section>`:''}`+
-    (cx.length?cx.map(x=>`<section class="card ef-panel" id="cxp-${e(x.id)}"><h2>${e(x.id)} · ${e(x.proveedor)}</h2><p>${e(x.concepto)}</p>
+    resumenComp+(mias.length?mias.map(x=>`<section class="card ef-panel" id="cxp-${e(x.id)}"><h2>${e(x.id)} · ${e(x.proveedor)}</h2><p>${e(x.concepto)}</p>
       <div class="abas-cxp"><div><small>Condición</small><b>${e(x.condicion)}</b></div><div><small>Vence</small><b>${e(x.vencimiento||'—')}</b></div><div><small>Monto original</small><b>${S(x.original_cent)}</b></div><div><small>Descuento nota de reclamo</small><b>${x.descuento_cent?'− '+S(x.descuento_cent):'—'}</b></div><div><small>Abonos</small><b>${S(x.pagado_cent)}</b></div><div><small>Saldo pendiente</small><b>${S(x.saldo_cent)}</b></div></div>
       ${x.factura?`<p class="ef-muted">Factura del proveedor ${e(x.factura)} · cotejo conforme</p>`:''}${(x.abonos||[]).map(a=>`<p class="ef-muted">${fh(a.fecha)} · ${e(a.referencia)} · ${S(a.monto_cent)} · ${e(a.actor||'')}</p>`).join('')}
-      ${x.saldo_cent>0?(abiertos.has(x.id)?`<div class="notice warn">⚖️ Escalado a la Jefatura de Finanzas: el pago espera su decisión.</div>`:hist?'':`<div class="abas-acc">${h.button('Proponer pago por lote',`data-abas="proponer_lote" data-cxp="${e(x.id)}"`,'primary sm')}</div>`):h.badge(x.estado==='ADELANTO_PAGADO'?'Adelanto pagado':'Pagada','success')}</section>`).join(''):'<div class="card empty">Aún no hay cuentas por pagar: nacen cuando el proveedor factura una OC recibida y el cotejo cuadra.</div>');
+      ${x.saldo_cent>0?(abiertos.has(x.id)?`<div class="notice warn">⚖️ Escalado a la Jefatura de Finanzas: el pago espera su decisión.</div>`:hist?'':`<div class="abas-acc">${h.button('Proponer pago por lote',`data-abas="proponer_lote" data-cxp="${e(x.id)}"`,'primary sm')}</div>`):h.badge(x.estado==='ADELANTO_PAGADO'?'Adelanto pagado':'Pagada','success')}</section>`).join(''):'<div class="card empty">Sin cuentas pendientes de tus OC o de la simulación.</div>')+resumenAuto;
 }
 
 // ---------------- Jefatura de Finanzas ----------------

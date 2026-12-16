@@ -31,7 +31,7 @@ export function htmlNuevaOC(h,abas){
   <p class="ef-muted">Queda como propuesta y requiere la aprobación de Compras para emitirse.</p>${h.button('Crear propuesta de OC','data-abas="nueva_oc"','primary')}`;
 }
 // ---------- cabecera: 6 tarjetas de inventario en vivo ----------
-function cabecera(abas,h){
+function cabecera(abas,h,tab='leche'){
   const e=h.esc,inv=abas.inventario,cob=abas.cobertura,lec=inv['INS-LECHE'],L=INSUMOS['INS-LECHE'];
   const pctLeche=Math.round(100*lec.stock/L.capacidad);
   const silos=`<article class="abas-inv abas-inv-leche ${lec.bajo?'alerta':''}"><header><b>🥛 ${e(L.nombre)}</b><small>Silos MP-01 · MP-03 · MP-05 · MP-07</small></header>
@@ -44,8 +44,8 @@ function cabecera(abas,h){
       <div class="abas-inv-num"><strong>${fmt(s.stock)}</strong><span>${i.unidad}${s.asignado?` · ${fmt(s.asignado)} a pie de máquina`:''}</span></div>
       <div class="abas-barra"><i style="width:${Math.min(100,100*s.stock/max)}%"></i><b style="left:${Math.min(100,100*i.reorden/max)}%" title="Punto de reorden ${fmt(i.reorden)}"></b></div>
       <p><span class="sem"></span>${e(etiqueta)}</p></article>`;};
-  return `<section class="abas-cabecera">${silos}${ENVASES.map(tarjeta).join('')}</section>
-    <div class="abas-toolbar"><span class="ef-muted">Recepción de proveedores hoy: <b>${e(abas.recepcion?.texto||'')}</b> · ${abas.recepcion?.abierto?'🟢 muelle abierto':'🔴 muelle cerrado'} · Cisternas de leche 24/7</span>${h.button('Ver fórmulas BOM','data-abas-modal="bom"','outline sm')}${h.button('+ Nueva OC propia','data-abas-modal="oc"','outline sm')}${h.button('⏭ Siguiente acción de abastecimiento','data-abas-sig','primary sm')}${abas.simulacion?h.button('↩ Volver a la operación automática','data-abas="simulacion_fin"','outline sm'):h.button('🧪 Simulación','data-abas="simulacion"','outline sm')}</div>`;
+  const barra=`<div class="abas-toolbar">${tab==='insumos'?`<span class="ef-muted">Recepción de proveedores: <b>${e(abas.recepcion?.texto||'')}</b> · ${abas.recepcion?.abierto?'🟢 muelle abierto':'🔴 muelle cerrado'}</span>${h.button('Ver fórmulas BOM','data-abas-modal="bom"','outline sm')}${h.button('+ Nueva OC','data-abas-modal="oc"','outline sm')}`:`<span class="ef-muted">Cisternas de leche cruda 24/7 · 4 llegadas diarias desde los CAL</span>`}${h.button('⏭ Siguiente acción de abastecimiento','data-abas-sig','primary sm')}${abas.simulacion?h.button('↩ Volver a la operación automática','data-abas="simulacion_fin"','outline sm'):h.button('🧪 Simulación','data-abas="simulacion"','outline sm')}</div>`;
+  return (tab==='insumos'?`<section class="abas-cabecera abas-cab-ins">${ENVASES.map(tarjeta).join('')}</section>`:`<section class="abas-cabecera abas-cab-leche">${silos}</section>`)+barra;
 }
 const docs=(lista,h)=>lista?.length?`<div class="abas-docs"><small>📄 Ver documentos:</small>${lista.map(d=>`<button type="button" class="abas-doc-btn" data-abas-doc="${h.esc(d.codigo)}">${h.esc(d.codigo)}</button>`).join('')}</div>`:'';
 const barraFases=(fases,fase)=>`<div class="abas-fases">${fases.map(([,t],i)=>`<span class="${i<fase?'done':''} ${i===fase?'actual':''}">${i+1}. ${t}</span>`).join('')}</div>`;
@@ -58,7 +58,10 @@ export function htmlCisternas(abas,ahora,h){
   const listas=activas.filter(c=>c.estado==='EN_CALIDAD'&&c.puede_dictaminar).length;
   return cs.map(c=>{
     const pct=c.fase<0?0:Math.round((Math.min(4,c.fase)+(c.fase<4?c.pct_fase/100:0))*25),t=c.tiempos||{};
-    const acc=c.estado==='EN_CALIDAD'?(!sim?'<p class="ef-muted">Calidad la verifica automáticamente (operación diaria).</p>':c.puede_dictaminar?`<div class="abas-acc">${h.button('✅ Verificar y aprobar (Ing. Raúl)','data-abas="dictamen" data-aprobar="1" data-cis="'+e(c.id)+'"','primary sm')}<input data-motivo-cis="${e(c.id)}" placeholder="Motivo: acidez, antibióticos…" maxlength="120">${h.button('❌ Rechazar cisterna','data-abas="dictamen" data-cis="'+e(c.id)+'"','danger sm')}</div>`:'<p class="ef-muted">Toma de muestra y análisis en curso (15 min).</p>'):'';
+    const acc=c.estado==='DESCARGANDO'&&sim?`<div class="abas-acc"><span class="abas-llenado">🥛 Llenando silos: ${fmt(c.litros_descargados||0)} de ${fmt(c.litros)} L</span>${h.button(`⏩ Adelantar al fin del llenado (${String(t.fin_descarga||'').slice(11,16)})`,`data-abas-hasta="${e(new Date(Date.parse(String(t.fin_descarga).slice(0,19)+'Z')+60000).toISOString().slice(0,16))}"`,'outline sm')}</div>`
+      :c.estado==='RECIBIDA'&&sim&&!c.cerrada_sim?`<div class="abas-acc">${h.button('✅ Cerrar recepción conforme','data-abas="cerrar_cisterna" data-cis="'+e(c.id)+'"','primary sm')}</div>`
+      :c.estado==='RECIBIDA'&&sim?'<p class="ef-muted">✅ Recepción cerrada · liquidación en Finanzas.</p>'
+      :c.estado==='EN_CALIDAD'?(!sim?'<p class="ef-muted">Calidad la verifica automáticamente (operación diaria).</p>':c.puede_dictaminar?`<div class="abas-acc"><label>Litros medidos<input type="number" data-litros-cis="${e(c.id)}" value="${c.litros}" min="1" max="${c.litros}" style="width:110px"></label>${h.button('✅ Calidad y cantidad conformes','data-abas="dictamen" data-aprobar="1" data-cis="'+e(c.id)+'"','primary sm')}<input data-motivo-cis="${e(c.id)}" placeholder="Motivo: acidez, antibióticos…" maxlength="120">${h.button('❌ Rechazar cisterna','data-abas="dictamen" data-cis="'+e(c.id)+'"','danger sm')}</div>`:'<p class="ef-muted">Toma de muestra y análisis en curso (15 min).</p>'):'';
     const an=c.analisis&&c.fase>=2?`<p class="ef-muted">Muestra: ${c.analisis.temperatura_c.toFixed(1)} °C · acidez ${c.analisis.acidez_d.toFixed(1)} °D · densidad ${c.analisis.densidad.toFixed(3)} · alcohol ${e(c.analisis.alcohol)} · antibióticos ${e(c.analisis.antibioticos)}</p>`:'';
     return `<article id="abas-${e(c.id)}" class="abas-card ${c.estado==='EN_CALIDAD'?'destacada':''} ${abas.foco===c.id?'abas-foco':''}"><div class="abas-card-head"><b>🚛 ${e(c.id)}</b><span>${e(c.cal.nombre)} → Planta Huachipa · placa ${e(c.placa)}</span>${h.badge(c.texto,c.estado==='RECHAZADA'||c.estado==='SUSPENDIDA'?'error':c.estado==='RECIBIDA'?'success':c.estado==='EN_CALIDAD'?'warn':'info')}</div>
       <div class="abas-datos"><span><small>Litros</small>${fmt(c.litros)} L</span><span><small>Temperatura</small>${String((c.temp||3.8).toFixed(1)).replace('.',',')} °C</span><span><small>Sale del CAL</small>${fh(t.salida_cal)}</span><span><small>En ruta</small>${fmtMin(t.ruta_min)}</span><span><small>Llega a plataforma</small>${fh(t.llegada_muelle)}</span></div>
@@ -79,10 +82,10 @@ function tarjetasOC(abas,ahora,h){
       <label class="ancho">Observación<input data-inc="${e(o.id_oc)}" placeholder="Ej. 200 cajas aplastadas en el pallet 3" maxlength="200"></label>
       <p class="ef-muted">Verificación 45 min + descarga 30 min; luego lo conforme suma al stock. Si hay dañadas/faltantes se emite NC-PROV-${e(o.id_oc)}.</p>${h.button('Confirmar recepción','data-abas="recibir_oc" data-oc="'+e(o.id_oc)+'"','primary sm')}</div></details>`;
     else if(['RECIBIDA','RECIBIDA_PARCIAL'].includes(o.estado))acc=`<div class="abas-factura"><span>${o.factura?`Factura ${e(o.factura)} del proveedor aprobada en el cotejo.`:`Esperando la factura del proveedor (cotejo a 3 vías: ${fmt(o.conformes)} conformes × S/ ${i.precio.toFixed(2)} + 18 % IGV = <b>${S(o.neto_cent)}</b>)`}</span></div>`;
-    else if(o.estado==='ESPERANDO_ADELANTO')acc=h.button('Pagar adelanto en Finanzas','data-view="cxp"','outline sm');
+    else if(o.estado==='ESPERANDO_ADELANTO')acc=h.button('💳 Pagar adelanto y confirmar (contado)','data-abas="pagar_contado" data-oc="'+e(o.id_oc)+'"','primary sm');
     else if(o.estado==='EN_TRANSITO')acc=h.button(`⏩ Adelantar hasta la llegada (${String(o.llegada).slice(11,16)})`,`data-abas-hasta="${e(new Date(Date.parse(String(o.llegada).slice(0,19)+'Z')+120000).toISOString().slice(0,16))}"`,'outline sm');
     else if(o.estado==='ESPERANDO_ACEPTACION')acc='<span class="ef-muted">El proveedor la está aceptando…</span>';
-    else if(o.estado==='PENDIENTE_PAGO')acc=h.button('💳 Pagar en Finanzas → Cuentas por pagar','data-view="cxp"','primary sm');
+    else if(o.estado==='PENDIENTE_PAGO')acc=(i.dias>0?`<span class="ef-muted">Crédito · vence ${e(o.vencimiento||'')}: queda pendiente en Finanzas.</span>${h.button('Ver en Finanzas →','data-view="cxp"','outline sm')}`:h.button('💳 Pagar y confirmar (contado)','data-abas="pagar_contado" data-oc="'+e(o.id_oc)+'"','primary sm'));
     const tiempos=tt.salida_origen?`<div class="abas-datos"><span><small>Sale de</small>${e(o.origen_prov?.lugar||'')} ${fh(tt.salida_origen)}</span><span><small>En ruta</small>${fmtMin(tt.ruta_min)}</span><span><small>Llega a muelle</small>${fh(tt.llegada_muelle)}</span><span><small>Verificación</small>${tt.inspeccion_min} min</span><span><small>Descarga</small>${tt.descarga_min} min</span></div>`:'';
     const pct=o.estado==='EN_TRANSITO'||o.estado==='EN_RECEPCION'||o.estado==='DESCARGA_ALM'?`<div class="wms-mini grande"><i style="width:${o.pct}%"></i></div><small>${o.pct} % · ${e(o.texto)}</small>`:`<small>${e(o.texto)} · ${o.origen==='PROGRAMA'?'entrega diaria programada':o.origen==='MRP'?'propuesta MRP':o.origen==='SIMULACION'?'stock bajo · simulación':'OC propia'} · ${S(o.total_cent)}</small>`;
     return `<article id="abas-${e(o.id_oc)}" class="abas-card ${['EN_MUELLE','RECIBIDA','RECIBIDA_PARCIAL'].includes(o.estado)?'destacada':''} ${abas.foco===o.id_oc?'abas-foco':''}"><div class="abas-card-head"><b>📦 ${e(o.id_oc)}</b><span>${e(i.corto)} · ${fmt(o.cantidad)} ${i.unidad} · ${e(i.proveedor)}</span>${h.badge(t,c)}</div>
@@ -157,16 +160,22 @@ export function htmlKardex(abas,h){
   return `<section class="card ef-panel"><h2>Kardex valorizado de insumos <small>(ALM-MP · envases y aditivos)</small></h2><p class="ef-muted">Valor total en almacén: <b>${s2(total)}</b> (sin IGV). Las entradas entran al precio de la OC (el del proveedor elegido) y las salidas a producción salen al costo promedio ponderado. La leche se controla por litros en los silos.</p>${bloques}</section>`;
 }
 export function vistaAbas(abas,h,ui={}){
-  const e=h.esc,head=h.head('▤','Abastecimiento · MRP, acopio y compras','Leche cruda desde los CAL, insumos de envase y aditivos · Planta Huachipa');
+  const e=h.esc,tab=ui.tab==='insumos'?'insumos':'leche';
+  const head=tab==='insumos'?h.head('📦','Abastecimiento · Insumos','Envases y aditivos de proveedores externos: orden de compra, recepción, reclamos y pago (con Finanzas)')
+    :h.head('🥛','Abastecimiento · Leche','Cisternas desde los centros de acopio (CAL) hasta los silos de Planta Huachipa');
   if(ui.error)return head+`<div class="notice error">${e(ui.error)}</div>`;
   if(!abas||abas.sin_iniciar)return head+'<div class="loader"><div class="spin"></div><p>Cargando abastecimiento…</p></div>';
   const hist=abas.historico?`<div class="wms-historico" style="margin-bottom:12px"><b>Modo histórico · ${fh(ui.ahora)}</b> Se ocultan cisternas, OC, recepciones, reclamos, facturas y pagos posteriores. Vuelve al presente simulado (control de fecha/hora en Almacén) para operar.</div>`:'';
   const chat=`<section class="card ef-panel ef-wms-chat"><h2>Chat SIE · Abastecimiento</h2><p class="ef-muted">Valeria Soto (compras) · Héctor Ramírez (ALM-MP) · Ing. Raúl Medina (calidad de MP)</p><div class="chat-messages">${[{rol:'agente',texto:'Hola. Pregúntame «¿Cómo va el abastecimiento?», «Ver fórmulas», «Aprobar OC-2026-001», «Consolidar compras», «Aprobar cisterna CIS-001», «Recibir OC-2026-001: 9500 conformes, 500 dañadas» o «¿Cómo va la factura de OC-2026-001?».'},...(abas.chat||[])].map(m=>`<div class="chat-row ${m.rol==='usuario'?'client':''}">${m.rol==='usuario'?'':'<div class="avatar">A</div>'}<div class="bubble">${e(m.texto)}</div></div>`).join('')}</div>
     ${abas.pendiente_chat?`<div class="notice warn chat-pend"><b>Esperando tu confirmación:</b> ${abas.pendiente_chat.length} acción(es) propuesta(s) en el chat.</div>`:''}${chipsHtml(abas.sugerencias||['¿Cómo va el abastecimiento?','Ver fórmulas'],'data-abas-msg',h,{destino:'#abasChatForm textarea'})}<form class="composer" id="abasChatForm"><textarea name="mensaje" required maxlength="500" aria-label="Mensaje de abastecimiento" placeholder="Ej. Aprobar cisterna CIS-001"></textarea><button type="submit" aria-label="Enviar">➤</button></form></section>`;
-  const banner=abas.simulacion?`<div class="flujo-ahora card abas-sim"><b>🧪 Modo simulación</b><span>4 cisternas de leche en etapas distintas y 2 órdenes de compra de los insumos más bajos. Verifica la cisterna que espera en plataforma y la cantidad de cada OC: el inventario sube al instante y la cuenta por pagar pasa a Finanzas.</span></div>`:`<div class="flujo-ahora card abas-sim"><b>⚙️ Operación automática</b><span>Las cisternas llegan 4 veces al día, Calidad las aprueba y las OC de insumos se emiten, reciben y pagan solas; Producción consume todo el día. Pulsa <b>🧪 Simulación</b> para probar el proceso tú mismo, o crea una <b>OC propia</b>.</span></div>`;
-  return head+hist+banner+cabecera(abas,h)+`<div class="abas-grid"><section class="card tms-mapa-card"><div class="tms-incidentes"><small>MAPA EN VIVO · 🚛 CISTERNAS DE LECHE (azul) · 🚚 PROVEEDORES DE INSUMOS (naranja)</small></div><div id="abasMapaHost" class="tms-mapa-host"></div></section>
-    <div class="abas-col"><section class="card ef-panel"><h2>A · Cisternas de leche cruda <small>${abas.simulacion?'(simulación)':'(automático · 4 llegadas diarias)'}</small></h2><div id="abasCisternas">${htmlCisternas(abas,ui.ahora,h)}</div></section><section class="card ef-panel"><h2>B · Órdenes de compra de insumos <small>${abas.simulacion?'(simulación y OC propias)':'(automáticas y propias)'}</small></h2><div id="abasOCs">${tarjetasOC(abas,ui.ahora,h)}</div></section></div></div>
-    <details class="card wms-detalle-pedido"><summary>Más detalle · calendario de llegadas, kardex valorizado y evidencia</summary>${calendario(abas,h)}${htmlKardex(abas,h)}${detalle(abas,ui.ahora,h,ui.detalle)}</details>${chat}<dialog class="wms-modal" id="abasModal"></dialog>`;
+  const banner=abas.simulacion?`<div class="flujo-ahora card abas-sim"><b>🧪 Modo simulación</b><span>${tab==='insumos'?'2 órdenes de compra de los insumos más bajos esperan que verifiques la cantidad. Luego se registra la factura, la cuenta por pagar y, si es al contado, el pago.':'4 cisternas en etapas distintas. Verifica calidad y cantidad en plataforma, mira cómo se llenan los silos y cierra la recepción.'} Usa ⏭ Siguiente acción para avanzar.</span></div>`
+    :`<div class="flujo-ahora card abas-sim"><b>⚙️ Operación automática</b><span>${tab==='insumos'?'Las OC automáticas se emiten, reciben y pagan solas. Puedes generar tu propia OC con «+ Nueva OC».':'Las cisternas llegan solas, Calidad las aprueba y se descargan a los silos; Producción consume todo el día.'} Pulsa <b>🧪 Simulación</b> para probar el proceso tú mismo.</span></div>`;
+  const mapa=`<section class="card tms-mapa-card"><div class="tms-incidentes"><small>${tab==='insumos'?'📍 UBICACIÓN DE LOS PROVEEDORES DE INSUMOS':'🚛 CISTERNAS DE LECHE EN VIVO · CAL → PLANTA HUACHIPA'}</small></div><div id="abasMapaHost" class="tms-mapa-host"></div></section>`;
+  const lista=tab==='insumos'?`<section class="card ef-panel"><h2>Órdenes de compra <small>${abas.simulacion?'(simulación y propias)':'(automáticas y propias)'}</small></h2><div id="abasOCs">${tarjetasOC(abas,ui.ahora,h)}</div></section>`
+    :`<section class="card ef-panel"><h2>Cisternas de leche cruda <small>${abas.simulacion?'(simulación)':'(automático)'}</small></h2><div id="abasCisternas">${htmlCisternas(abas,ui.ahora,h)}</div></section>`;
+  const mas=tab==='insumos'?`<details class="card wms-detalle-pedido"><summary>Más detalle · kardex valorizado, calendario y evidencia</summary>${htmlKardex(abas,h)}${calendario(abas,h)}${detalle(abas,ui.ahora,h,ui.detalle)}</details>`
+    :`<details class="card wms-detalle-pedido"><summary>Más detalle · calendario de llegadas y evidencia</summary>${calendario(abas,h)}</details>`;
+  return head+hist+banner+cabecera(abas,h,tab)+`<div class="abas-grid">${mapa}<div class="abas-col">${lista}</div></div>${mas}${chat}<dialog class="wms-modal" id="abasModal"></dialog>`;
 }
 // Mantenimiento → red nacional de centros de acopio: equipos críticos, OT preventivas/correctivas y bloqueo de despachos.
 export function htmlRedCAL(abas,h){
@@ -187,7 +196,7 @@ export function htmlRedCAL(abas,h){
 
 // Siguiente acción MANUAL de abastecimiento (lo que espera al usuario): verificar una cisterna, aprobar/recibir/pagar una OC
 // propia o de la simulación. Si hay que esperar, indica hasta qué hora adelantar el reloj.
-export function siguienteAbas(abas,ahora){
+export function siguienteAbas(abas,ahora,tab='leche'){
   if(!abas||abas.sin_iniciar)return null;
   const sim=!!abas.simulacion,mas=(iso,m)=>new Date(Date.parse(String(iso).slice(0,19)+'Z')+m*60000).toISOString().slice(0,16);
   const cs=sim?cisternasAhora(abas,ahora).filter(c=>(abas.sim_ids||[]).includes(c.id)):[];
@@ -195,17 +204,22 @@ export function siguienteAbas(abas,ahora){
   const acc=[];
   for(const c of cs){
     if(c.estado==='EN_CALIDAD'&&c.puede_dictaminar)acc.push({tipo:'foco',id:c.id,t:0,texto:`Verifica la calidad de la cisterna ${c.id} y apruébala.`});
+    else if(c.estado==='DESCARGANDO'&&c.tiempos?.fin_descarga)acc.push({tipo:'reloj',hasta:mas(c.tiempos.fin_descarga,1),t:1,texto:`${c.id}: los silos terminan de llenarse a las ${String(c.tiempos.fin_descarga).slice(11,16)}.`});
+    else if(c.estado==='RECIBIDA'&&!c.cerrada_sim)acc.push({tipo:'foco',id:c.id,t:0,texto:`${c.id} ya llenó los silos: cierra la recepción conforme.`});
     else if(c.estado==='EN_CALIDAD')acc.push({tipo:'reloj',hasta:mas(c.llegada,16),t:1,texto:`${c.id}: el análisis de plataforma termina a las ${mas(c.llegada,16).slice(11,16)}.`});
     else if(['LLENADO','TRANSITO'].includes(c.estado))acc.push({tipo:'reloj',hasta:mas(c.llegada,16),t:2,texto:`${c.id} llega a plataforma a las ${String(c.llegada).slice(11,16)}; luego la verificas.`});}
+  const accCis=acc.length;
   for(const o of ocs){
     if(o.estado==='PENDIENTE_APROBACION'&&!o.programada)acc.push({tipo:'foco',id:o.id_oc,t:0,texto:`Aprueba la ${o.id_oc}.`});
     else if(o.estado==='EN_MUELLE')acc.push({tipo:'foco',id:o.id_oc,t:0,abrir:true,texto:`Verifica la cantidad recibida de la ${o.id_oc}.`});
-    else if(o.estado==='ESPERANDO_ADELANTO')acc.push({tipo:'vista',vista:'cxp',id:'CXP-'+o.id_oc,t:1,texto:`Paga el adelanto de la ${o.id_oc}: «Proponer pago por lote» y luego «Aplicar» el lote.`});
-    else if(o.estado==='PENDIENTE_PAGO')acc.push({tipo:'vista',vista:'cxp',id:'CXP-'+o.id_oc,t:1,texto:`Paga la ${o.id_oc}: «Proponer pago por lote» y luego «Aplicar» el lote.`});
+    else if(o.estado==='ESPERANDO_ADELANTO')acc.push({tipo:'foco',id:o.id_oc,t:0,texto:`Paga y confirma el adelanto (contado) de la ${o.id_oc}.`});
+    else if(o.estado==='PENDIENTE_PAGO'&&!(INSUMOS[o.insumo]?.dias>0))acc.push({tipo:'foco',id:o.id_oc,t:0,texto:`Paga y confirma la ${o.id_oc} (contado).`});
     else if(o.estado==='EN_TRANSITO')acc.push({tipo:'reloj',hasta:mas(o.llegada,2),t:2,texto:`La ${o.id_oc} llega al muelle a las ${String(o.llegada).slice(11,16)}; luego verificas la cantidad.`});
     else if(['EN_RECEPCION','DESCARGA_ALM','RECIBIDA','RECIBIDA_PARCIAL'].includes(o.estado)&&o.tiempos?.fin_almacenaje)acc.push({tipo:'reloj',hasta:mas(o.tiempos.fin_almacenaje,2),t:3,texto:`La ${o.id_oc} termina de almacenarse a las ${String(o.tiempos.fin_almacenaje).slice(11,16)}.`});}
-  acc.sort((a,b)=>a.t-b.t||String(a.hasta||'').localeCompare(String(b.hasta||'')));
+  const nc=cs.length;acc.forEach((x,i)=>{x.vista=x.vista||(i<accCis?'compras':'compras_ins');});
+  const pref=tab==='insumos'?'compras_ins':'compras';
+  acc.sort((a,b)=>((a.vista!==pref)-(b.vista!==pref))||a.t-b.t||String(a.hasta||'').localeCompare(String(b.hasta||'')));
   if(acc.length)return acc[0];
-  return sim?{tipo:'fin',texto:'✅ Simulación completa: todo verificado y pagado. Puedes crear una OC propia o volver a la operación automática.'}
+  return sim?{tipo:'fin',texto:'✅ Simulación completa: todo verificado y registrado. Lo que es a crédito queda pendiente en Finanzas hasta su vencimiento. Puedes crear una OC o volver a la operación automática.'}
     :{tipo:'modal',texto:'Todo el abastecimiento avanza solo. Para probarlo tú mismo, crea una OC propia o pulsa 🧪 Simulación.'};
 }
