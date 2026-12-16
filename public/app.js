@@ -205,12 +205,12 @@ async function accionOrquestador(m){
 async function consultarCEO(texto){
   if(app.rol!=='personal')return;
   const m=String(texto||'').trim();if(!m)return;
-  ceo.mensajes.push({rol:'usuario',texto:m});render();
-  if(await accionOrquestador(m))return render();
+  /* Al enviar, la vista se redibuja entera: se conserva la posición de la página y el chat baja al último mensaje. */ const redibujar=()=>{const y=window.scrollY;render();if(app.view!=='ag_orquestador')return;window.scrollTo(0,y);const b=$('.orq-chat .chat-messages');if(b)b.scrollTop=b.scrollHeight;}; ceo.mensajes.push({rol:'usuario',texto:m});redibujar();
+  if(await accionOrquestador(m))return redibujar();
   try{const d=await api('/api/recorrido',{method:'POST',body:{accion:'chat_orquestador',mensaje:m,id_pedido:ceo.seleccion||undefined}});const r=d.resultado;
     ceo.mensajes.push({rol:'agente',texto:r.mensaje,area:r.area,id_pedido:r.id_pedido||ceo.seleccion||'',fuente:r.fuente,motor:r.motor});}
   catch(e){const rec=app.recorrido;ceo.mensajes.push(rec&&ceo.seleccion?{rol:'agente',texto:responderCEO(m,rec,app.datos.productos),area:areaCEO(m,rec),id_pedido:ceo.seleccion}:{rol:'agente',texto:'No pude consultar: '+e.message});}
-  render();
+  redibujar();
 }
 // ---- Torre de Control: pulso global + datos operativos del pedido seleccionado (solo lectura) ----
 const torreUi={bit:'todas'};
