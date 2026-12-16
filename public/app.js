@@ -22,7 +22,8 @@ import {montar3D,actualizar3D,vistaCamara,enfocarLote,guia3D} from './almacen-wm
 import {htmlProgramacion,programa,estadoEtapas,alertaTiempo,MSG as MSG_GUIA,nombreProd,faltaTxt,entregas as entregasDe} from './almacen-guia.js?v=3';
 import {fase as faseDe,FASES,guiaActual} from './flujo-pedido.js?v=2';
 import {vistaAlmacenFlujo,vistaTMSFlujo} from './flujo-ui.js?v=3';
-import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=1';
+import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=2';
+import {conFicha} from './agente-ficha.js?v=1';
 import {montarDespacho3D,actualizarDespacho3D,montarInterior3D} from './despacho3d.js?v=1';
 import {VELOCIDADES_SIM} from './reloj-sim.js?v=2';
 import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha,setAhora,moverMinutos,horaReal,irAFrontera,enHistorico,fronteraIso,minimoPermitido} from './reloj-sim.js?v=2';
@@ -231,9 +232,10 @@ async function previsualizarRuta(){const x=app.recorrido?.tms_plan;if(!x?.rutas)
   if(!await montarMapa($('#tmsRutaMapa'),app.datos.maps_key))return;
   await dibujarGuia({id:'prev-'+r.id,transporte:{ruta:{id:r.id,pts:r.pts,poli:r.poli,km:r.km},paradas:r.paradas.map(p=>({...p,cliente:p.propio?(app.recorrido.cliente?.razon_social||p.cliente):p.cliente}))}});}
 function faseActual(){try{return app.recorrido&&pedidoActual()?faseDe(app.recorrido,ahoraSim(),{wms:app.wms}):null;}catch(e){console.error(e);return null;}}
-function recorridoView(v){
+function recorridoView(v){return conFicha(v,recorridoViewBase(v),hUI);}
+function recorridoViewBase(v){
   const n=nombresProducto(app.datos.productos),t=TITULOS_REC[v];
-  if(v==='ag_orquestador')return vistaOrquestador2(ceo.seleccion&&app.recorrido?.pedido?.id_pedido===ceo.seleccion?app.recorrido:null,hUI,{ahora:ahoraSim(),wms:app.wms,ceo,items:(pend.datos?.items||[]).filter(i=>!i.id_pedido||i.id_pedido===ceo.seleccion),bit:app.orqBit});
+  if(v==='ag_orquestador')return vistaOrquestador2(ceo.seleccion&&app.recorrido?.pedido?.id_pedido===ceo.seleccion?app.recorrido:null,hUI,{ahora:ahoraSim(),wms:app.wms,ceo,items:(pend.datos?.items||[]).filter(i=>!i.id_pedido||i.id_pedido===ceo.seleccion),bit:app.orqBit,abre:app.orqAbre||{}});
   if(v==='ag_almacen'&&!app.datos?.escenario_pc3&&pedidoActual()&&app.recorrido){const f=faseActual();if(f){const ui={ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()};
     return vistaAlmacenFlujo(app.recorrido,f,hUI,{chatA:chatsAlmacen.get(app.recorrido.pedido.id_pedido),ahora:ahoraSim(),controles:controlesWMS(app.wms,hUI,n,ui),inventario:htmlInventario(app.wms,hUI,n,ahoraSim(),app.recorrido),hayCalidad:(app.recorrido.produccion||[]).some(x=>x.estado!=='LIBERADA'),entregaSel:app.entregaSel,wms:app.wms});}}
   if(v==='ag_almacen'&&!app.datos?.escenario_pc3)return vistaAlmacenChat(pedidoActual()?app.recorrido:null,{...hUI,head:(...x)=>hUI.head(...x)+(pedidoActual()&&app.recorrido?progHtml()+htmlDespacho(app.recorrido,hUI,ahoraSim()):'')},n,app.recorrido?chatsAlmacen.get(app.recorrido.pedido.id_pedido):null,produccionCalidad,app.wms,{ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()});
@@ -884,7 +886,7 @@ async function sendChat(){const textarea=$('#chatMessage');const msg=textarea?.v
 }
 async function run(fn){if(app.busy)return;app.busy=true;try{await fn();}catch(err){toast(err.message,true);}finally{app.busy=false;cargarPendientes();$('#chatForm button[type="submit"]')?.removeAttribute('disabled');}}
 function enviarDatos(form){return Object.fromEntries(new FormData(form).entries());}
-document.addEventListener('toggle',ev=>{const d=ev.target;if(d?.dataset?.finDet)fin.det['det_'+d.dataset.finDet]=d.open;},true);
+document.addEventListener('toggle',ev=>{const d=ev.target;if(d?.dataset?.finDet)fin.det['det_'+d.dataset.finDet]=d.open;if(d?.dataset?.orqDet)(app.orqAbre=app.orqAbre||{})[d.dataset.orqDet]=d.open;},true);
 document.addEventListener('change',ev=>{
  if(ev.target.matches?.('[data-fin-sel]')){app.pedidoOperativo=ev.target.value;app.recorrido=null;render();return run(async()=>{await cargarRecorrido();render();});}
  if(ev.target.id==='selectCliente')cambiarCliente(ev.target.value);
