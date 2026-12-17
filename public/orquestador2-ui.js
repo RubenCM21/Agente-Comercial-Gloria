@@ -3,6 +3,7 @@
 import {resumenEntregas,nombrePaso} from './pedido-entregas.js?v=3';
 import {htmlDocumentos} from './flujo-ui.js?v=5';
 import {PLANTA,PESO_CAJA} from './tms-modelo.js?v=2';
+import {htmlFicha} from './agente-ficha.js?v=2';
 
 const corto=id=>String(id||'').slice(0,8).toUpperCase();
 const dm=iso=>{const s=String(iso||'');return s?`${s.slice(8,10)}/${s.slice(5,7)}`:'';};
@@ -70,11 +71,34 @@ function chat(ceo,h){
     <div class="ef-shortcuts chat-sugs">${chips.map(c=>h.button(c,`data-ceo-chip="${e(c)}"`,'outline sm')).join('')}</div>
     <form class="composer" id="ceoChatForm"><textarea name="mensaje" required maxlength="500" placeholder="Ej. ¿En qué entrega va? · Confirma la entrega · Libera el lote del pedido"></textarea><button type="submit" aria-label="Enviar">➤</button></form></section>`;
 }
-export function vistaOrquestador2(rec,h,{ahora,wms,ceo,items,bit}){
+// ---------- caso del examen: qué se sigue, quién interviene y dónde está ahora ----------
+const CADENA=[['Comercial','ag_comercial'],['Almacén','ag_almacen'],['Transporte','ag_transporte'],['Finanzas','ag_finanzas']];
+function casoExamen(rec,R,h){
+  const e=h.esc,f=R?.fase;
+  const cajas=(R?.lista||[]).reduce((s,x)=>s+(Number(x.cajas)||0),0);
+  const dato=rec?`<b>Pedido #${corto(rec.pedido.id_pedido)}</b> · ${e(rec.cliente?.razon_social||'')} · ${cajas} cajas en ${R.lista.length} entrega(s) · ${rec.pedido.forma_pago==='CONTADO'?'pago al contado':'a crédito'}`
+    :'Aún no hay un pedido seleccionado. Crea uno desde la vista <b>Cliente</b> (chat comercial) y elígelo en el selector.';
+  const ahora=f?(f.k==='COMPLETO'?'pedido entregado y pagado':`${f.k==='COBRO'?'cobro del pedido':`entrega ${f.entrega} de ${f.total}`} · ${f.t}`):'';
+  const cad=CADENA.map(([n,v],i)=>`${i?'<i aria-hidden="true">→</i>':''}<button type="button" class="orq-nodo ${f&&f.vista===v?'actual':''}" data-orq-ir="${v}" title="Abrir ${e(n)}">${e(n)}</button>`).join('')
+    +`<span class="orq-lat">Mantenimiento y Producción condicionan la capacidad: <button type="button" class="orq-link" data-orq-ir="ag_mantenimiento">ver máquinas</button></span>`;
+  return `<section class="card ef-panel orq-caso"><h2>Caso del examen</h2><p class="orq-caso-dato">${dato}</p>
+    <dl class="orq-caso-grid">
+      <div><dt>Evento inicial</dt><dd>El cliente confirma un pedido en el chat comercial.</dd></div>
+      <div><dt>Resultado esperado</dt><dd>Todas las entregas aceptadas, facturadas y cobradas, con la bitácora completa.</dd></div>
+      <div><dt>Decide una persona</dt><dd>Descuentos y crédito (Jefatura y Finanzas), liberar lotes (Calidad), confirmar preparación y entrega (operario y conductor), registrar el cobro (Finanzas).</dd></div></dl>
+    <div class="orq-cadena" aria-label="Recorrido entre agentes">${cad}</div>
+    ${ahora?`<p class="orq-caso-ahora">📍 Ahora: <b>${e(ahora)}</b></p>`:''}
+    <p class="ef-ficha-sim"><span class="ef-tag">Sintético / simulado</span> Clientes, precios, conductor, ubicación del vehículo y cuentas son de demostración; no hay GPS ni banco real.</p></section>`;
+}
+const plegable=(clave,titulo,cuerpo,abre)=>`<details class="card orq-det" data-orq-det="${clave}" ${abre&&abre[clave]?'open':''}><summary>${titulo}</summary>${cuerpo}</details>`;
+export function vistaOrquestador2(rec,h,{ahora,wms,ceo,items,bit,abre}){
   const e=h.esc,opts=(ceo.pedidos||[]).map(p=>`<option value="${e(p.id_pedido)}" ${p.id_pedido===ceo.seleccion?'selected':''}>${e(p.razon_social)} · #${e(corto(p.id_pedido))} · ${e(p.estado)}</option>`).join('');
   const selector=`<label class="field orq-sel">Pedido<select id="ceoPedido"><option value="">Selecciona un pedido</option>${opts}</select></label>`;
-  if(!rec)return h.head('↔','Orquestador','Control total de cada pedido y de Gloria')+`<section class="card ef-panel">${selector}</section>`+chat(ceo,h);
+  const ficha=htmlFicha('ag_orquestador',h);
+  if(!rec)return h.head('↔','Orquestador / CEO','Coordina el pedido entre los agentes')+`<section class="card ef-panel">${selector}</section>`+casoExamen(null,null,h)+ficha+chat(ceo,h);
   const R=resumenEntregas(rec,ahora,{wms});
-  return h.head('↔','Orquestador',`Pedido #${corto(rec.pedido.id_pedido)} · ${rec.cliente?.razon_social||''} · ${rec.pedido.forma_pago==='CONTADO'?'al contado':'a crédito'} · ${R.lista.length} entrega(s)`)+
-    `<div class="orq-top">${selector}</div>`+proceso(R,rec,h)+`<div class="orq-dos">${pendientes(R,rec,h,items)}${documentos(R,h)}</div>`+`<div class="orq-dos orq-dos-b">${bitacora(rec,h,bit)}${chat(ceo,h)}</div><dialog class="wms-modal" id="orqDoc"></dialog>`;
+  const nBit=(rec.bitacora||[]).length,nDoc=R.docs.length+R.lista.reduce((s,x)=>s+x.docs.length,0);
+  return h.head('↔','Orquestador / CEO',`Pedido #${corto(rec.pedido.id_pedido)} · ${rec.cliente?.razon_social||''} · ${rec.pedido.forma_pago==='CONTADO'?'al contado':'a crédito'} · ${R.lista.length} entrega(s)`)+
+    `<div class="orq-top">${selector}</div>`+casoExamen(rec,R,h)+proceso(R,rec,h)+`<div class="orq-dos orq-dos-b">${pendientes(R,rec,h,items)}${chat(ceo,h)}</div>`+
+    plegable('docs',`Documentos del pedido (${nDoc})`,documentos(R,h),abre)+plegable('bit',`Bitácora del pedido (${nBit} eventos)`,bitacora(rec,h,bit),abre)+ficha+`<dialog class="wms-modal" id="orqDoc"></dialog>`;
 }

@@ -31,7 +31,9 @@ let ultimo={datos:null,fecha:null,abierto:null};
 const buscar=id=>(ultimo.datos?.planes||[]).find(p=>p.id_plan===id);
 
 function chips(op,d){
-  return `<div class="pd-chips">${d.docs.map(x=>`<button type="button" class="pd-chip ${claseDoc[x.estado]}" ${x.visible?`data-doc-abrir="${esc(op.id_plan)}|${x.clave}"`:'disabled'} title="${esc(x.nombre)} · ${esc(x.estado)}">${x.clave}</button>`).join('')}</div>`;
+  // Resumen compacto: los documentos se abren uno por uno desde «Detalle».
+  const gen=d.docs.filter(x=>x.estado!=='Pendiente de generación').length,ok=d.docs.every(x=>x.estado==='Completado');
+  return `<span class="pd-resumen ${ok?'ok':gen?'gen':'pend'}">${gen} de ${d.docs.length} generados</span>`;
 }
 export function vistaProduccion(datos,h,fecha){
   ultimo={...ultimo,datos,fecha};
@@ -59,7 +61,6 @@ export function vistaProduccion(datos,h,fecha){
   <div class="card pp-reloj"><div><small>RELOJ OPERATIVO</small><b data-reloj-op>${diaNombre(ahora)} ${dmy(ahora)} · ${String(ahora).slice(11,19)}</b>${avisoSimulada(fecha)}</div><div><small>HORIZONTE</small><b>${HORIZONTE_DIAS} días</b></div><div><small>DOCUMENTOS POR OP</small><b>OP · SEM · RFC · ICO · TRP</b></div></div>
   <div class="pp-kpis">${resumen}</div>
   <div class="table-wrap pp-tabla"><table class="data-table"><thead><tr><th>OP · Lote</th><th>Producto · Línea</th><th>Horario</th><th>Liberación estimada (Calidad)</th><th>Cajas plan.</th><th>Fabricadas</th><th>Estado OP</th><th>Avance</th><th>Documentos</th><th></th></tr></thead><tbody>${filas||'<tr><td colspan="10">No hay OP programadas.</td></tr>'}</tbody></table></div>
-  <div class="pd-leyenda"><span class="pd-chip pend">·</span>Pendiente<span class="pd-chip gen">·</span>Generado<span class="pd-chip act">·</span>En actualización<span class="pd-chip ok">·</span>Completado</div>
   ${sinHorario.length?`<div class="notice warn" style="margin-top:12px">${sinHorario.length} OP sin horario (simulación anterior a la programación detallada). Abre una simulación nueva.</div>`:''}`;
 }
 

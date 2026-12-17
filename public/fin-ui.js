@@ -20,6 +20,8 @@ function general(fin,h,ui){
     ${kpi('💰 Caja disponible',K(g.caja.saldo),`Inicial ${K(g.caja.inicial)} · cobros +${K(g.caja.cobros)} · pagos −${K(g.caja.pagos)}`,g.caja.saldo<0?'malo':'')}
     ${kpi('📥 Cuentas por cobrar',K(g.cxc.pendiente),g.cxc.vencido>0?`⚠️ Vencido ${K(g.cxc.vencido)}`:'Sin deuda vencida',g.cxc.vencido>0?'alerta':'')}
     ${kpi('📤 Cuentas por pagar',K(g.cxp.pendiente),`Proveedores + leche CAL · NC-PROV −${K(g.cxp.nc_prov)}`)}
+  </section>`;
+  const kpisGer=`<section class="fin-kpis">
     ${kpi('📈 EBITDA',K(g.ebitda),`Margen EBITDA ${g.margen_ebitda_pct} % · operativo ${g.margen_operativo_pct} %`,g.ebitda<0?'malo':'bueno')}
     ${kpi('🧾 Utilidad neta',K(g.utilidad_neta),`Después de IR 29.5 % · ROE anualizado ${g.indicadores.roe_anual_pct} %`,g.utilidad_neta<0?'malo':'')}
     <article class="fin-kpi ${pr.ejecucion_pct>105?'alerta':''}"><small>🎯 Ejecución presupuestal</small><strong>${pr.ejecucion_pct} %</strong><div class="fin-barra"><i style="width:${ej}%"></i></div><span>Real ${K(pr.real)} vs. plan ${K(pr.plan)} (de ${K(pr.mensual)}/mes)</span></article>
@@ -34,7 +36,7 @@ function general(fin,h,ui){
     <p class="ef-muted">Costos de producción (inventariables, NIIF/PCGE): MD + MOD + CIF + mantenimiento → Costo de Ventas. Gastos operativos (OPEX): almacenamiento, distribución, administración y ventas. La base corporativa representa el resto del portafolio de Gloria (supuesto de la demo: ventas de ${K(BASE.ventas_mes)}/mes con margen bruto de ${BASE.margen_bruto*100} %).</p></details></section>`;
   const presup=`<section class="card ef-panel"><h2>Control presupuestario · real vs. presupuesto</h2><p class="ef-muted">Presupuesto operativo mensual (OPEX + compras de insumos) ${S(PRESUPUESTO_MES)}, prorrateado al ${Math.round(g.periodo.fraccion*100)} % del mes.</p>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Partida</th><th class="num">Presupuesto</th><th class="num">Real</th><th class="num">Desviación</th></tr></thead><tbody>${pr.partidas.map(p=>`<tr><td>${e(p.nombre)}</td><td class="num">${S(p.plan)}</td><td class="num">${S(p.real)}</td><td class="num ${p.desv_pct>10?'fin-mal':p.desv<0?'fin-bien':''}">${p.desv>=0?'+':''}${p.desv_pct} %</td></tr>`).join('')}</tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>${S(pr.plan)}</b></td><td class="num"><b>${S(pr.real)}</b></td><td class="num"><b>${pr.ejecucion_pct} %</b></td></tr></tfoot></table></div></section>`;
-  return kpis+alertas+`<div class="fin-grid">${pyl}${presup}</div>`+`<p class="ef-muted">Las cuentas por cobrar y por pagar tienen su propio menú dentro de Agentes → Agente de Finanzas.</p>`+cartera(fin,h)+supuestos(fin,h,ui);
+  return kpis+alertas+`<details class="card fin-ger" data-fin-det="ger" ${ui.det_ger?'open':''}><summary><b>Vista gerencial</b><span>EBITDA, utilidad neta, presupuesto y estado de resultados</span></summary>${kpisGer}<div class="fin-grid">${pyl}${presup}</div></details>`+`<p class="ef-muted">Las cuentas por cobrar y por pagar tienen su propio menú dentro de Agentes → Agente de Finanzas.</p>`+cartera(fin,h)+supuestos(fin,h,ui);
 }
 function cobranzas(fin,h,ui){
   const e=h.esc,hist=fin.historico;

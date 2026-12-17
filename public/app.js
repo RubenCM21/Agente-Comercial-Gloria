@@ -3,7 +3,7 @@ import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=6';
 import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL,siguienteAbas} from './abas-ui.js?v=16';
 import {montarMapaAbas,moverVehiculos,modoMapa} from './abas-mapa.js?v=16';
-import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=6';
+import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=7';
 import {htmlEstadoCuenta,alertaCobranza,semaforoPedido} from './cuenta-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=7';
@@ -11,8 +11,8 @@ import {htmlDespacho,calcularRutasPlan,estadoCarga} from './tms-plan-ui.js?v=2';
 import {setContextoChips} from './chat-sugerencias.js?v=3';
 import {montarMapa,dibujarGuia,moverCamion,calcularRutasGoogle} from './tms-mapa.js?v=2';
 import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=3';
-import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=9';
-import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=7';
+import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=10';
+import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=8';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
@@ -22,7 +22,8 @@ import {montar3D,actualizar3D,vistaCamara,enfocarLote,guia3D} from './almacen-wm
 import {htmlProgramacion,programa,estadoEtapas,alertaTiempo,MSG as MSG_GUIA,nombreProd,faltaTxt,entregas as entregasDe} from './almacen-guia.js?v=3';
 import {fase as faseDe,FASES,guiaActual} from './flujo-pedido.js?v=4';
 import {vistaAlmacenFlujo,vistaTMSFlujo} from './flujo-ui.js?v=5';
-import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=3';
+import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=4';
+import {conFicha} from './agente-ficha.js?v=2';
 import {montarDespacho3D,actualizarDespacho3D,montarInterior3D} from './despacho3d.js?v=1';
 import {VELOCIDADES_SIM} from './reloj-sim.js?v=2';
 import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha,setAhora,moverMinutos,horaReal,irAFrontera,enHistorico,fronteraIso,minimoPermitido} from './reloj-sim.js?v=2';
@@ -204,12 +205,12 @@ async function accionOrquestador(m){
 async function consultarCEO(texto){
   if(app.rol!=='personal')return;
   const m=String(texto||'').trim();if(!m)return;
-  ceo.mensajes.push({rol:'usuario',texto:m});render();
-  if(await accionOrquestador(m))return render();
+  /* Al enviar, la vista se redibuja entera: se conserva la posición de la página y el chat baja al último mensaje. */ const redibujar=()=>{const y=window.scrollY;render();if(app.view!=='ag_orquestador')return;window.scrollTo(0,y);const b=$('.orq-chat .chat-messages');if(b)b.scrollTop=b.scrollHeight;}; ceo.mensajes.push({rol:'usuario',texto:m});redibujar();
+  if(await accionOrquestador(m))return redibujar();
   try{const d=await api('/api/recorrido',{method:'POST',body:{accion:'chat_orquestador',mensaje:m,id_pedido:ceo.seleccion||undefined}});const r=d.resultado;
     ceo.mensajes.push({rol:'agente',texto:r.mensaje,area:r.area,id_pedido:r.id_pedido||ceo.seleccion||'',fuente:r.fuente,motor:r.motor});}
   catch(e){const rec=app.recorrido;ceo.mensajes.push(rec&&ceo.seleccion?{rol:'agente',texto:responderCEO(m,rec,app.datos.productos),area:areaCEO(m,rec),id_pedido:ceo.seleccion}:{rol:'agente',texto:'No pude consultar: '+e.message});}
-  render();
+  redibujar();
 }
 // ---- Torre de Control: pulso global + datos operativos del pedido seleccionado (solo lectura) ----
 const torreUi={bit:'todas'};
@@ -231,9 +232,10 @@ async function previsualizarRuta(){const x=app.recorrido?.tms_plan;if(!x?.rutas)
   if(!await montarMapa($('#tmsRutaMapa'),app.datos.maps_key))return;
   await dibujarGuia({id:'prev-'+r.id,transporte:{ruta:{id:r.id,pts:r.pts,poli:r.poli,km:r.km},paradas:r.paradas.map(p=>({...p,cliente:p.propio?(app.recorrido.cliente?.razon_social||p.cliente):p.cliente}))}});}
 function faseActual(){try{return app.recorrido&&pedidoActual()?faseDe(app.recorrido,ahoraSim(),{wms:app.wms}):null;}catch(e){console.error(e);return null;}}
-function recorridoView(v){
+function recorridoView(v){return conFicha(v,recorridoViewBase(v),hUI);}
+function recorridoViewBase(v){
   const n=nombresProducto(app.datos.productos),t=TITULOS_REC[v];
-  if(v==='ag_orquestador')return vistaOrquestador2(ceo.seleccion&&app.recorrido?.pedido?.id_pedido===ceo.seleccion?app.recorrido:null,hUI,{ahora:ahoraSim(),wms:app.wms,ceo,items:(pend.datos?.items||[]).filter(i=>!i.id_pedido||i.id_pedido===ceo.seleccion),bit:app.orqBit});
+  if(v==='ag_orquestador')return vistaOrquestador2(ceo.seleccion&&app.recorrido?.pedido?.id_pedido===ceo.seleccion?app.recorrido:null,hUI,{ahora:ahoraSim(),wms:app.wms,ceo,items:(pend.datos?.items||[]).filter(i=>!i.id_pedido||i.id_pedido===ceo.seleccion),bit:app.orqBit,abre:app.orqAbre||{}});
   if(v==='ag_almacen'&&!app.datos?.escenario_pc3&&pedidoActual()&&app.recorrido){const f=faseActual();if(f){const ui={ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()};
     return vistaAlmacenFlujo(app.recorrido,f,hUI,{chatA:chatsAlmacen.get(app.recorrido.pedido.id_pedido),ahora:ahoraSim(),controles:controlesWMS(app.wms,hUI,n,ui),inventario:htmlInventario(app.wms,hUI,n,ahoraSim(),app.recorrido),hayCalidad:(app.recorrido.produccion||[]).some(x=>x.estado!=='LIBERADA'),entregaSel:app.entregaSel,wms:app.wms});}}
   if(v==='ag_almacen'&&!app.datos?.escenario_pc3)return vistaAlmacenChat(pedidoActual()?app.recorrido:null,{...hUI,head:(...x)=>hUI.head(...x)+(pedidoActual()&&app.recorrido?progHtml()+htmlDespacho(app.recorrido,hUI,ahoraSim()):'')},n,app.recorrido?chatsAlmacen.get(app.recorrido.pedido.id_pedido):null,produccionCalidad,app.wms,{ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()});
@@ -547,6 +549,7 @@ async function enviarAlmacen(mensaje){
 // plegar «Más detalle», mover el scroll ni bajar los chats que se están leyendo ----
 let ultimaInteraccion=0,redibujoDiferido=false;
 for(const ev of ['pointerdown','keydown','submit','change'])document.addEventListener(ev,()=>{ultimaInteraccion=Date.now();},true);
+let ultimoEnvio=0;document.addEventListener('submit',()=>{ultimoEnvio=Date.now();},true); // al enviar un mensaje de chat, la página no debe volver arriba
 const claveDet=(d,i)=>d.id||(d.dataset.finDet&&'fin:'+d.dataset.finDet)||'s:'+(d.querySelector('summary')?.textContent||'').trim().slice(0,60)+':'+i;
 function render(){
   const ws=$('#workspace');
@@ -562,7 +565,7 @@ function render(){
   if(!ws||!mismaVista)return;
   ws.querySelectorAll('details').forEach((d,i)=>{const k=claveDet(d,i);if(dets.has(k)&&d.open!==dets.get(k))d.open=dets.get(k);});
   ws.querySelectorAll('.chat-messages').forEach((b,i)=>{const c=chats.get(i);if(c&&!c.abajo&&b.children.length===c.n)b.scrollTop=c.top;});
-  if(auto)window.scrollTo(0,y);
+  if(auto||Date.now()-ultimoEnvio<10000)window.scrollTo(0,y);
 }
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&redibujoDiferido)setTimeout(render,50);});
 document.addEventListener('close',e=>{if(e.target?.tagName==='DIALOG'&&redibujoDiferido)setTimeout(render,50);},true);
@@ -885,7 +888,7 @@ async function sendChat(){const textarea=$('#chatMessage');const msg=textarea?.v
 }
 async function run(fn){if(app.busy)return;app.busy=true;try{await fn();}catch(err){toast(err.message,true);}finally{app.busy=false;cargarPendientes();$('#chatForm button[type="submit"]')?.removeAttribute('disabled');}}
 function enviarDatos(form){return Object.fromEntries(new FormData(form).entries());}
-document.addEventListener('toggle',ev=>{const d=ev.target;if(d?.dataset?.finDet)fin.det['det_'+d.dataset.finDet]=d.open;},true);
+document.addEventListener('toggle',ev=>{const d=ev.target;if(d?.dataset?.finDet)fin.det['det_'+d.dataset.finDet]=d.open;if(d?.dataset?.orqDet)(app.orqAbre=app.orqAbre||{})[d.dataset.orqDet]=d.open;},true);
 document.addEventListener('change',ev=>{
  if(ev.target.matches?.('[data-fin-sel]')){app.pedidoOperativo=ev.target.value;app.recorrido=null;render();return run(async()=>{await cargarRecorrido();render();});}
  if(ev.target.id==='selectCliente')cambiarCliente(ev.target.value);
