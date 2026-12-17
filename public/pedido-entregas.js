@@ -1,6 +1,6 @@
 // Resumen del pedido POR ENTREGA (navegador y servidor): cada entrega con sus pasos, horas, guía, documentos y pago.
 // Una entrega puede estar HECHA, ACTUAL (la que se trabaja) o PROGRAMADA. Lo usan Almacén, Transporte y el Orquestador.
-import {fase as faseDe,despuesDe,FASES} from './flujo-pedido.js?v=2';
+import {fase as faseDe,despuesDe,FASES} from './flujo-pedido.js?v=4';
 import {entregas} from './almacen-guia.js?v=3';
 
 export const PASOS=['PICKING','PACKING','FLOTA','TRIPULACION','RUTAS','DOCUMENTOS','CARGA','TRANSITO','ENTREGA','PAGO'];

@@ -1,10 +1,10 @@
 // Pantallas por etapa de Almacén y Transporte (venta normal): un título, los pasos del agente y SOLO lo de la etapa actual.
 // El chat registra cada acción; los botones quedan solo donde hay que elegir (camión, ayudantes, ruta, documentos).
-import {FASES,PASOS_ALMACEN,PASOS_TMS,despuesDe,guiaActual} from './flujo-pedido.js?v=2';
+import {FASES,PASOS_ALMACEN,PASOS_TMS,despuesDe,guiaActual} from './flujo-pedido.js?v=4';
 import {programa,estadoEtapas} from './almacen-guia.js?v=3';
 import {chipsHtml,sugerenciasAlmacen} from './chat-sugerencias.js?v=3';
 import {FLOTA_TMS,CAJAS_PALLET,PESO_CAJA,PLANTA} from './tms-modelo.js?v=2';
-import {resumenEntregas} from './pedido-entregas.js?v=1';
+import {resumenEntregas} from './pedido-entregas.js?v=3';
 
 const hh=iso=>String(iso||'').slice(11,16)||String(iso||'');
 const corto=id=>String(id||'').slice(0,8).toUpperCase();
