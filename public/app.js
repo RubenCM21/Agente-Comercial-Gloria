@@ -17,11 +17,11 @@ const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef20';
-import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora,controlesWMS} from './almacen-ui.js?v=ef31';
-import {montar3D,actualizar3D,vistaCamara,enfocarLote,guia3D} from './almacen-wms3d.js?v=6';
+import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora,controlesWMS} from './almacen-ui.js?v=ef32';
+import {montar3D,actualizar3D,vistaCamara,enfocarLote,guia3D} from './almacen-wms3d.js?v=7';
 import {htmlProgramacion,programa,estadoEtapas,alertaTiempo,MSG as MSG_GUIA,nombreProd,faltaTxt,entregas as entregasDe} from './almacen-guia.js?v=3';
 import {fase as faseDe,FASES,guiaActual} from './flujo-pedido.js?v=5';
-import {vistaAlmacenFlujo,vistaTMSFlujo} from './flujo-ui.js?v=7';
+import {vistaAlmacenFlujo,vistaTMSFlujo} from './flujo-ui.js?v=8';
 import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=6';
 import {conFicha} from './agente-ficha.js?v=3';
 import {montarDespacho3D,actualizarDespacho3D,montarInterior3D} from './despacho3d.js?v=1';
@@ -396,7 +396,7 @@ async function tickGuia(){
   const ahora=ahoraSim(),p=programa(rec,ahora);if(!p)return;
   const et=estadoEtapas(rec,p,ahora),st=guias[claveGuia(rec)]||(guias[claveGuia(rec)]={fase:null,idx:0,cum:{},cargados:0}),idp=rec.pedido.id_pedido,lots=p.lotes,c=chatA(idp);
   const pick=et.find(x=>x.k==='picking'),pack=et.find(x=>x.k==='packing');
-  const g3=x=>guia3D({id_pedido:idp,lotes:lots.map(l=>l.id_lote),cargados:st.cargados,...x});
+  const items3D=lots.map(l=>({id:l.id_lote,cajas:Number(l.cajas)||0,prod:l.id_producto})),g3=x=>guia3D({id_pedido:idp,lotes:lots.map(l=>l.id_lote),items:items3D,cargados:st.cargados,...x});
   let cambio=false;
   if(pack.estado==='HECHO'){if(st.fase!=='EMBALADO'){st.fase='EMBALADO';g3({fase:'EMBALADO'});}setContextoChips({guia:null});return;}
   if(pick.estado==='HECHO'){
@@ -432,7 +432,7 @@ async function respuestaGuia(m){
     if(n<l.cajas)c.mensajes.push({rol:'agente',texto:`Registré ${n} de las ${l.cajas} cajas de este lote. ${d.resultado.mensaje}`});
     st.cargados++;
     if(st.idx+1<lots.length){c.mensajes.push({rol:'agente',texto:MSG_GUIA.siguiente(st.idx,lots[st.idx+1])});st.idx++;}else{c.mensajes.push({rol:'agente',texto:MSG_GUIA.packing(st.idx,l.almacen)});st.idx=lots.length;}
-    st.fase='IR';st.llega=Date.now()+6000;guia3D({id_pedido:idp,lotes:lots.map(x=>x.id_lote),cargados:st.cargados,fase:'IR',idx:st.idx,t0:performance.now(),dur:6000});render();return true;}
+    st.fase='IR';st.llega=Date.now()+6000;guia3D({id_pedido:idp,lotes:lots.map(x=>x.id_lote),items:lots.map(l=>({id:l.id_lote,cajas:Number(l.cajas)||0,prod:l.id_producto})),cargados:st.cargados,fase:'IR',idx:st.idx,t0:performance.now(),dur:6000});render();return true;}
   if(st.fase==='CONFIRMAR'&&/\b(si|sí|listo|termin\w*|confirm\w*|ok|ya)\b/i.test(m)){
     c.mensajes.push({rol:'operario',texto:m});
     const d=await api('/api/recorrido',{method:'POST',body:{accion:'embalar',id_pedido:idp,conforme:true}});app.recorrido=d.seguimiento;st.fase='EMBALADO';
@@ -648,7 +648,9 @@ async function accionTMS(accion,extra,mensaje){
   app.recorrido=d.seguimiento;const msg=mensaje(d.resultado);toast(msg);anotarBotonOperativo(accion,app.recorrido.pedido.id_pedido,msg,false);render();
 }
 // ---- Almacén WMS: escena 3D persistente, sincronización cada 8 s y decisiones de Calidad ----
-function datos3D(){return {wms:app.wms,rec:pedidoActual()?app.recorrido:null,ahora:ahoraSim()};}
+function datos3D(){const rec=pedidoActual()?app.recorrido:null,ahora=ahoraSim();let fase=null,items=[];
+  try{fase=rec?faseActual():null;items=rec?(programa(rec,ahora)?.lotes||[]).map(l=>({id:l.id_lote,cajas:Number(l.cajas)||0,prod:l.id_producto,pos:l.posicion,alm:l.almacen})):[];}catch{}
+  return {wms:app.wms,rec,fase,items,ahora};}
 function montarAlmacen3D(){
   const host=$('#wms3dHost');if(!host||app.datos?.escenario_pc3)return;
   const n=nombresProducto(app.datos.productos);

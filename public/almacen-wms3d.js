@@ -1,12 +1,14 @@
 // Simulación 3D del Centro Logístico (Three.js r170, servido desde /vendor). Entorno industrial completo:
 // naves con racks selectivos de 4 niveles, pallets instanciados, montacargas con mástil y torreta, operarios articulados,
-// líneas de producción, laboratorio QM y muelles con camiones. El movimiento se interpola en memoria a 60 FPS con el
+// red de abastecimiento (centros de acopio → planta → almacén), laboratorio QM y muelles con la flota. El movimiento se interpola en memoria a 60 FPS con el
 // reloj de la simulación; los datos (lotes, pedido) llegan del servidor cada 8 s o tras una acción.
 import * as THREE from './vendor/three.module.min.js';
-import {NAVES,NIVELES,ALTURA_NIVEL,zRack,anchoBahia,coordPosicion,zonas,LAB,PLANTA,ruta,puntoEnRuta,otrosProductos,montacargasEnRecarga,
+import {NAVES,NIVELES,ALTURA_NIVEL,zRack,anchoBahia,coordPosicion,zonas,LAB,ruta,puntoEnRuta,otrosProductos,montacargasEnRecarga,
   TIEMPOS_INGRESO,estadoLote,asignarPosicion,loteCausal,actividadTurno,alertaCamara,tareaOtros} from './wms-modelo.js?v=2';
 import {ahoraSim,ahoraSimMin} from './reloj-sim.js?v=2';
 import {aMin} from './produccion-plan.js?v=6';
+import {construirRed,animarRed} from './almacen-red3d.js?v=1';
+import {crearFlujo,actualizarFlujo,layout as layoutFlujo} from './almacen-flujo3d.js?v=1';
 
 const COLOR={EN_INSPECCION:0xf2b705,LIBERADO:0x16a34a,RESERVADO:0x2563eb,BLOQUEADO:0xdc2626,EN_RECEPCION:0xf97316,OTROS:0x9ca3af};
 const MAX_PALLETS=1400;
@@ -137,13 +139,20 @@ function palletSuelto(color){
 // ---------- camión furgón ----------
 function camion(refrigerado){
   const g=new THREE.Group(),blanco=mat(0xf8fafc,{roughness:0.5}),azul=mat(0x1e3a8a,{roughness:0.4,metalness:0.3}),negro=mat(0x111827);
-  const caj=caja(2.6,2.9,9,blanco);caj.position.set(0,2.15,0);g.add(caj);
-  for(const s of [-1,1]){const l=new THREE.Mesh(new THREE.PlaneGeometry(6.5,1.6),new THREE.MeshStandardMaterial({map:TEX.logo}));l.position.set(s*1.31,2.4,0);l.rotation.y=s*Math.PI/2;g.add(l);}
+  // Furgón hueco (piso, paredes, techo y puertas traseras abiertas) para ver la carga dentro.
+  const paredM=mat(0xf8fafc,{roughness:0.5,transparent:true,opacity:1}),logoM=new THREE.MeshStandardMaterial({map:TEX.logo,transparent:true,opacity:1});
+  const pisoF=caja(2.6,0.3,9,mat(0x9ca3af,{metalness:0.5,roughness:0.5}));pisoF.position.set(0,0.85,0);g.add(pisoF);
+  const paredes=[];for(const s of [-1,1]){const pw=caja(0.08,2.6,9,paredM);pw.position.set(s*1.26,2.3,0);g.add(pw);paredes.push(pw);
+    const l=new THREE.Mesh(new THREE.PlaneGeometry(6.5,1.6),logoM);l.position.set(s*1.31,2.4,0);l.rotation.y=s*Math.PI/2;g.add(l);paredes.push(l);}
+  const frente=caja(2.6,2.6,0.08,paredM);frente.position.set(0,2.3,-4.46);g.add(frente);
+  const techoF=caja(2.6,0.1,9,paredM);techoF.position.set(0,3.6,0);g.add(techoF);
+  for(const s of [-1,1]){const pu=caja(1.3,2.6,0.06,paredM);pu.position.set(s*1.44,2.3,5.13);pu.rotation.y=s*-1.35;g.add(pu);}
   if(refrigerado){const u=caja(1.8,0.9,0.5,mat(0x94a3b8,{metalness:0.5}));u.position.set(0,3.1,-4.75);g.add(u);}
   const cab=caja(2.5,2.5,2.3,azul);cab.position.set(0,1.65,-5.9);g.add(cab);
   const vid=caja(2.3,0.9,0.05,mat(0x0f172a,{metalness:0.6,roughness:0.1}));vid.position.set(0,2.3,-7.06);g.add(vid);
   const rg=new THREE.CylinderGeometry(0.5,0.5,0.35,18);
   for(const z of [-5.9,2.2,3.5])for(const x of [-1.15,1.15]){const r=new THREE.Mesh(rg,negro);r.rotation.z=Math.PI/2;r.position.set(x,0.5,z);r.castShadow=true;g.add(r);}
+  g.userData.furgon={paredM,logoM,techoF};
   return g;
 }
 
@@ -167,7 +176,7 @@ function construir(){
   wrap.appendChild(leyenda);
   const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0xdfe8f3,0.0032);
   const camera=new THREE.PerspectiveCamera(42,1,0.5,2000);
-  const S0={wrap,renderer,scene,camera,pop,cab,pick:[],actores:{},maquinas:{},fajas:[],luces:{}};
+  const S0={wrap,renderer,scene,camera,pop,cab,pick:[],actores:{},luces:{}};
   // Cielo con gradiente atmosférico.
   const cieloMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{arriba:{value:new THREE.Color(0x5f9fe0)},horizonte:{value:new THREE.Color(0xe6eef7)}},
     vertexShader:'varying vec3 vP;void main(){vP=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}',
@@ -183,12 +192,12 @@ function construir(){
   const asfalto=new THREE.Mesh(new THREE.PlaneGeometry(220,140),new THREE.MeshStandardMaterial({map:TEX.asfalto,roughness:0.95}));asfalto.rotation.x=-Math.PI/2;asfalto.position.set(12,0,-12);asfalto.receiveShadow=true;scene.add(asfalto);
   const lineaMat=new THREE.MeshBasicMaterial({color:0xf8fafc}),amarMat=new THREE.MeshStandardMaterial({color:0xfacc15,roughness:0.6});
   for(let x=-90;x<120;x+=8){const l=new THREE.Mesh(new THREE.PlaneGeometry(4,0.25),lineaMat);l.rotation.x=-Math.PI/2;l.position.set(x,0.02,-62);scene.add(l);}
-  for(let x=-90;x<120;x+=8){const l=new THREE.Mesh(new THREE.PlaneGeometry(4,0.25),lineaMat);l.rotation.x=-Math.PI/2;l.position.set(x,0.02,40);scene.add(l);}
   for(const [x,z,w,d] of [[12,9.5,200,1.4],[12,-79,220,1.6],[-99,-12,1.6,140],[123,-12,1.6,140]]){const v=new THREE.Mesh(new THREE.PlaneGeometry(w,d),amarMat);v.rotation.x=-Math.PI/2;v.position.set(x,0.03,z);v.receiveShadow=true;scene.add(v);}
   // Naves industriales.
   for(const [alm,n] of Object.entries(NAVES))construirNave(S0,alm,n);
   construirLaboratorio(S0);
-  construirLineas(S0);
+  const H={THREE,caja,cil,mat,acero,lienzo,TEX,etiqueta,textoPlano,operario,caminar,sentar,montacargas,moverMontacargas,colocarConductor,palletSuelto};S0.H=H;
+  construirRed(S0,H);
   // Pallets instanciados: base de madera, carga de cajas con fleje y banda de estado.
   const ip=(geo,m)=>{const im=new THREE.InstancedMesh(geo,m,MAX_PALLETS);im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.castShadow=true;im.receiveShadow=true;im.count=0;scene.add(im);return im;};
   S0.pBase=ip(new THREE.BoxGeometry(1.2,0.14,1.0),new THREE.MeshStandardMaterial({map:TEX.madera,roughness:0.9}));
@@ -213,9 +222,11 @@ function construir(){
     const flecha=new THREE.Mesh(new THREE.ConeGeometry(0.55,1.1,20),new THREE.MeshBasicMaterial({color:0x0891b2,depthTest:false}));flecha.rotation.x=Math.PI;flecha.position.y=2.2;flecha.renderOrder=12;
     S0.marca.add(haz,aro,flecha);S0.marca.userData={aro,flecha};}
   S0.marca.visible=false;scene.add(S0.marca);
-  const tp=new THREE.Group();{const b=caja(0.7,0.18,1.5,mat(0xef4444,{roughness:0.5}));b.position.y=0.15;const m=caja(0.25,1.1,0.2,mat(0x1f2937));m.position.set(0,0.75,0.75);tp.add(b,m);}A.transpaleta=tp;scene.add(tp);
   S0.camiones=[];
-  for(const [alm,n] of Object.entries(NAVES))for(let i=0;i<n.muelles;i++){const c=camion(alm==='ALM-FRIO');const x=n.x0+(n.x1-n.x0)*(i+1)/(n.muelles+1);c.position.set(x,0,n.z0-6.2);c.userData={alm,x,i};scene.add(c);S0.camiones.push(c);}
+  for(const [alm,n] of Object.entries(NAVES))for(let i=0;i<n.muelles;i++){const c=camion(alm==='ALM-FRIO');const x=n.x0+(n.x1-n.x0)*(i+1)/(n.muelles+1);c.position.set(x,0,n.z0-6.2);c.userData={...c.userData,alm,x,i};scene.add(c);S0.camiones.push(c);}
+  // Flujo físico del pedido: picking por viajes, staging/packing/embalaje y carga al camión asignado.
+  S0.flujo=crearFlujo(S0,H);S0.ocultosFlujo=new Set();
+  S0.flujo.ocultarLotes=ids=>{for(const id of ids){const i=S.instPorLote?.get(id);if(i!==undefined){ocultarInstancia(i,true);S.ocultosFlujo.add(i);}}};
   // Cámara orbital: arrastrar = girar, Mayús/derecho = desplazar, rueda = acercar.
   S0.orbita={...PRESETS.panoramica()};S0.objetivo=null;
   instalarControles(S0);
@@ -246,10 +257,12 @@ function construirNave(S0,alm,n){
   muro(n.x0,cz,0.35,d);muro(n.x1,cz,0.35,d);
   // Fondo con puertas seccionales de muelle.
   const ancho=w/(n.muelles+1);
-  for(let i=0;i<=n.muelles;i++){const x0=i===0?n.x0:n.x0+ancho*i+2.2,x1=i===n.muelles?n.x1:n.x0+ancho*(i+1)-2.2;muro((x0+x1)/2,n.z0,x1-x0,0.35);}
-  for(let i=1;i<=n.muelles;i++){const x=n.x0+ancho*i;const p=new THREE.Mesh(new THREE.PlaneGeometry(4.4,4.6),new THREE.MeshStandardMaterial({map:TEX.puertaSeccional,roughness:0.6}));p.position.set(x,2.3,n.z0+0.2);scene.add(p);
-    const dintel=caja(4.4,H-4.6,0.35,panel);dintel.position.set(x,4.6+(H-4.6)/2,n.z0);scene.add(dintel);
-    const rampa=caja(3.6,0.25,2,mat(0x6b7280,{metalness:0.5}));rampa.position.set(x,0.15,n.z0-1);scene.add(rampa);}
+  // El muro de muelles tiene su propio material: se vuelve translúcido mientras se carga el camión del pedido.
+  const panelF=panel.clone();(S0.fondo||(S0.fondo={}))[alm]=panelF;S0.puertasMuelle=S0.puertasMuelle||[];
+  for(let i=0;i<=n.muelles;i++){const x0=i===0?n.x0:n.x0+ancho*i+2.2,x1=i===n.muelles?n.x1:n.x0+ancho*(i+1)-2.2;const m=caja(x1-x0,H,0.35,panelF);m.position.set((x0+x1)/2,H/2,n.z0);scene.add(m);}
+  for(let i=1;i<=n.muelles;i++){const x=n.x0+ancho*i;const p=new THREE.Mesh(new THREE.PlaneGeometry(4.4,4.6),new THREE.MeshStandardMaterial({map:TEX.puertaSeccional,roughness:0.6}));p.position.set(x,2.3,n.z0+0.2);scene.add(p);S0.puertasMuelle.push({alm,x,mesh:p});
+    const dintel=caja(4.4,H-4.6,0.35,panelF);dintel.position.set(x,4.6+(H-4.6)/2,n.z0);scene.add(dintel);
+  }
   // Frente: muro bajo (deja ver el interior) y portones de recepción con cortinas de lamas en la cámara fría.
   muro(cx,n.z1,w,0.35,2.2);
   const puertas=fria?[zonas(alm).recepcion.x]:[zonas(alm).recepcion.x,zonas(alm).recepcion.x+10];
@@ -282,7 +295,7 @@ function construirNave(S0,alm,n){
   const recW=fria?16:26;
   marco(z.recepcion.x+(fria?0:5),z.recepcion.z,recW,6,0xf97316);rotulo('RECEPCIÓN',z.recepcion.x+(fria?0:5),z.recepcion.z+1.6,'#f97316');
   marco(cx,z.staging.z,w-12,6,0x6366f1);rotulo('STAGING',cx-w/4,z.staging.z,'#818cf8');
-  for(let i=0;i<8;i++)pintar(cx-(w-14)/2+i*(w-14)/7,z.staging.z,0.12,5.6,0xa5b4fc);
+  {const xa=n.x0+7,xb=layoutFlujo(alm).otrosHasta;for(let i=0;i<5;i++)pintar(xa+i*(xb-xa)/4,z.staging.z,0.12,5.6,0xa5b4fc);}
   marco(z.jaula.x,z.jaula.z,9,6,0xdc2626);rotulo('JAULA BLOQUEADOS',z.jaula.x,z.jaula.z+1.6,'#ef4444',8);
   rotulo('RACKS',n.x1-9,zRack(alm,1)+2.5,'#facc15',6);
   for(let k=1;k<=n.racks;k++){
@@ -339,91 +352,32 @@ function construirLaboratorio(S0){
   const e=etiqueta('Laboratorio QM',{escala:1.6,color:'#0369a1'});e.position.set(x,H+1.2,z);scene.add(e);
 }
 
-// Líneas de producción completas (máquinas en serie + faja a la recepción). Al clic: nombre y función.
-const MAQUINAS={
-  'LP-01':[['silo','Silo de leche cruda','Almacena la leche cruda aceptada (compartido con las otras líneas).'],['placas','Pasteurizador de placas HTST','Calienta la leche a 72 °C por 15 s y la enfría para conservarla.'],['llenadora','Envasadora refrigerada','Llena y sella las botellas de leche fresca en frío.']],
-  'LP-02':[['tanque','Tanque pulmón aséptico','Mantiene la leche estéril entre el esterilizador y las envasadoras.'],['tubular','Esterilizador tubular UHT','Eleva la leche a 138 °C por 4 s (UHT) y la enfría.'],['tetra','Envasadora aséptica Tetra Pak 1','Forma, llena y sella envases asépticos de 1 L.'],['tetra','Envasadora aséptica Tetra Pak 2','Segunda envasadora en paralelo para la misma OP.'],['empacadora','Empacadora','Agrupa los envases en cajas de 12 y las codifica.']],
-  'LP-03':[['evaporador','Evaporador al vacío de doble efecto','Concentra la leche retirando agua a baja presión.'],['cerradora','Cerradora de latas','Llena y engarza las latas de 410 g.'],['autoclave','Autoclave horizontal 1','Esteriliza las latas cerradas con vapor a presión.'],['autoclave','Autoclave horizontal 2','Segundo autoclave en paralelo.'],['etiquetadora','Etiquetadora','Coloca etiqueta y código de lote a cada lata.']]
-};
-const NOMBRE_LINEA={'LP-01':'LP-01 · Línea Fresca','LP-02':'LP-02 · Línea UHT','LP-03':'LP-03 · Línea Evaporada'};
-function maquina(tipo){
-  const g=new THREE.Group(),inox=acero(),panelM=mat(0x334155,{roughness:0.5});
-  const led=c=>{const l=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:1.5}));return l;};
-  const tablero=()=>{const t=new THREE.Group();const b=caja(0.9,1.4,0.35,panelM);b.position.y=0.7;t.add(b);const pa=caja(0.6,0.4,0.02,mat(0x0ea5e9,{emissive:0x0369a1,emissiveIntensity:0.8}));pa.position.set(0,1.05,0.18);t.add(pa);
-    [0x22c55e,0xf59e0b,0xef4444].forEach((c,i)=>{const l=led(c);l.position.set(-0.2+i*0.2,0.6,0.19);t.add(l);});return t;};
-  if(tipo==='silo'){const s=cil(1.6,1.6,7,inox);s.position.y=3.6;const c=new THREE.Mesh(new THREE.ConeGeometry(1.6,1,24),inox);c.position.y=7.6;g.add(s,c);for(let a=0;a<4;a++){const p=cil(0.08,0.08,1,inox,8);p.position.set(Math.cos(a*Math.PI/2)*1.3,0.5,Math.sin(a*Math.PI/2)*1.3);g.add(p);}}
-  else if(tipo==='placas'){const b=caja(3,2,1.4,inox);b.position.y=1.1;g.add(b);for(let i=0;i<14;i++){const p=caja(0.06,1.8,1.3,mat(0xe2e8f0,{metalness:0.9,roughness:0.15}));p.position.set(-1.3+i*0.2,1.1,0);g.add(p);}const t=tablero();t.position.set(2,0,0.4);g.add(t);}
-  else if(tipo==='llenadora'||tipo==='tetra'||tipo==='empacadora'||tipo==='cerradora'||tipo==='etiquetadora'){const b=caja(2.6,2.2,1.8,mat(tipo==='tetra'?0xe0f2fe:0xf1f5f9,{metalness:0.5,roughness:0.3}));b.position.y=1.1;g.add(b);
-    const v=caja(2.2,1.1,0.05,mat(0x93c5fd,{transparent:true,opacity:0.35,roughness:0.05}));v.position.set(0,1.5,0.93);g.add(v);const top=caja(2.7,0.25,1.9,mat(tipo==='tetra'?0x1d4ed8:0x64748b,{metalness:0.4}));top.position.y=2.35;g.add(top);
-    const t=tablero();t.position.set(1.7,0,0.5);g.add(t);}
-  else if(tipo==='tanque'){const s=cil(1.2,1.2,4,inox);s.position.y=2.3;const d=new THREE.Mesh(new THREE.SphereGeometry(1.2,20,10,0,Math.PI*2,0,Math.PI/2),inox);d.position.y=4.3;g.add(s,d);}
-  else if(tipo==='tubular'){for(let i=0;i<4;i++){const t=cil(0.18,0.18,3.6,inox,12);t.rotation.z=Math.PI/2;t.position.set(0,0.8+i*0.45,0);g.add(t);}const b=caja(0.4,2.4,0.8,inox);b.position.set(-1.9,1.3,0);g.add(b);const b2=b.clone();b2.position.x=1.9;g.add(b2);const t=tablero();t.position.set(2.6,0,0);g.add(t);}
-  else if(tipo==='evaporador'){for(const x of [-1.3,1.3]){const s=cil(1.1,1.1,5,inox);s.position.set(x,2.9,0);const d=new THREE.Mesh(new THREE.SphereGeometry(1.1,20,10,0,Math.PI*2,0,Math.PI/2),inox);d.position.set(x,5.4,0);g.add(s,d);}
-    const tub=cil(0.2,0.2,2.6,inox,12);tub.rotation.z=Math.PI/2;tub.position.set(0,5.9,0);g.add(tub);const t=tablero();t.position.set(2.8,0,0.5);g.add(t);}
-  else if(tipo==='autoclave'){const s=cil(1.05,1.05,4.2,inox);s.rotation.z=Math.PI/2;s.position.y=1.5;g.add(s);const tapa=cil(1.1,1.1,0.25,mat(0x94a3b8,{metalness:0.9,roughness:0.2}));tapa.rotation.z=Math.PI/2;tapa.position.set(2.2,1.5,0);g.add(tapa);
-    const vol=new THREE.Mesh(new THREE.TorusGeometry(0.45,0.06,8,20),mat(0x1f2937));vol.position.set(2.35,1.5,0);vol.rotation.y=Math.PI/2;g.add(vol);for(const x of [-1.4,1.4]){const p=caja(0.3,0.5,1.6,mat(0x475569));p.position.set(x,0.25,0);g.add(p);}}
-  g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-  return g;
-}
-function construirLineas(S0){
-  const scene=S0.scene,dest={'LP-01':['ALM-FRIO',0],'LP-02':['ALM-ATE',0],'LP-03':['ALM-ATE',10]};
-  for(const [cod,lista] of Object.entries(MAQUINAS)){
-    const base=PLANTA[cod],paso=6.4,x0=base.x-(lista.length-1)*paso/2;
-    const losa=caja(lista.length*paso+4,0.25,9,mat(0xd1d5db,{roughness:0.8}));losa.position.set(base.x,0.12,base.z);scene.add(losa);
-    S0.maquinas[cod]={partes:[],leds:[]};
-    lista.forEach(([tipo,nombre,funcion],i)=>{
-      const m=maquina(tipo);m.position.set(x0+i*paso,0.25,base.z);scene.add(m);
-      m.traverse(o=>{if(o.isMesh){o.userData={tipo:'maquina',codigo:cod,nombre,funcion,linea:NOMBRE_LINEA[cod]};S0.pick.push(o);if(o.material?.emissiveIntensity>1)S0.maquinas[cod].leds.push(o);}});
-      S0.maquinas[cod].partes.push(m);
-      // Tuberías superiores que conectan las máquinas en serie.
-      if(i<lista.length-1){const t=cil(0.14,0.14,paso,acero(),10);t.rotation.z=Math.PI/2;t.position.set(x0+i*paso+paso/2,4.2,base.z-1.2);scene.add(t);
-        for(const xx of [x0+i*paso+0.3,x0+(i+1)*paso-0.3]){const v=cil(0.12,0.12,2.4,acero(),8);v.position.set(xx,3,base.z-1.2);scene.add(v);}}
-    });
-    const e=etiqueta(NOMBRE_LINEA[cod],{escala:2.4});e.position.set(base.x,9.5,base.z);scene.add(e);
-    // Faja transportadora (con rodillos) desde la última máquina hasta el portón de recepción.
-    const [alm,off]=dest[cod],n=NAVES[alm],puerta={x:zonas(alm).recepcion.x+off,z:n.z1};
-    const xf=x0+(lista.length-1)*paso+2.6,zb=base.z-6.5;
-    const pts=[{x:xf,z:base.z+2.6},{x:xf+1.6,z:base.z+2.6},{x:xf+1.6,z:zb},{x:puerta.x,z:zb},{x:puerta.x,z:puerta.z-1}];
-    S0.fajas.push({cod,pts,cajas:construirFaja(S0,pts)});
-  }
-}
-function construirFaja(S0,pts){
-  const scene=S0.scene,banda=mat(0x1f2937,{roughness:0.8}),lat=mat(0x64748b,{metalness:0.6});
-  const rod=[];
-  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],len=Math.hypot(b.x-a.x,b.z-a.z),horiz=a.z===b.z;
-    const t=caja(horiz?len:0.9,0.12,horiz?0.9:len,banda);t.position.set((a.x+b.x)/2,0.95,(a.z+b.z)/2);scene.add(t);
-    for(const s of [-0.5,0.5]){const l=caja(horiz?len:0.08,0.25,horiz?0.08:len,lat);l.position.set((a.x+b.x)/2+(horiz?0:s),1.02,(a.z+b.z)/2+(horiz?s:0));scene.add(l);}
-    for(let d=0;d<len;d+=2.5){const p=caja(0.08,0.9,0.08,lat);p.position.set(a.x+(b.x-a.x)*d/len,0.45,a.z+(b.z-a.z)*d/len);scene.add(p);}
-    for(let d=0.3;d<len;d+=0.6)rod.push([a.x+(b.x-a.x)*d/len,a.z+(b.z-a.z)*d/len,horiz]);}
-  const im=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06,0.06,0.86,8),mat(0x9ca3af,{metalness:0.9,roughness:0.25}),rod.length),m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();
-  rod.forEach(([x,z,h],i)=>{e.set(h?Math.PI/2:0,0,h?0:Math.PI/2);q.setFromEuler(e);m4.compose(new THREE.Vector3(x,1.03,z),q,new THREE.Vector3(1,1,1));im.setMatrixAt(i,m4);});scene.add(im);
-  const cajas=[];for(let i=0;i<10;i++){const c=caja(0.55,0.4,0.45,new THREE.MeshStandardMaterial({map:TEX.cajas,roughness:0.85}));c.visible=false;scene.add(c);cajas.push(c);}
-  return cajas;
-}
-
 // ---------- controles de cámara ----------
 function instalarControles(S0){
   const el=S0.renderer.domElement;let drag=null,movido=0;
   el.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey};movido=0;el.setPointerCapture(e.pointerId);});
   el.addEventListener('pointermove',e=>{
     if(!drag){S0.hover={x:e.clientX,y:e.clientY};return;}
-    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;movido+=Math.abs(dx)+Math.abs(dy);S0.objetivo=null;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;movido+=Math.abs(dx)+Math.abs(dy);S0.objetivo=null;S0.manualHasta=performance.now()+25000;
     const o=S0.orbita;if(drag.pan){const k=o.r/700,s=Math.sin(o.th),c=Math.cos(o.th);o.target.x-=(dx*c-dy*s)*k;o.target.z-=(dx*s+dy*c)*k;}
     else{o.th-=dx*0.005;o.ph=Math.max(0.2,Math.min(1.38,o.ph-dy*0.004));}
     if(S0.seguir&&movido>40)dejarDeSeguir();});
   el.addEventListener('pointerup',e=>{const fue=drag&&movido<6;drag=null;if(fue)seleccionar(e);});
   el.addEventListener('pointerleave',()=>{S0.hover=null;});
   el.addEventListener('contextmenu',e=>e.preventDefault());
-  el.addEventListener('wheel',e=>{e.preventDefault();S0.objetivo=null;S0.orbita.r=Math.max(8,Math.min(280,S0.orbita.r*(1+Math.sign(e.deltaY)*0.08)));},{passive:false});
+  el.addEventListener('wheel',e=>{e.preventDefault();S0.objetivo=null;S0.manualHasta=performance.now()+25000;S0.orbita.r=Math.max(8,Math.min(280,S0.orbita.r*(1+Math.sign(e.deltaY)*0.08)));},{passive:false});
 }
 const PRESETS={
-  panoramica:()=>({target:new THREE.Vector3(12,0,-6),r:165,th:0,ph:0.92}),
+  panoramica:()=>({target:new THREE.Vector3(12,0,-4),r:150,th:0,ph:0.74}),
   fria:()=>({target:new THREE.Vector3(-40,1,-15),r:66,th:-0.28,ph:0.88}),
   seca:()=>({target:new THREE.Vector3(52,1,-18),r:88,th:0.26,ph:0.86}),
   lab:()=>({target:new THREE.Vector3(LAB.x,1,LAB.z),r:24,th:0.2,ph:0.95}),
-  pedido:()=>{const p=S?.focoPedido||{x:52,z:-30};return {target:new THREE.Vector3(p.x,1.5,p.z),r:30,th:0.15,ph:0.85};}
+  pedido:()=>{const f=S?.flujo?.foco;if(f)return {target:new THREE.Vector3(f.target.x,f.target.y,f.target.z),r:f.r,th:f.th,ph:f.ph};const p=S?.focoPedido||{x:52,z:-30};return {target:new THREE.Vector3(p.x,1.5,p.z),r:30,th:0.15,ph:0.85};},
+  red:()=>({target:new THREE.Vector3(10,0,75),r:235,th:Math.PI*0.96,ph:0.98})
 };
-export function vistaCamara(nombre){if(!S)return;S.objetivo=(PRESETS[nombre]||PRESETS.panoramica)();}
+// Vista elegida a mano: pausa el enfoque automático; «pedido» lo reanuda.
+export function vistaCamara(nombre){if(!S)return;S.objetivo=(PRESETS[nombre]||PRESETS.panoramica)();
+  if(nombre==='pedido'){S.manualHasta=0;S.focoK=null;}else S.manualHasta=performance.now()+600000;}
 
 // ---------- selección (Raycaster) ----------
 const raycaster=new THREE.Raycaster(),puntero=new THREE.Vector2();
@@ -450,7 +404,7 @@ function lotesPropiosAhora(ahora){
   return (S.datos?.wms?.lotes||[]).map(l=>loteCausal(l,ahora)).filter(l=>l&&Number(l.cajas)>0).map(l=>{const e=estadoLote(l,ahora);return {...l,estado_wms:e.estado,subfase:e.subfase||null,pct:e.pct,pct_calidad:e.pct_calidad};});
 }
 function reconstruir(ahora){
-  let n=0;S.instInfo=[];S.lotesPos=[];S.instPorPos=new Map();S.guardadas=new Map();
+  let n=0;S.instInfo=[];S.lotesPos=[];S.instPorPos=new Map();S.guardadas=new Map();S.instPorLote=new Map();
   const poner=(x,y,z,color,alto,info)=>{if(n>=MAX_PALLETS)return;
     vQ.identity();vPos.set(x,y+0.07,z);vEsc.set(1,1,1);m4.compose(vPos,vQ,vEsc);S.pBase.setMatrixAt(n,m4);
     vPos.set(x,y+0.14+alto/2,z);vEsc.set(1,alto,1);m4.compose(vPos,vQ,vEsc);S.pCarga.setMatrixAt(n,m4);
@@ -468,13 +422,14 @@ function reconstruir(ahora){
     if(l.subfase==='RECEPCION'){const i=enRec[alm]++;p={x:z.recepcion.x-4+(i%5)*1.5,y:0.1,z:z.recepcion.z-1+Math.floor(i/5)*1.4};}
     else if(l.estado_wms==='BLOQUEADO'){const i=enJaula[alm]++;p={x:z.jaula.x-3+(i%4)*1.6,y:0.1,z:z.jaula.z-1.2+Math.floor(i/4)*1.4};}
     else{const c=coordPosicion(l.posicion);if(!c)continue;p={x:c.x,y:c.y,z:c.z};}
-    poner(p.x,p.y,p.z,color,alto,info);S.lotesPos.push({l,p:{x:p.x,y:p.y+alto+0.6,z:p.z}});
+    S.instPorLote.set(l.id_lote,n);poner(p.x,p.y,p.z,color,alto,info);S.lotesPos.push({l,p:{x:p.x,y:p.y+alto+0.6,z:p.z}});
   }
   const otros=otrosProductos(ahora,ocupadas);S.otros=otros;
   const st={'ALM-FRIO':0,'ALM-ATE':0},rc={'ALM-FRIO':0,'ALM-ATE':0};
   for(const l of otros.lotes){
     const z=zonas(l.almacen),info={tipo:'otros',almacen:l.almacen},alto=0.85+(l.cajas%3)*0.15;
-    if(String(l.posicion).startsWith('ST-')){const i=st[l.almacen]++,w=NAVES[l.almacen].x1-NAVES[l.almacen].x0-16;poner(z.staging.x-w/2+(i%12)*(w/11),0.1,z.staging.z-1.4+Math.floor(i/12)*1.6,COLOR.OTROS,alto,info);}
+    if(String(l.posicion).startsWith('ST-')){const i=st[l.almacen]++,xa=NAVES[l.almacen].x0+3,xb=layoutFlujo(l.almacen).otrosHasta,porFila=Math.max(1,Math.floor((xb-xa)/1.7));
+      poner(xa+0.6+(i%porFila)*1.7,0.1,z.staging.z-1.4+Math.floor(i/porFila)*1.6,COLOR.OTROS,alto,info);}
     else if(l.estado==='EN_RECEPCION'){const i=rc[l.almacen]++;poner(z.recepcion.x+3+(i%5)*1.5,0.1,z.recepcion.z+0.6+Math.floor(i/5)*1.3,COLOR.OTROS,alto,info);}
     else{const c=coordPosicion(l.posicion);if(c){if(l.base)S.instPorPos.set(l.posicion,n);poner(c.x,c.y,c.z,COLOR.OTROS,alto,info);}}
   }
@@ -576,48 +531,17 @@ function animar(ms){
   if(enQM.length)caminar(elena,puntoEnRuta(ptsLab,ciclo(ms,16000)));else caminar(elena,{x:LAB.x,z:LAB.z+1,dir:Math.PI});
   S.labVidrio.material.opacity=enQM.length?0.2+0.05*Math.sin(ms/500):0.14;
   for(const v of S.incubadoras)v.material.emissiveIntensity=enQM.length?0.8+0.4*Math.sin(ms/300):0.25;
-  // Sebastián con transpaleta eléctrica en el pasillo del pedido activo.
-  const seb=A['OP-WMS-SEB'],pedro=A['OP-WMS-DES'],tp=A.transpaleta;
-  const almPed=S.reservasPedido?.[0]?.almacen||'ALM-ATE',zp=zonas(almPed);
+  // Flujo físico del pedido (picking por viajes → staging/packing/embalaje → carga al camión asignado).
+  const seb=A['OP-WMS-SEB'],pedro=A['OP-WMS-DES'];
+  const G=S.guia&&S.guia.id_pedido===rec?.pedido?.id_pedido?S.guia:null;
   const preparado=rec&&rec.cifras?.preparado>=rec.cifras?.pedido;
-  let ps;const G=S.guia&&S.guia.id_pedido===rec?.pedido?.id_pedido?S.guia:null;
-  // Cajas que Sebastián lleva en la transpaleta y pallet embalado en packing.
-  if(!S.cargaSeb){S.cargaSeb=new THREE.Group();for(let k=0;k<4;k++){const b=caja(0.55,0.4,0.55,mat(0xb45309,{roughness:0.8}));b.position.set(0,0.45+k*0.42,0);b.visible=false;S.cargaSeb.add(b);}S.scene.add(S.cargaSeb);
-    S.paletEmb=new THREE.Group();const cajas=caja(1.2,1.1,1.2,mat(0xb45309,{roughness:0.8}));cajas.position.y=0.65;const film=caja(1.3,1.2,1.3,mat(0xe0f2fe,{transparent:true,opacity:0.55,roughness:0.1}));film.position.y=0.65;const banda=caja(1.32,0.18,1.32,mat(0xb91c2b));banda.position.y=0.9;
-    S.paletEmb.add(cajas,film,banda);S.paletEmb.userData={film,banda};S.paletEmb.visible=false;S.scene.add(S.paletEmb);}
-  const ptsGuia=G?[{x:zp.staging.x+4,z:zp.staging.z+1.5},...G.lotes.map(id=>S.posLote?.get(id)).filter(Boolean),{x:zp.staging.x-2,z:zp.staging.z+1.5}]:null;
-  if(G&&G.fase==='ANTES'){const n=NAVES[almPed],k=1+((n.racks||2)-1),zr=zRack(almPed,k)+2.5;ps=idaVuelta([{x:n.x0+6,z:zr},{x:n.x1-6,z:zr}],ciclo(ms,26000));}
-  else if(G&&G.fase==='IR'&&ptsGuia[G.idx+1]){const a=ptsGuia[G.idx],b=ptsGuia[G.idx+1],f=Math.min(1,(performance.now()-G.t0)/(G.dur||6000));ps=puntoEnRuta(ruta(a,{x:b.x,z:b.z,pasillo_z:b.pasillo_z},almPed),f);}
-  else if(G&&G.fase==='ESPERA'&&ptsGuia[G.idx+1]){const b=ptsGuia[G.idx+1];ps={x:b.x,z:b.pasillo_z??b.z,dir:0};}
-  else if(G&&G.fase==='PACKING')ps=idaVuelta([{x:zp.staging.x-4,z:zp.staging.z+1.5},{x:zp.staging.x,z:zp.staging.z+2.6}],ciclo(ms,5000));
-  else if(G&&G.fase==='EMBALADO')ps={x:zp.staging.x-5,z:zp.staging.z+2.6,dir:0};
-  if(S.cargaSeb){const n=G?Math.min(4,G.cargados||0):0;S.cargaSeb.children.forEach((b,k)=>{b.visible=k<n&&G&&!['PACKING','EMBALADO'].includes(G.fase);});}
-  if(S.paletEmb){const vis=G&&['PACKING','EMBALADO'].includes(G.fase);S.paletEmb.visible=!!vis;if(vis){S.paletEmb.position.set(zp.staging.x-2,0,zp.staging.z+1.5);const f=G.fase==='EMBALADO'?1:Math.min(1,(G.pct||0)/100);
-    S.paletEmb.userData.film.scale.set(1,Math.max(0.02,f),1);S.paletEmb.userData.film.position.y=0.05+0.6*f;S.paletEmb.userData.banda.visible=f>=0.99;}}
-  if(ps);
-  else if(rec&&!preparado&&S.reservasPedido?.length){const n=S.reservasPedido.length,f=ciclo(ms,30000*n),i=Math.floor(f*n),c=S.reservasPedido[i];
-    ps=idaVuelta(ruta({x:zp.staging.x,z:zp.staging.z},{x:c.x,z:c.z,pasillo_z:c.pasillo_z},almPed),(f*n)%1);}
-  else if(rec?.carga_pendiente&&!rec?.embalaje)ps=idaVuelta([{x:zp.staging.x-3,z:zp.staging.z+1},{x:zp.staging.x+3,z:zp.staging.z+1}],ciclo(ms,8000));
-  else ps={x:zp.staging.x-6,z:zp.staging.z+2.5,dir:0};
-  caminar(seb,ps);tp.position.set(ps.x-Math.sin(seb.rotation.y)*1.1,0,ps.z-Math.cos(seb.rotation.y)*1.1);tp.rotation.y=seb.rotation.y;
-  if(S.cargaSeb){S.cargaSeb.position.copy(tp.position);S.cargaSeb.rotation.y=tp.rotation.y;}
-  // Zona de packing visible y la caja que Sebastián toma del rack y deja en la transpaleta.
-  if(!S.zonaPack){S.zonaPack=new THREE.Group();const p=new THREE.Mesh(new THREE.PlaneGeometry(9,5),mat(0xfef3c7,{roughness:0.9}));p.rotation.x=-Math.PI/2;p.position.y=0.03;S.zonaPack.add(p);
-    const b=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(9,0.01,5)),new THREE.LineBasicMaterial({color:0xfacc15}));b.position.y=0.04;S.zonaPack.add(b);
-    const e=etiqueta('ZONA DE PACKING Y EMBALAJE',{escala:0.9,fondo:'rgba(250,204,21,.95)'});e.position.y=3.4;S.zonaPack.add(e);S.scene.add(S.zonaPack);
-    S.cajaMano=caja(0.5,0.36,0.42,mat(0xb45309,{roughness:0.8}));S.cajaMano.visible=false;S.scene.add(S.cajaMano);}
-  S.zonaPack.visible=!!rec;S.zonaPack.position.set(zp.staging.x-2,0,zp.staging.z+1.5);
-  const lpE=G&&G.fase==='ESPERA'?S.posLote?.get(G.lotes[G.idx]):null;
-  if(lpE){const f=ciclo(ms,2400),m=seb.userData.miembros;seb.rotation.y=Math.atan2(lpE.x-seb.position.x,lpE.z-seb.position.z);
-    if(m){m.bi.rotation.x=m.bd.rotation.x=-1.6-0.5*Math.sin(f*Math.PI);}
-    const n=Math.min(4,G.cargados||0),dst={x:tp.position.x,y:0.45+n*0.42,z:tp.position.z},a=f<0.5?f*2:1,h=Math.sin(a*Math.PI)*0.8;
-    S.cajaMano.visible=f<0.95;S.cajaMano.position.set(lpE.x+(dst.x-lpE.x)*a,Math.max(0.4,(lpE.y||1)+(dst.y-(lpE.y||1))*a+h),lpE.z+(dst.z-lpE.z)*a);}
-  else if(S.cajaMano)S.cajaMano.visible=false;
-  // Pedro: plan de carga, guía y salida en el muelle.
-  const enMuelle=rec&&(rec.guia_pendiente||(rec.embalaje&&rec.carga_pendiente));
-  const nP=NAVES[almPed],muelleX=nP.x0+(nP.x1-nP.x0)/(nP.muelles+1);
-  if(enMuelle)caminar(pedro,idaVuelta([{x:zp.staging.x,z:zp.staging.z},{x:muelleX,z:zp.staging.z},{x:muelleX,z:nP.z0+1}],ciclo(ms,14000)));
-  else caminar(pedro,idaVuelta([{x:muelleX-3,z:nP.z0+2},{x:muelleX+3,z:nP.z0+2}],ciclo(ms,18000)));
+  const prevOc=S.ocultosFlujo;S.ocultosFlujo=new Set();
+  const F=actualizarFlujo(S.flujo,ms,{rec,G,items:S.datos?.items,wms:S.datos?.wms,fase:S.datos?.fase,ahora,seb,pedro});
+  for(const i of prevOc)if(!S.ocultosFlujo.has(i))ocultarInstancia(i,false);
+  const almP=F.principal||'ALM-ATE',LP=layoutFlujo(almP);
+  // Sebastián: sin viaje en curso, revisa el carril del pedido en staging. Pedro: en la zona de pre-carga y muelle.
+  if(!F.usaSeb)caminar(seb,idaVuelta([{x:LP.carril.x,z:LP.carril.z-1.6},{x:LP.carril.x+9,z:LP.carril.z-1.6}],ciclo(ms,16000)));
+  if(pedro.parent===S.scene)caminar(pedro,idaVuelta([{x:LP.muelle-3.2,z:LP.z0+4.1},{x:LP.muelle+3.2,z:LP.z0+4.1}],ciclo(ms,F.ff==='PRECARGA'?9000:18000)));
   // Flota de Otros productos (24 h, 3 turnos): MC-F2, MC-F3, MC-A3, MC-A4 siempre en movimiento.
   [['MC-F2','ALM-FRIO',0],['MC-F3','ALM-FRIO',1],['MC-A3','ALM-ATE',0],['MC-A4','ALM-ATE',1]].map(([id,alm,i])=>animarOtrosMC(ms,id,alm,i,act.franja,recarga));
   // Cuadrilla de fondo según la franja horaria.
@@ -632,17 +556,17 @@ function animar(ms){
   }
   // Camiones: en despacho (18–22) salen y vuelven a sus bahías; el del pedido activo espera en su muelle.
   for(const c of S.camiones){const {alm,x,i}=c.userData,n=NAVES[alm];let zz=n.z0-6.2;
-    if(act.franja==='DESPACHO'){const f=ciclo(ms,40000,i*11000);zz=f<0.3?n.z0-6.2-f/0.3*30:f<0.6?n.z0-36.2:n.z0-36.2+(f-0.6)/0.4*30;}
-    c.position.set(x,0,zz);}
+    const nuestro=F.muelleNuestro!=null&&alm===almP&&Math.abs(x-F.muelleNuestro)<0.1,fu=c.userData.furgon;
+    // Camión asignado: furgón translúcido y sin techo para ver la carga; la flota de esa nave queda en sus muelles.
+    if(fu){const op=nuestro?0.22:1;fu.paredM.opacity=fu.logoM.opacity=op;fu.paredM.depthWrite=fu.logoM.depthWrite=!nuestro;fu.techoF.visible=!nuestro;}
+    if(act.franja==='DESPACHO'&&!(F.muelleNuestro!=null&&alm===almP)){const f=ciclo(ms,40000,i*11000);zz=f<0.3?n.z0-6.2-f/0.3*30:f<0.6?n.z0-36.2:n.z0-36.2+(f-0.6)/0.4*30;}
+    c.position.set(x,0,zz);
+    // Puerta seccional del muelle: se enrolla arriba cuando hay un camión acoplado.
+    const pu=S.puertasMuelle.find(d=>d.alm===alm&&Math.abs(d.x-x)<0.1);if(pu){const y=zz>n.z0-7?6.9:2.3;pu.mesh.position.y+=(y-pu.mesh.position.y)*0.08;}}
+  for(const [alm,m] of Object.entries(S.fondo||{})){const tr=F.ff==='CARGA'&&alm===almP;if(m.transparent!==tr){m.transparent=tr;m.opacity=tr?0.28:1;m.depthWrite=!tr;m.needsUpdate=true;}}
   // Torretas ámbar giratorias.
   for(const id of ['MC-F1','MC-F2','MC-F3','MC-A1','MC-A2','MC-A3','MC-A4'])A[id].userData.giro.rotation.y=ms/180+id.charCodeAt(4);
-  // Líneas: cajas avanzando por la faja cuando hay una OP en proceso (si no, ritmo de limpieza/CIP lento).
-  const ops=S.datos?.wms?.proximas_ops||[];
-  for(const fj of S.fajas){
-    const activa=ops.some(o=>o.linea===fj.cod&&o.inicio<=ahora&&o.fin>ahora),vel=activa?14000:0;
-    fj.cajas.forEach((c,k)=>{c.visible=activa;if(!activa)return;const p=puntoEnRuta(fj.pts,ciclo(ms,vel,k*vel/fj.cajas.length));c.position.set(p.x,1.25,p.z);c.rotation.y=p.dir;});
-    for(const l of S.maquinas[fj.cod].leds)l.material.emissiveIntensity=activa?(Math.sin(ms/250+l.id)>0?2:0.4):0.6;
-  }
+  animarRed(S,ms);
   // Anillos de progreso: lotes en inspección o del pedido en picking, solo de cerca o con el mouse encima.
   let hov=null;if(S.hover&&(!S.ultHover||ms-S.ultHover>120)){S.ultHover=ms;const u=impacto(S.hover.x,S.hover.y);S.hovId=u?.tipo==='lote'?u.id_lote:null;}hov=S.hovId;
   let k=0;const cam=S.camera.position;
@@ -661,11 +585,17 @@ function animar(ms){
   // Ubicar: haz y aro pulsante sobre el pallet. Seguimiento: la cámara acompaña al lote, al montacargas o al operario.
   if(S.marcaHasta&&ms<S.marcaHasta){S.marca.visible=true;S.marca.userData.aro.scale.setScalar(1+0.25*Math.sin(ms/160));S.marca.userData.flecha.position.y=2.2+0.4*Math.sin(ms/220);}else S.marca.visible=false;
   if(S.seguir)seguirLote(ms,rec,preparado);
-  // Cámara (transición suave entre vistas).
-  const o=S.orbita;
+  // Cámara: enfoque automático por etapa (picking = sigue al operario; packing = estación de staging; despacho = muelle),
+  // salvo que el usuario haya movido la cámara hace poco o esté siguiendo un lote.
+  const o=S.orbita,fo=F.foco;
+  if(fo&&!S.seguir&&!(S.manualHasta>ms)){const tg=new THREE.Vector3(fo.target.x,fo.target.y,fo.target.z);
+    if(S.focoK!==fo.k){S.focoK=fo.k;S.objetivo={target:tg,r:fo.r,th:fo.th,ph:fo.ph,auto:true};}
+    else if(fo.seguir){if(S.objetivo?.auto)S.objetivo.target.copy(tg);else if(!S.objetivo)o.target.lerp(tg,0.05);}}
+  else if(!fo)S.focoK=null;
   if(S.objetivo){const g=S.objetivo,f=0.07;o.target.lerp(g.target,f);o.r+=(g.r-o.r)*f;o.th+=(g.th-o.th)*f;o.ph+=(g.ph-o.ph)*f;if(Math.abs(g.r-o.r)<0.2&&o.target.distanceTo(g.target)<0.1)S.objetivo=null;}
   S.camera.position.set(o.target.x+o.r*Math.sin(o.ph)*Math.sin(o.th),o.target.y+o.r*Math.cos(o.ph),o.target.z+o.r*Math.sin(o.ph)*Math.cos(o.th));
   S.camera.lookAt(o.target);
+  S.scene.fog.density=0.0032*Math.min(1,110/Math.max(110,o.r));
   // Cabecera: hora, turno y zona térmica.
   if(!S.ultCab||ms-S.ultCab>500){S.ultCab=ms;const r=S.cab.querySelector('[data-wms3d-reloj]'),sub=S.cab.querySelector('[data-wms3d-sub]');
     if(r)r.textContent=`${ahora.slice(8,10)}/${ahora.slice(5,7)} ${ahora.slice(11,19)} · ${act.turno}`;
@@ -727,7 +657,8 @@ function seguirLote(ms,rec,preparado){
   else if(l.subfase==='RECEPCION'){p=posLote(id);txt=`${id} · Recepción y conteo (VI)`;pct=l.pct;}
   else if(rec&&S.lotesPedido?.has(id)){
     const ped=rec.cifras.pedido,rep=(rec.picking_borrador||[]).reduce((s,b)=>s+Number(b.cajas),0);
-    if(rec.guia_pendiente||(rec.embalaje&&rec.carga_pendiente)){p=A['OP-WMS-DES'].position;txt=`${id} · ${rec.guia_pendiente?'Guía emitida · esperando salida':'Plan de carga en el muelle'} (Pedro)`;pct=rec.guia_pendiente?85:70;}
+    if(rec.guia_pendiente||(rec.embalaje&&rec.carga_pendiente)){p=A['OP-WMS-DES'].getWorldPosition(new THREE.Vector3());txt=`${id} · ${rec.guia_pendiente?'Guía emitida · esperando salida':'Plan de carga en el muelle'} (Pedro)`;pct=rec.guia_pendiente?85:70;}
+    else if(S.flujo?.texto){p=S.flujo.foco?.target||A['OP-WMS-SEB'].position;txt=`${id} · ${S.flujo.texto}`;pct=preparado?(rec.carga_pendiente?60:70):Math.round(40*rep/Math.max(1,ped));}
     else if(rec.carga_pendiente){p=A['OP-WMS-SEB'].position;txt=`${id} · Embalaje en staging (Sebastián)`;pct=55;}
     else if(!preparado){p=A['OP-WMS-SEB'].position;txt=`${id} · Picking · ${rep}/${ped} cajas (Sebastián)`;pct=Math.round(40*rep/Math.max(1,ped));}
     else{p=posLote(id);txt=`${id} · Preparado`;pct=50;}

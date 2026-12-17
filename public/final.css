@@ -672,3 +672,6 @@ body:has(#relojBar:not([hidden])) .sidebar{height:calc(100vh - 78px - 44px)}
 .pp-tabla .data-table td:last-child{white-space:nowrap}
 /* Separación uniforme entre los bloques de Finanzas */
 .fin-ideas,.fin-sec,.fin-ideas+.notice{margin-bottom:14px}
+
+/* Escena 3D única del almacén dentro de la tarjeta de packing / carga */
+.flujo-escena .wms3d-host{margin:0;border:0;border-radius:0 0 12px 12px;min-height:480px;height:min(64vh,680px)}
