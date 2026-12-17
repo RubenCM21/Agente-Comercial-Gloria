@@ -3,7 +3,7 @@ import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=7';
 import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL,siguienteAbas} from './abas-ui.js?v=16';
 import {montarMapaAbas,moverVehiculos,modoMapa} from './abas-mapa.js?v=16';
-import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=10';
+import {vistaFinanzasModulo,vistaCuentasPorCobrar,avisosControl} from './fin-ui.js?v=11';
 import {htmlEstadoCuenta,alertaCobranza,semaforoPedido} from './cuenta-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=7';
@@ -867,7 +867,7 @@ const fechaOperativa=()=>fechaDemo||app.datos?.fecha_servidor||fechaReal();
 setInterval(()=>{if(!app.datos)return;if(app.view==='produccion')actualizarProduccion(app.datos,fechaOperativa());else if(app.view==='ag_mantenimiento'&&!app.datos.escenario_pc3)actualizarMantenimiento(fechaOperativa());},1000);
 function jefaturaFinView(){const tab=app.jefFinTab==='topes'?'topes':'creditos';
   const tabs=`<div class="fin-tabs">${[['creditos','Solicitudes de crédito','Líneas de crédito de clientes'],['topes','Casos y parámetros de pago','Casos escalados de Cuentas por pagar y topes FIN']].map(([k,t,s])=>`<button type="button" class="fin-tab ${tab===k?'activa':''}" data-jf-tab="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>`;
-  return head('⚖','Jefatura de Finanzas','Decisiones de la Jefatura: líneas de crédito, casos escalados de pago y parámetros FIN.')+tabs+(tab==='topes'?vistaJefatura(app.abas,hUI,{error:comprasError,sinCabecera:true}):staffView('finanzas',{sinCabecera:true}));}
+  return head('⚖','Jefatura de Finanzas','Decisiones de la Jefatura: líneas de crédito, casos escalados de pago y parámetros FIN.')+avisosControl(app.fin,hUI)+tabs+(tab==='topes'?vistaJefatura(app.abas,hUI,{error:comprasError,sinCabecera:true}):staffView('finanzas',{sinCabecera:true}));}
 function staffView(rol,opc={}){const fin=rol==='finanzas',arr=app.staff[rol];return `${opc.sinCabecera?'':head(fin?'▤':'♙',fin?'Jefatura de Finanzas':'Jefatura Comercial',fin?'Evaluación humana de líneas de crédito.':'Descuentos especiales mayores al 5 % y hasta 12 %, sujetos a margen mínimo.')}
   <div class="notice">${fin?'Finanzas puede aprobar una línea, ofrecer un monto menor o rechazarla. El cliente debe aceptar antes de que se active el crédito.':'Jefatura puede aprobar el porcentaje, ofrecer uno menor o rechazarlo; el descuento nunca se aplica sin aceptación del cliente.'}</div>
   <div class="toolbar" style="margin-top:13px">${button('Actualizar solicitudes',`data-actualizar-staff="${rol}"`,'secondary')}</div>
@@ -923,6 +923,7 @@ document.addEventListener('submit',e=>{const form=e.target;e.preventDefault();
   if(form.id==='chatForm'){sendChat();return;}
   if(form.id==='ceoChatForm'){const m=form.elements.mensaje.value;return run(()=>consultarCEO(m));}
   if(form.id==='finChatForm'){const m=$('#finChatMsg')?.value.trim();if(!m)return;return run(()=>accionFin({accion:'chat_finanzas',mensaje:m,id_pedido:pedidoActual()?.id_pedido},()=>'Finanzas respondió en el chat.'));}
+  if(form.id==='abasAjusteForm'){const f=form.elements;return run(()=>accionAbas({accion:'abas_ajustar_inventario',insumo:f.insumo.value,motivo:f.motivo.value,cantidad:Number(f.cantidad.value),nota:f.nota.value}));}
   if(form.id==='abasChatForm'){const m=form.elements.mensaje.value;return run(()=>accionAbas({accion:'chat_abastecimiento',mensaje:m}));}
   if(form.id==='transporteChatForm'){return run(()=>enviarTransporte(form.elements.mensaje.value));}
   if(form.id==='almacenChatForm'){const m=form.elements.mensaje.value;return run(()=>enviarAlmacen(m));}

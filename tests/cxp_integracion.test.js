@@ -192,9 +192,16 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
     const l69=VC[0].lineas.find(l=>l.cuenta==='69'),l25=VC[0].lineas.find(l=>l.cuenta==='25');
     assert.ok(l69.haber_cent>0&&l25.debe_cent===l69.haber_cent,'costó menos que el estándar: Dr 25 / Cr 69');
     const cpp=(18000*0.31+1000*0.25)/19000;assert.equal(l69.haber_cent,Math.round((0.31*4800-Math.round(4800*cpp*100)/100)*100),'variación = (estándar − costo promedio) × latas consumidas');
+    // Ajuste manual de inventario: merma de 200 latas al costo promedio; entra al kardex y al libro (Dr 65 / Cr 25) y la conciliación sigue cuadrando.
+    await assert.rejects(()=>A({accion:'abas_ajustar_inventario',insumo:'INS-LATA',motivo:'MERMA',cantidad:99999999},FIN),/Solo hay|fuera|distinto/);
+    const aj=await A({accion:'abas_ajustar_inventario',insumo:'INS-LATA',motivo:'MERMA',cantidad:200,nota:'Latas golpeadas'},FIN);assert.match(aj.mensaje,/AJ-001/);
+    await con(async q=>{await prepararConta(q,esq);await contabilizar(q,FIN);await contabilizar(q,FIN);});
+    const DA=(await con(async q=>leerConta(q,FIN,{limite:500}))).diario.filter(a=>a.evento==='AJ:AJ-001');
+    assert.equal(DA.length,1);assert.ok(DA[0].lineas.find(l=>l.cuenta==='65').debe_cent>0&&DA[0].lineas.find(l=>l.cuenta==='25').haber_cent>0,'pérdida: Dr 65 / Cr 25');
     const CV=await con(async q=>leerConta(q,FIN));
     assert.equal(CV.variacion_insumos_cent,-l69.haber_cent,'el libro expone la variación acumulada (negativa = ahorro)');
     assert.ok(CV.puente_flujo.cuadra&&Number.isFinite(CV.libro_proveedores_cent),'puente de flujo y libro de proveedores disponibles');
+    assert.ok(CV.kardex25&&CV.kardex25.cuadra&&CV.kardex25.entradas_sin_factura_cent>0&&CV.kardex25.compras_previas_n>0,'el kardex concilia con la cuenta 25 explicando lo pendiente de factura y las compras previas');
     const prod=D1.filter(a=>a.tipo==='PRODUCCION'&&a.evento.startsWith('PROD:'));assert.equal(prod.length,1);assert.equal(prod[0].evento,'PROD:OP-T1');
     assert.equal(prod[0].lineas.find(l=>l.cuenta==='21').debe_cent,Math.round(100*std.total*100),'producto terminado a costo estándar');
     assert.ok(prod[0].lineas.find(l=>l.cuenta==='79').haber_cent>0,'MOD y CIF se absorben al costo');

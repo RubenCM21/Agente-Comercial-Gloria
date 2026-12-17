@@ -61,3 +61,9 @@ En Abastecimiento (Compras) hay una sección «Kardex valorizado de insumos» pa
 - **Puente de saldos** por ingresos y egresos: brecha = solo banco + duplicados + diferencias − solo ERP; el control debe ser 0.
 - **Abono sin identificar:** no entra al libro ni reduce ninguna cuenta por cobrar. Finanzas puede *aplicarlo a una factura abierta* (registra un cobro normal con la referencia del banco, con su asiento, y la línea pasa a conciliada) o *escalarlo a la Jefatura* (queda como partida escalada; solo una vez). En modo histórico es solo lectura.
 - **Límites:** el extracto no viene de un banco real; solo se concilian cobros y pagos a proveedores (no planilla, gastos ni portafolio); las comisiones del banco se muestran pero no generan asiento automático.
+
+## Ajustes de inventario, kardex contra cuenta 25 y alertas de control
+
+- **Ajuste de inventario (Abastecimiento → Kardex):** merma, diferencia de conteo físico (suma o resta) o devolución al proveedor. Sale o entra al costo promedio del kardex, descuenta el stock y deja el asiento `AJ:<id>` (pérdida Dr 65 / Cr 25; sobrante Dr 25 / Cr 65). No se puede sacar más de lo que hay.
+- **Kardex contra la cuenta 25 (Apoyo gerencial → Contabilidad → Controles y análisis):** compara el movimiento del kardex con el de la cuenta 25 (compras, consumo, variación y ajustes). Lo recibido sin factura y las OP en curso son partidas conciliatorias; las compras anteriores al inicio de la simulación ya están en el saldo inicial.
+- **Alertas:** si la cuenta 42 deja de cuadrar con la lista de CxP, el kardex con la cuenta 25 o el puente bancario, aparece un aviso en «Control de Finanzas» y en la Jefatura de Finanzas. Es solo un aviso de lectura: no abre caso.

@@ -62,6 +62,8 @@ export function asientoProduccion({md_leche,md_otros,mod,cif}){
 }
 // Devengos (importes positivos) y sus reversos (cuando el devengado baja se corrige con un contra-asiento, nunca editando).
 export const asientoCostoVenta=({monto})=>[D('69',monto,'Costo de ventas a costo estándar'),H('21',monto,'Salida de producto terminado')];
+// monto firmado en centavos: negativo = pérdida (Dr 65 / Cr 25), positivo = sobrante (Dr 25 / Cr 65).
+export const asientoAjusteInventario=({monto})=>monto<0?[D('65',-monto,'Merma o diferencia de inventario de insumos'),H('25',-monto,'Baja de materiales del almacén')]:[D('25',monto,'Sobrante de materiales del almacén'),H('65',monto,'Recuperación por diferencia de inventario')];
 export const asientoMerma=({monto})=>[D('65',monto,'Merma de producto rechazado'),H('21',monto,'Baja de producto terminado')];
 export const asientoServicio=({monto,gasto='63'})=>[D(gasto,monto,'Servicio devengado'),H('42',monto,'Por pagar a terceros')];
 export const reverso=lineas=>lineas.map(l=>({...l,debe_cent:l.haber_cent,haber_cent:l.debe_cent}));

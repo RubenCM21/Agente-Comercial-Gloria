@@ -165,7 +165,7 @@ export function inventario({inicio,ops=[],ocs=[],cisternas=[],ajustes=[]},ahora)
 }
 // ---------- kardex valorizado de insumos (envases y aditivos; la leche va por litros y silos) ----------
 // Mismo libro que el inventario, pero con soles: entradas al precio de la OC (sin IGV), salidas al costo promedio ponderado.
-export function kardex({inicio,ops=[],ocs=[]},ahora){
+export function kardex({inicio,ops=[],ocs=[],ajustes=[]},ahora){
   const t=aMin(ahora),res={};
   for(const k of ENVASES){
     const I=INSUMOS[k],mov=[];
@@ -177,10 +177,15 @@ export function kardex({inicio,ops=[],ocs=[]},ahora){
     for(const o of ops.filter(o=>o.inicio&&o.inicio>=inicio&&o.inicio<=ahora&&!String(o.id_plan).startsWith('INSP-'))){
       const c=consumoOP(o)[k];if(c)mov.push({t:aMin(o.inicio),fecha:o.inicio,tipo:'SALIDA',ref:o.id_plan,detalle:`${o.cajas} cajas de ${o.id_producto}`,cant:c});
     }
+    // Ajustes manuales (merma, conteo físico, devolución al proveedor): solo los que tienen motivo; los de arranque de la simulación no son movimientos de almacén.
+    for(const a of ajustes||[])if(a.motivo&&a.insumo===k&&a.sim<=ahora&&Number(a.cantidad))mov.push({t:aMin(a.sim),fecha:a.sim,tipo:'AJUSTE',ref:a.id,detalle:`${a.motivo==='MERMA'?'Merma':a.motivo==='CONTEO'?'Diferencia de conteo físico':'Devolución al proveedor'}${a.nota?' · '+a.nota:''}`,cant:Number(a.cantidad),motivo:a.motivo});
     mov.sort((a,b)=>a.t-b.t||(a.tipo==='SALIDA')-(b.tipo==='SALIDA'));
     let cant=0,valor=0;const filas=[];
     for(const m of mov){
       if(m.tipo==='SALIDA'){const cpp=cant>0?valor/cant:I.precio;const sale=Math.min(m.cant,Math.max(cant,0));m.cu=cpp;m.faltante=m.cant-sale;m.valor=Math.round(sale*cpp*100)/100;cant-=sale;valor-=m.valor;m.cant=sale;}
+      else if(m.tipo==='AJUSTE'){const cpp=cant>0?valor/cant:I.precio;m.cu=cpp;m.faltante=0;
+        if(m.cant<0){const sale=Math.min(-m.cant,Math.max(cant,0));m.valor=-Math.round(sale*cpp*100)/100;cant-=sale;valor+=m.valor;m.cant=-sale;}
+        else{m.valor=Math.round(m.cant*cpp*100)/100;cant+=m.cant;valor+=m.valor;}}
       else{m.valor=Math.round(m.cant*m.cu*100)/100;cant+=m.cant;valor+=m.valor;}
       filas.push({fecha:m.fecha,tipo:m.tipo,ref:m.ref,detalle:m.detalle||'',cant:m.cant,cu:Math.round(m.cu*10000)/10000,valor:m.valor,faltante:m.faltante||0,saldo_cant:Math.round(cant),saldo_valor:Math.round(valor*100)/100,cpp:cant>0?Math.round(valor/cant*10000)/10000:0});
     }

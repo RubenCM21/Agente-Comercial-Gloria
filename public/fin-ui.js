@@ -3,7 +3,7 @@ import {chipsHtml} from './chat-sugerencias.js?v=3';
 //  · «Este pedido»: decisión de facturación (formato de 6 puntos), los 3 momentos (POD → factura → cobro), cobranza y la hoja de costos con todos los agentes.
 //  · «Gloria · visión general»: caja, CxC/CxP, indicadores del curso, proyección de caja, control de compras y rentabilidad por pedido.
 import {vistaPedidoFin} from './fin-pedido-ui.js?v=3';
-import {vistaGerencial} from './fin-gerencial-ui.js?v=1';
+import {vistaGerencial} from './fin-gerencial-ui.js?v=2';
 
 const N=n=>(Number(n)||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const S=n=>(n<0?'− ':'')+'S/ '+N(Math.abs(n));
@@ -90,8 +90,9 @@ function seccion5(fin,h){
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Semana</th><th class="num">Entra</th><th class="num">Sale</th><th class="num">Saldo al cierre</th></tr></thead><tbody>${sem.map(s=>`<tr class="${s.bajo?'fin-vencida':''}"><td>${dm(s.desde)} – ${dm(s.hasta)}</td><td class="num">${S(s.ent)}</td><td class="num">${S(s.sal)}</td><td class="num"><b>${S(s.saldo)}</b>${s.bajo?' ⚠️':''}</td></tr>`).join('')}</tbody></table></div>
     <p class="ef-muted">Usa la fecha prevista de cobro de cada factura (R5) y el vencimiento de cada cuenta por pagar.${pr.vencido_por_cobrar_cent>0?` No se proyecta el cobro de ${S(pr.vencido_por_cobrar_cent/100)} ya vencido: hay que gestionarlo.`:''}</p></section>`;
 }
+export const avisosControl=(fin,h)=>(fin?.alertas||[]).length?`<div class="notice error"><b>⚠️ Controles que no cuadran</b><ul>${fin.alertas.map(a=>`<li>${h.esc(a.mensaje)}</li>`).join('')}</ul></div>`:'';
 function general(fin,h){
-  return ideas(h)+`<div class="notice">La sección <b>1 · ¿Se puede facturar?</b> es de cada pedido: está en la pestaña «Este pedido».</div>`+seccion2(fin,h)+seccion3(fin,h)+seccion4(fin,h)+seccion5(fin,h);
+  return avisosControl(fin,h)+ideas(h)+`<div class="notice">La sección <b>1 · ¿Se puede facturar?</b> es de cada pedido: está en la pestaña «Este pedido».</div>`+seccion2(fin,h)+seccion3(fin,h)+seccion4(fin,h)+seccion5(fin,h);
 }
 
 

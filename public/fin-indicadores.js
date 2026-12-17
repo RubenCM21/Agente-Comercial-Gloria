@@ -19,6 +19,19 @@ export function conciliarProveedores({ledger_cent,cxp_saldo_cent,anticipos_cent}
   return {ledger_cent,cxp_saldo_cent,anticipos_cent,esperado_cent:esperado,diferencia_cent:dif,cuadra:Math.abs(dif)<=1};
 }
 
+// Kardex valorizado contra el movimiento de la cuenta 25 (compras al facturar, consumo al terminar la OP, más el ajuste VARC).
+// movs: [{tipo:'ENTRADA'|'SALIDA',ref,valor_cent}] del kardex sin el saldo inicial. facturadas/producidas: referencias (OC / OP) que ya tienen asiento.
+// Lo que el kardex ya movió y el libro todavía no (OC recibida sin factura, OP en curso) es una partida conciliatoria, no un error.
+export function conciliarKardex25({movs=[],facturadas=new Set(),producidas=new Set(),libro_cent=0,compras_previas_cent=0,compras_previas_n=0}){
+  const sum=f=>movs.filter(f).reduce((s,m)=>s+m.valor_cent,0);
+  const kardex_cent=sum(m=>m.tipo==='ENTRADA')-sum(m=>m.tipo==='SALIDA')+sum(m=>m.tipo==='AJUSTE');
+  const entradas_sin_factura_cent=sum(m=>m.tipo==='ENTRADA'&&!facturadas.has(m.ref));
+  const salidas_sin_asiento_cent=sum(m=>m.tipo==='SALIDA'&&!producidas.has(m.ref));
+  const esperado_cent=kardex_cent-entradas_sin_factura_cent+salidas_sin_asiento_cent;
+  const diferencia_cent=libro_cent-esperado_cent,base=sum(m=>m.tipo==='ENTRADA')||1;
+  return {compras_previas_cent,compras_previas_n,kardex_cent,entradas_sin_factura_cent,salidas_sin_asiento_cent,esperado_cent,libro_cent,diferencia_cent,cuadra:Math.abs(diferencia_cent)<=Math.max(100,Math.round(base*0.005))};
+}
+
 // Margen bruto por producto (a costo estándar) y puente de la utilidad bruta a precio de lista hasta la utilidad bruta real.
 // lineas: líneas de economiaPedido {id_producto,nombre,cajas,precio,precio_lista,bruta,descuento,neta,costo}. variacion_costo: variación de precio de insumos (kardex), en soles; positivo = costó más que el estándar.
 export function margenPorProducto(lineas=[],{variacion_costo=0}={}){

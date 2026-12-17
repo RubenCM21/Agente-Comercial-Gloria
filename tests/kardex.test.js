@@ -29,3 +29,17 @@ test('kardex: se dibuja sin undefined/NaN',()=>{
   const t=htmlKardex({kardex:kardex(base,AHORA)},h);
   assert.match(t,/Kardex valorizado/);assert.match(t,/Empaques del Sur/);assert.doesNotMatch(t,/undefined|NaN/);
 });
+
+test('El ajuste manual entra al kardex al costo promedio y la conciliación con la cuenta 25 lo incluye',async()=>{
+  const {kardex}=await import('../public/abas-modelo.js');
+  const {conciliarKardex25}=await import('../public/fin-indicadores.js');
+  const k=kardex({inicio:'2026-12-01T00:00:00',ops:[],ocs:[],ajustes:[{id:'AJ-001',insumo:'INS-LATA',cantidad:-200,motivo:'MERMA',sim:'2026-12-05T10:00:00'},{id:'X',insumo:'INS-LATA',cantidad:5000,sim:'2026-12-02T00:00:00'}]},'2026-12-10T00:00:00');
+  const aj=k['INS-LATA'].movimientos.filter(m=>m.tipo==='AJUSTE');
+  assert.equal(aj.length,1,'el ajuste de arranque de la simulación (sin motivo) no es un movimiento de almacén');
+  assert.ok(aj[0].valor<0&&aj[0].cant===-200);
+  assert.equal(k['INS-LATA'].saldo_cant,k['INS-LATA'].movimientos[0].cant-200);
+  const c=conciliarKardex25({movs:[{tipo:'ENTRADA',ref:'OC-1',valor_cent:100000},{tipo:'SALIDA',ref:'OP-1',valor_cent:30000},{tipo:'AJUSTE',ref:'AJ-001',valor_cent:-5000}],facturadas:new Set(['OC-1']),producidas:new Set(['OP-1']),libro_cent:65000});
+  assert.equal(c.esperado_cent,65000);assert.ok(c.cuadra);
+  assert.equal(conciliarKardex25({movs:[{tipo:'ENTRADA',ref:'OC-2',valor_cent:80000}],libro_cent:0}).entradas_sin_factura_cent,80000);
+  assert.equal(conciliarKardex25({movs:[{tipo:'ENTRADA',ref:'OC-1',valor_cent:100000}],facturadas:new Set(['OC-1']),libro_cent:90000}).cuadra,false);
+});
