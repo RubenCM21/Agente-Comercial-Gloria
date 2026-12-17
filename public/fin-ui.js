@@ -2,7 +2,8 @@ import {chipsHtml} from './chat-sugerencias.js?v=3';
 // Agente de Finanzas. Dos vistas que no se mezclan:
 //  · «Este pedido»: decisión de facturación (formato de 6 puntos), los 3 momentos (POD → factura → cobro), cobranza y la hoja de costos con todos los agentes.
 //  · «Gloria · visión general»: caja, CxC/CxP, indicadores del curso, proyección de caja, control de compras y rentabilidad por pedido.
-import {vistaPedidoFin} from './fin-pedido-ui.js?v=2';
+import {vistaPedidoFin} from './fin-pedido-ui.js?v=3';
+import {vistaGerencial} from './fin-gerencial-ui.js?v=1';
 
 const N=n=>(Number(n)||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const S=n=>(n<0?'− ':'')+'S/ '+N(Math.abs(n));
@@ -11,49 +12,68 @@ const corto=id=>String(id||'').slice(0,8).toUpperCase();
 
 
 function tabs(tab,h){
-  return `<div class="fin-tabs">${[['pedido','Este pedido','Decisión de factura, cobro y costos de todos los agentes'],['general','Gloria · visión general','Caja, cartera, indicadores y control de compras']].map(([k,t,s])=>`<button type="button" class="fin-tab ${tab===k?'activa':''}" data-fin-tab="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>`;
+  return `<div class="fin-tabs">${[['pedido','Este pedido','1 · ¿Se puede facturar? · 2 · su cobro · sus costos'],['general','Control de Finanzas (S13–S14)','Cobranza, cotejo de compras, banco y caja de Gloria'],['gerencial','Apoyo gerencial','EBITDA, estados financieros y libro diario · fuera de la demo']].map(([k,t,s])=>`<button type="button" class="fin-tab ${tab===k?'activa':''}" data-fin-tab="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>`;
 }
 const kpi=(t,v,sub,cls='')=>`<article class="fin-kpi ${cls}"><small>${t}</small><strong>${v}</strong><span>${sub}</span></article>`;
+const dm=x=>x?String(x).slice(8,10)+'/'+String(x).slice(5,7):'—';
 
-// ---------- Gloria · visión general ----------
-function indicadores(fin,h){
+// ---------- Control de Finanzas: las ideas del curso y las secciones 2 a 5 para toda Gloria ----------
+function ideas(h){
+  return `<details class="card fin-ideas" data-fin-det="ideas" open><summary><b>Cómo se registra el dinero</b><span>Tres momentos que no se mezclan · qué genera asiento · qué hace el agente</span></summary>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Momento</th><th>Ventas</th><th>Compras</th></tr></thead><tbody>
+      <tr><td><b>Movimiento físico</b></td><td>Entrega aceptada (constancia de entrega, POD)</td><td>Recepción aceptada</td></tr>
+      <tr><td><b>Obligación</b></td><td>Factura al cliente → cuenta por cobrar</td><td>Factura del proveedor validada → cuenta por pagar</td></tr>
+      <tr><td><b>Efectivo</b></td><td>Cobro aplicado</td><td>Pago aplicado</td></tr></tbody></table></div>
+    <ul class="fin-reglas"><li><b>Generan asiento:</b> la factura, la cuenta por pagar, la salida de inventario, el cobro y el pago. <b>No generan asiento:</b> el pedido, la cotización, la orden de compra ni la proyección. <b>Solo el cobro y el pago mueven efectivo.</b></li>
+      <li><b>El agente</b> consulta, compara, detecta, recomienda y escala. No emite facturas, no paga y no decide una excepción: una persona autoriza y todo queda en la bitácora.</li>
+      <li><b>Vender no es cobrar:</b> la caja depende de cuándo paga el cliente.</li></ul></details>`;
+}
+function seccion2(fin,h){
   const e=h.esc,i=fin.indicadores;if(!i)return '';
-  const a=i.antiguedad,tf=i.tiempo_factura,sf=i.sin_factura;
+  const a=i.antiguedad,tf=i.tiempo_factura,sf=i.sin_factura,hoy=String(fin.ahora||'').slice(0,10);
   const barra=(t,v,cls)=>`<div class="fin-ant ${cls}"><small>${t}</small><b>${S(v)}</b><i style="width:${a.total>0?Math.round(v/a.total*100):0}%"></i></div>`;
-  return `<section class="card ef-panel"><h2>Indicadores de control <small>· S13</small></h2>
+  const dias=c=>Math.round((Date.parse(hoy+'T12:00:00Z')-Date.parse(String(c.vencimiento).slice(0,10)+'T12:00:00Z'))/864e5);
+  const tramo=c=>{if(c.saldo<=0)return h.badge('Cobrada','success');const d=dias(c);return d<=0?h.badge(`Por vencer (${-d} d)`,'neutral'):h.badge(d<=30?'0–30 d vencida':d<=60?'31–60 d vencida':'+60 d vencida','error');};
+  const abiertas=fin.cxc.filter(c=>c.saldo>0);
+  return `<section class="card ef-panel fin-sec"><h2><span class="fd-n">2</span>Cuentas por cobrar y cobro previsto</h2>
     <section class="fin-kpis">
-      ${kpi('⏱️ Tiempo hasta la factura',tf.promedio_h==null?'—':`${tf.promedio_h} h`,tf.n?`Promedio de ${tf.n} entrega(s): desde el POD hasta la factura autorizada`:'Aún no hay entregas facturadas')}
-      ${kpi('📦 Entregas aceptadas sin factura',String(sf.length),sf.length?'Mercadería entregada que todavía no es obligación del cliente':'Todo lo entregado ya está facturado',sf.length?'alerta':'')}
+      ${kpi('⏱️ Tiempo hasta la factura',tf.promedio_h==null?'—':`${tf.promedio_h} h`,tf.n?`Promedio de ${tf.n} entrega(s): del POD a la factura autorizada`:'Aún no hay entregas facturadas')}
+      ${kpi('📦 Entregas aceptadas sin factura',String(sf.length),sf.length?'Mercadería entregada que aún no es obligación del cliente':'Todo lo entregado ya está facturado',sf.length?'alerta':'')}
       ${kpi('📥 Saldo por cobrar',S(a.total),a.d31_60+a.d60>0?`⚠️ ${S(a.d31_60+a.d60)} con más de 30 días vencido`:'Sin saldos con más de 30 días vencidos',a.d31_60+a.d60>0?'alerta':'')}
     </section>
-    <h3>Antigüedad de saldos (días vencidos)</h3><div class="fin-antig">${barra('Por vencer',a.por_vencer,'ok')}${barra('0–30 días',a.d0_30,'')}${barra('31–60 días',a.d31_60,'alerta')}${barra('Más de 60',a.d60,'malo')}</div>
-    ${sf.length?`<h3>Entregas aceptadas sin factura</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th class="num">Cajas</th><th>POD</th><th class="num">Horas sin factura</th><th>Decisión</th><th></th></tr></thead><tbody>${sf.map(x=>`<tr><td><b>#${e(x.pedido)}</b></td><td>${e(x.cliente)}</td><td class="num">${x.cajas}</td><td>${e(x.pod.replace('T',' '))}</td><td class="num">${x.horas}</td><td>${x.decision?h.badge(x.decision.replace(/_/g,' '),x.decision==='PUEDE_FACTURARSE'?'warn':''):'—'}</td><td>${h.button('Ver pedido →',`data-fin-pedido="${e(x.id_pedido)}"`,'outline sm')}</td></tr>`).join('')}</tbody></table></div>`:''}</section>`;
+    <h3>Antigüedad de saldos</h3><div class="fin-antig">${barra('Por vencer',a.por_vencer,'ok')}${barra('0–30 días vencido',a.d0_30,'')}${barra('31–60 días vencido',a.d31_60,'alerta')}${barra('Más de 60 días',a.d60,'malo')}</div>
+    ${abiertas.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Factura</th><th>Pedido · cliente</th><th class="num">Saldo</th><th>Vence</th><th>Cobro previsto</th><th>Antigüedad</th><th></th></tr></thead><tbody>${abiertas.map(c=>`<tr class="${c.vencida?'fin-vencida':''}"><td>${e(c.factura)}</td><td><b>#${e(c.pedido)}</b> · ${e(c.cliente)}</td><td class="num"><b>${S(c.saldo)}</b></td><td>${dm(c.vencimiento)}</td><td>${dm(c.prevista)}</td><td>${tramo(c)}</td><td>${h.button('Ver pedido →',`data-fin-pedido="${e(c.id_pedido)}"`,'outline sm')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="ef-muted">No hay facturas con saldo por cobrar.</p>'}
+    ${sf.length?`<h3>Entregas aceptadas sin factura</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th class="num">Cajas</th><th>POD</th><th class="num">Horas sin factura</th><th>Decisión</th><th></th></tr></thead><tbody>${sf.map(x=>`<tr><td><b>#${e(x.pedido)}</b></td><td>${e(x.cliente)}</td><td class="num">${x.cajas}</td><td>${e(x.pod.replace('T',' '))}</td><td class="num">${x.horas}</td><td>${x.decision?h.badge(x.decision.replace(/_/g,' '),x.decision==='PUEDE_FACTURARSE'?'warn':''):'—'}</td><td>${h.button('Autorizar en el pedido →',`data-fin-pedido="${e(x.id_pedido)}"`,'outline sm')}</td></tr>`).join('')}</tbody></table></div>`:''}
+    <p class="ef-muted">Cambiar la fecha prevista de cobro solo actualiza la proyección de caja, sin asiento (R5); se cambia dentro de cada pedido. El cobro lo registra o confirma una persona.</p></section>`;
 }
-function proyeccion(fin,h){
+function seccion3(fin,h){
+  const e=h.esc,c=fin.indicadores?.cotejo;if(!c)return '';
+  const fila=x=>`<tr class="${x.estado==='INCIDENCIA'?'fin-vencida':''}"><td>${e(x.numero)}<br><small>${e(x.proveedor)}</small></td><td>${e(x.id_oc)}</td><td class="num">${x.oc??'—'}</td><td class="num">${x.recibido??'—'}</td><td class="num">${x.facturado}</td><td>${x.estado==='INCIDENCIA'?`${h.badge('Pago bloqueado','error')}<br><small>${e(x.detalle)} · diferencia ${S(x.diferencia)} · escalado (R6)</small>`:h.badge(x.estado==='APROBADA'?'Cuadra':x.estado,'success')}</td></tr>`;
+  const filas=[...c.incidencias,...c.ultimas];
+  return `<section class="card ef-panel fin-sec"><h2><span class="fd-n">3</span>Cotejo a tres vías de las compras</h2>
+    <p>La orden de compra, la recepción y la factura del proveedor deben coincidir en cantidad y precio (tolerancia configurable por la Jefatura). Si no coinciden, el pago se bloquea, se indica la diferencia y se escala (R6). <b>Ejemplo del curso:</b> OC 100, recibidas 90, facturadas 100 → bloquea y escala la diferencia de 10.</p>
+    ${filas.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Factura del proveedor</th><th>OC</th><th class="num">Pedido (OC)</th><th class="num">Recibido</th><th class="num">Facturado</th><th>Resultado</th></tr></thead><tbody>${filas.map(fila).join('')}</tbody></table></div>`:'<p class="ef-muted">Aún no hay facturas de proveedor.</p>'}
+    ${c.casos_abiertos.length?`<p><b>Casos abiertos para la Jefatura:</b> ${c.casos_abiertos.map(x=>`${e(x.tipo)} · ${e(x.ref)}${x.monto?` · ${S(x.monto)}`:''}`).join(' | ')}</p>`:''}
+    <p class="ef-muted">Para verlo en vivo: crea una OC en Abastecimiento y regístrala con faltantes; el proveedor factura lo pedido y el cotejo la bloquea. El pago de tus OC lo apruebas tú en «Cuentas por pagar»; las compras de reposición automática son una operación de fondo simulada que solo se paga dentro de los topes que autoriza la Jefatura.</p></section>`;
+}
+function seccion4(){
+  return `<section class="card ef-panel fin-sec fin-limite"><h2><span class="fd-n">4</span>Conciliación con el banco <small>· límite declarado del agente</small></h2>
+    <p>La demo no tiene extracto bancario, así que el agente <b>no concilia</b> contra el banco. Lo que sí hace (R7): no aplica un cobro sin referencia de pago, rechaza importes mayores al saldo y deja la evidencia en la bitácora. La conciliación final (extracto contra cobros y pagos, por importe y referencia) la hace Tesorería, y lo no identificado se escala a una persona.</p></section>`;
+}
+function seccion5(fin,h){
   const pr=fin.conta?.proyeccion;if(!pr?.dias?.length)return '';
   const sem=[];for(let i=0;i<pr.dias.length;i+=7){const d=pr.dias.slice(i,i+7),f=d[d.length-1];sem.push({desde:d[0].fecha,hasta:f.fecha,ent:d.reduce((t,x)=>t+x.entradas_cent,0)/100,sal:d.reduce((t,x)=>t+x.salidas_cent,0)/100,saldo:f.saldo_cent/100,bajo:d.some(x=>x.bajo_minimo)});}
-  return `<section class="card ef-panel"><h2>Proyección de caja · ${pr.horizonte} días <small>· usa las fechas de cobro previstas (R5) y los vencimientos de proveedores</small></h2>
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>Semana</th><th class="num">Entradas</th><th class="num">Salidas</th><th class="num">Saldo al cierre</th></tr></thead><tbody>${sem.map(s=>`<tr class="${s.bajo?'fin-vencida':''}"><td>${h.day(s.desde)} – ${h.day(s.hasta)}</td><td class="num">${S(s.ent)}</td><td class="num">${S(s.sal)}</td><td class="num"><b>${S(s.saldo)}</b>${s.bajo?' ⚠️':''}</td></tr>`).join('')}</tbody></table></div>
-    ${pr.vencido_por_cobrar_cent>0?`<p class="ef-muted">No se proyecta el cobro de ${S(pr.vencido_por_cobrar_cent/100)} ya vencido: hay que gestionarlo y registrar una nueva fecha prevista.</p>`:''}</section>`;
-}
-function compras(fin,h){
-  const e=h.esc,c=fin.indicadores?.cotejo;if(!c)return '';
-  const inc=c.incidencias,cas=c.casos_abiertos;
-  return `<section class="card ef-panel"><h2>Control de compras · cotejo OC – recepción – factura del proveedor</h2>
-    <p>${c.facturas} factura(s) de proveedor recibidas · ${inc.length?`<b>${inc.length} con diferencias</b> (no se pagan hasta resolverlas)`:'todas cuadran con la OC y la recepción'} · ${cas.length} caso(s) abiertos.</p>
-    ${inc.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Factura</th><th>OC</th><th>Proveedor</th><th class="num">Diferencia</th><th>Detalle</th></tr></thead><tbody>${inc.map(x=>`<tr><td>${e(x.numero)}</td><td>${e(x.id_oc)}</td><td>${e(x.proveedor)}</td><td class="num">${S(x.diferencia)}</td><td><small>${e(x.detalle)}</small></td></tr>`).join('')}</tbody></table></div>`:''}
-    ${cas.length?`<ul class="fin-casos">${cas.map(x=>`<li><b>${e(x.tipo)}</b> · ${e(x.ref)}${x.monto?` · ${S(x.monto)}`:''}</li>`).join('')}</ul>`:''}
-    <p class="ef-muted">Las compras de reposición automática son una operación de fondo simulada, dentro de los topes que autoriza la Jefatura de Finanzas (menú Finanzas · Créditos y topes). Las órdenes de compra que crea el usuario las paga el usuario desde «Cuentas por pagar».</p></section>`;
+  const g=fin.general;
+  return `<section class="card ef-panel fin-sec"><h2><span class="fd-n">5</span>Proyección de caja · ${pr.horizonte} días</h2>
+    <section class="fin-kpis">${kpi('💰 Caja hoy',K(g.caja.saldo),`Cobros +${K(g.caja.cobros)} · pagos −${K(g.caja.pagos)}`,g.caja.saldo<0?'malo':'')}${kpi('📉 Saldo más bajo',K(pr.minimo.saldo_cent/100),`el ${dm(pr.minimo.fecha)}`,pr.alerta?'malo':'')}${kpi('📤 Por pagar',K(g.cxp.pendiente),'Proveedores de insumos y leche')}</section>
+    <div class="notice ${pr.alerta?'error':'success'}">${pr.alerta?`⚠️ La caja cae por debajo del colchón mínimo desde el ${dm(pr.primer_dia_bajo_minimo)}.`:'✅ La caja se mantiene sobre el colchón mínimo en todo el horizonte.'}</div>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Semana</th><th class="num">Entra</th><th class="num">Sale</th><th class="num">Saldo al cierre</th></tr></thead><tbody>${sem.map(s=>`<tr class="${s.bajo?'fin-vencida':''}"><td>${dm(s.desde)} – ${dm(s.hasta)}</td><td class="num">${S(s.ent)}</td><td class="num">${S(s.sal)}</td><td class="num"><b>${S(s.saldo)}</b>${s.bajo?' ⚠️':''}</td></tr>`).join('')}</tbody></table></div>
+    <p class="ef-muted">Usa la fecha prevista de cobro de cada factura (R5) y el vencimiento de cada cuenta por pagar.${pr.vencido_por_cobrar_cent>0?` No se proyecta el cobro de ${S(pr.vencido_por_cobrar_cent/100)} ya vencido: hay que gestionarlo.`:''}</p></section>`;
 }
 function general(fin,h){
-  const g=fin.general;
-  const kpis=`<section class="fin-kpis">
-    ${kpi('💰 Caja disponible',K(g.caja.saldo),`Inicial ${K(g.caja.inicial)} · cobros +${K(g.caja.cobros)} · pagos −${K(g.caja.pagos)}`,g.caja.saldo<0?'malo':'')}
-    ${kpi('📥 Cuentas por cobrar',K(g.cxc.pendiente),g.cxc.vencido>0?`⚠️ Vencido ${K(g.cxc.vencido)}`:'Sin deuda vencida',g.cxc.vencido>0?'alerta':'')}
-    ${kpi('📤 Cuentas por pagar',K(g.cxp.pendiente),'Proveedores de insumos y leche')}
-  </section>`;
-  return kpis+indicadores(fin,h)+proyeccion(fin,h)+compras(fin,h)+cartera(fin,h)+`<p class="ef-muted">Límite del agente: no concilia contra el extracto bancario; valida que el cobro tenga referencia (R7) y la conciliación final la hace Tesorería.</p>`;
+  return ideas(h)+`<div class="notice">La sección <b>1 · ¿Se puede facturar?</b> es de cada pedido: está en la pestaña «Este pedido».</div>`+seccion2(fin,h)+seccion3(fin,h)+seccion4()+seccion5(fin,h);
 }
+
 
 function cobranzas(fin,h,ui){
   const e=h.esc,hist=fin.historico;
@@ -72,10 +92,6 @@ export function vistaCuentasPorCobrar(fin,h,ui={}){
   const t=cobranzas(fin,h,ui),saldo=fin.general?.cxc?.pendiente;
   return head+hist+(saldo!=null?`<div class="notice">Por cobrar a clientes: <b>${S(saldo)}</b>${fin.general.cxc.vencido?` · vencido ${S(fin.general.cxc.vencido)}`:''}. Las cuentas por pagar están en «Finanzas · Cuentas por pagar».</div>`:'')+t;
 }
-function cartera(fin,h){
-  const e=h.esc;if(!fin.pedidos.length)return '';
-  return `<section class="card ef-panel"><h2>Rentabilidad por pedido</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th>Base</th><th class="num">Venta neta</th><th class="num">Contribución</th><th></th></tr></thead><tbody>${fin.pedidos.map(p=>`<tr><td><b>#${e(p.pedido)}</b></td><td>${e(p.cliente)}</td><td><small>${e(p.base==='PROYECTADO'?'Proyectado':p.base==='ENTREGADO'?'Entregado':'Facturado')}</small></td><td class="num">${S(p.venta_neta||0)}</td><td class="num ${p.cumple?'fin-bien':'fin-mal'}">${S(p.contribucion||0)} · ${p.margen_contribucion_pct} %</td><td>${h.button('Ver pedido →',`data-fin-pedido="${e(p.id_pedido)}"`,'outline sm')}</td></tr>`).join('')}</tbody></table></div></section>`;
-}
 
 function chat(fin,h,ui){
   const e=h.esc,msgs=fin?.chat||[];
@@ -86,11 +102,11 @@ function chat(fin,h,ui){
 }
 
 export function vistaFinanzasModulo(fin,rec,h,ui={}){
-  const tab=ui.tab==='general'?'general':'pedido';
-  const head=h.head('🏦','Agente de Finanzas','Recomienda la factura, controla cobros y reúne los costos de todos los agentes · la persona autoriza');
+  const tab=['general','gerencial'].includes(ui.tab)?ui.tab:'pedido';
+  const head=h.head('🏦','Agente de Finanzas','Consulta, compara, detecta, recomienda y escala · una persona autoriza facturas, cobros y pagos');
   if(ui.error)return head+`<div class="notice error">${h.esc(ui.error)}</div>`;
   if(!fin)return head+tabs(tab,h)+'<div class="loader"><div class="spin"></div><p>Consolidando finanzas…</p></div>';
   const hist=fin.historico?`<div class="wms-historico" style="margin-bottom:12px"><b>Modo histórico</b> Se muestran facturas, cobros y pagos hasta la hora elegida; lo posterior no se borra.</div>`:'';
-  const cuerpo=tab==='general'?general(fin,h):vistaPedidoFin(rec,h,{historico:fin.historico})+(ui.operacion||'');
+  const cuerpo=tab==='general'?general(fin,h):tab==='gerencial'?vistaGerencial(fin,h,ui):(ui.estado||'')+vistaPedidoFin(rec,h,{historico:fin.historico})+(ui.operacion||'');
   return head+hist+tabs(tab,h)+cuerpo+chat(fin,h,ui);
 }

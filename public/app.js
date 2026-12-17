@@ -3,7 +3,7 @@ import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=7';
 import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL,siguienteAbas} from './abas-ui.js?v=16';
 import {montarMapaAbas,moverVehiculos,modoMapa} from './abas-mapa.js?v=16';
-import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=9';
+import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=10';
 import {htmlEstadoCuenta,alertaCobranza,semaforoPedido} from './cuenta-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=7';
@@ -249,8 +249,8 @@ function recorridoViewBase(v){
     return vistaAlmacenFlujo(app.recorrido,f,hUI,{chatA:chatsAlmacen.get(app.recorrido.pedido.id_pedido),ahora:ahoraSim(),controles:controlesWMS(app.wms,hUI,n,ui),inventario:htmlInventario(app.wms,hUI,n,ahoraSim(),app.recorrido),hayCalidad:(app.recorrido.produccion||[]).some(x=>x.estado!=='LIBERADA'),entregaSel:app.entregaSel,wms:app.wms});}}
   if(v==='ag_almacen'&&!app.datos?.escenario_pc3)return vistaAlmacenChat(pedidoActual()?app.recorrido:null,{...hUI,head:(...x)=>hUI.head(...x)+(pedidoActual()&&app.recorrido?progHtml()+htmlDespacho(app.recorrido,hUI,ahoraSim()):'')},n,app.recorrido?chatsAlmacen.get(app.recorrido.pedido.id_pedido):null,produccionCalidad,app.wms,{ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()});
   if(v==='ag_mantenimiento')return app.datos?.escenario_pc3?vistaMantenimiento(app.datos,app.recorrido,hUI,n):vistaMantenimientoPlan(app.datos,hUI,fechaOperativa())+htmlRedCAL(app.abas,hUI);
-  if(v==='ag_finanzas'&&!app.datos?.escenario_pc3)return (pedidoActual()?estadoPagoHtml(app.recorrido):'')+pagoContadoHtml(app.recorrido)+vistaFinanzasModulo(app.fin,app.recorrido,hUI,{tab:fin.tab,error:fin.error,id_pedido:pedidoActual()?.id_pedido,...fin.det,
-    operacion:app.recorrido?`<details class="card wms-detalle-pedido" ${fin.det.det_op?'open':''} data-fin-det="op"><summary>+ Más detalle · operación del pedido: facturación, adelantos, CxC, proyección de cobros y conciliación</summary>${vistaFinanzas(app.recorrido,{...hUI,head:()=>''},n)}</details>`:''});
+  if(v==='ag_finanzas'&&!app.datos?.escenario_pc3)return vistaFinanzasModulo(app.fin,app.recorrido,hUI,{tab:fin.tab,error:fin.error,id_pedido:pedidoActual()?.id_pedido,...fin.det,estado:(pedidoActual()?estadoPagoHtml(app.recorrido):'')+pagoContadoHtml(app.recorrido),
+    operacion:app.recorrido?`<details class="card wms-detalle-pedido" ${fin.det.det_op?'open':''} data-fin-det="op"><summary>+ Registro detallado del pedido · adelantos, aplicaciones y conciliación documental</summary>${vistaFinanzas(app.recorrido,{...hUI,head:()=>''},n)}</details>`:''});
   if(!pedidoActual())return head(...t)+sinPedido(hUI);
   if(!app.recorrido)return head(...t)+avisoRecorrido();
   if(v==='ag_transporte'&&!app.datos?.escenario_pc3){const f=faseActual();if(f)return vistaTMSFlujo(app.recorrido,f,hUI,{chatT:chatsTransporte.get(app.recorrido.pedido.id_pedido),ahora:ahoraSim(),rutaVer:app.rutaVer,mapsKey:!!app.datos?.maps_key,entregaSel:app.entregaSel,wms:app.wms});}
