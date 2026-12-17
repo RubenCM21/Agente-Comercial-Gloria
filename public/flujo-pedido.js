@@ -36,31 +36,34 @@ export function fase(rec,ahora,{wms=null}={}){
   }
   const e=E.actual,p=programa(rec,ahora),et=p?estadoEtapas(rec,p,ahora):[],st=k=>et.find(x=>x.k===k);
   const now=aMin(ahora),espera=(iso,texto)=>iso&&aMin(iso)>now?{hasta:String(iso).slice(0,16),texto}:null;
+  // «a las 06:17» si es hoy; «el 21/12 a las 06:17» si es otro día.
+  const cu=iso=>String(iso||'').slice(0,10)===String(ahora).slice(0,10)?`a las ${hh(iso)}`:`el ${String(iso).slice(8,10)}/${String(iso).slice(5,7)} a las ${hh(iso)}`;
   // Calidad: producción asignada al pedido que aún no se libera y que hace falta para esta entrega.
   const prod=(rec.produccion||[]).filter(x=>x.estado!=='LIBERADA'&&String(x.fecha_disponibilidad||'').slice(0,10)<=e.fecha);
   if(prod.length&&st('picking')?.estado!=='HECHO'){
     const lotes=(wms?.lotes||[]).filter(l=>prod.some(x=>x.id_plan&&x.id_plan===l.id_plan));
-    const disp=lotes.map(l=>l.disponible).filter(Boolean).sort().at(-1);
-    return mk('CALIDAD',{texto:`Calidad debe liberar ${prod.reduce((s,x)=>s+Number(x.cajas),0)} cajas de producción de este pedido (botón «Liberar» en el inventario).`,espera:espera(disp,`El análisis de Calidad termina a las ${hh(disp)}`)});
+    // Si algún lote ya terminó su análisis, la acción es liberarlo ahora; si no, se espera al PRIMERO que termine.
+    const listo=lotes.some(l=>l.puede_decidir||Number(l.pct_calidad)>=100),disp=listo?null:lotes.map(l=>l.disponible).filter(Boolean).sort()[0];
+    return mk('CALIDAD',{texto:`Calidad debe liberar ${prod.reduce((s,x)=>s+Number(x.cajas),0)} cajas de producción de este pedido (botón «Liberar» en el inventario).`,espera:espera(disp,`El análisis de Calidad termina ${cu(disp)}`)});
   }
   if(!p)return mk('PICKING',{texto:'Picking del pedido.'});
   const pick=st('picking'),pack=st('packing');
-  if(pick.estado!=='HECHO')return mk('PICKING',{texto:'Sebastián recoge el pedido lote por lote y confirma en el chat las cajas encontradas.',espera:espera(pick.ini,`El picking empieza a las ${hh(pick.ini)}`),hito:pick});
+  if(pick.estado!=='HECHO')return mk('PICKING',{texto:'Sebastián recoge el pedido lote por lote y confirma en el chat las cajas encontradas.',espera:espera(pick.ini,`El picking empieza ${cu(pick.ini)}`),hito:pick});
   if(pack.estado!=='HECHO'){
     const ini=(rec.bitacora||[]).findLast(b=>b.detalle?.tipo==='PICKING_CERRADO')?.ahora_sim||pack.ini,fin=deMin(aMin(ini)+p.min.packing);
-    return mk('PACKING',{texto:'Packing y embalaje: confirma en el chat cuando termines.',espera:espera(fin,`El packing termina a las ${hh(fin)}`),inicio:ini,fin,min:p.min.packing});
+    return mk('PACKING',{texto:'Packing y embalaje: confirma en el chat cuando termines.',espera:espera(fin,`El packing termina ${cu(fin)}`),inicio:ini,fin,min:p.min.packing});
   }
   const g=guiaActual(rec);
   if(!g){const x=rec.tms_plan,plan=st('plan');
     const k=!x||x.etapa===1?'FLOTA':x.etapa===2?'TRIPULACION':'RUTAS';
-    return mk(k,{texto:k==='FLOTA'?'Elige el camión para esta entrega.':k==='TRIPULACION'?'Elige si el chofer va con ayudante(s).':'Elige la ruta.',espera:k==='FLOTA'?espera(plan?.ini,`La planificación empieza a las ${hh(plan?.ini)}`):null});}
+    return mk(k,{texto:k==='FLOTA'?'Elige el camión para esta entrega.':k==='TRIPULACION'?'Elige si el chofer va con ayudante(s).':'Elige la ruta.',espera:k==='FLOTA'?espera(plan?.ini,`La planificación empieza ${cu(plan?.ini)}`):null});}
   const t=g.transporte;
   if(g.estado==='EMITIDA'){
     if(!t.docs_confirmados_sim)return mk('DOCUMENTOS',{texto:'Revisa el plan de carga (PC) y la guía de remisión, y confírmalos.',guia:g});
     const fin=deMin(aMin(t.carga.inicio)+t.carga.min);
-    return mk('CARGA',{texto:'Cargando el pedido al camión: confirma en el chat cuando termine.',espera:espera(fin,`La carga termina a las ${hh(fin)}`),guia:g,fin});
+    return mk('CARGA',{texto:'Cargando el pedido al camión: confirma en el chat cuando termine.',espera:espera(fin,`La carga termina ${cu(fin)}`),guia:g,fin});
   }
   const tel=telemetria(t,ahora),prop=tel.paradas?.find(x=>x.propio);
   if(tel.estado==='EN_CLIENTE'||prop?.llegada_real)return mk('ENTREGA',{texto:`El camión llegó a ${rec.cliente?.razon_social||'el cliente'}: confirma la entrega en el chat.`,guia:g,tel});
-  return mk('TRANSITO',{texto:`En tránsito hacia ${rec.cliente?.razon_social||'el cliente'}.`,espera:espera(prop?.eta||tel.eta,`Llega a ${rec.cliente?.razon_social||'el cliente'} a las ${hh(prop?.eta||tel.eta)}`),guia:g,tel});
+  return mk('TRANSITO',{texto:`En tránsito hacia ${rec.cliente?.razon_social||'el cliente'}.`,espera:espera(prop?.eta||tel.eta,`Llega a ${rec.cliente?.razon_social||'el cliente'} ${cu(prop?.eta||tel.eta)}`),guia:g,tel});
 }

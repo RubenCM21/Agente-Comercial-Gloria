@@ -20,9 +20,9 @@ import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlm
 import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora,controlesWMS} from './almacen-ui.js?v=ef31';
 import {montar3D,actualizar3D,vistaCamara,enfocarLote,guia3D} from './almacen-wms3d.js?v=6';
 import {htmlProgramacion,programa,estadoEtapas,alertaTiempo,MSG as MSG_GUIA,nombreProd,faltaTxt,entregas as entregasDe} from './almacen-guia.js?v=3';
-import {fase as faseDe,FASES,guiaActual} from './flujo-pedido.js?v=2';
-import {vistaAlmacenFlujo,vistaTMSFlujo} from './flujo-ui.js?v=3';
-import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=1';
+import {fase as faseDe,FASES,guiaActual} from './flujo-pedido.js?v=4';
+import {vistaAlmacenFlujo,vistaTMSFlujo} from './flujo-ui.js?v=5';
+import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=3';
 import {montarDespacho3D,actualizarDespacho3D,montarInterior3D} from './despacho3d.js?v=1';
 import {VELOCIDADES_SIM} from './reloj-sim.js?v=2';
 import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha,setAhora,moverMinutos,horaReal,irAFrontera,enHistorico,fronteraIso,minimoPermitido} from './reloj-sim.js?v=2';
@@ -378,7 +378,7 @@ function menu(){
 // ---- Programación por entrega y picking guiado (Sebastián) ----
 const guias={};let etapaVer=null;
 function progHtml(){try{return htmlProgramacion(app.recorrido,ahoraSim(),hUI,{ver:etapaVer});}catch{return '';}}
-const claveGuia=rec=>rec.pedido.id_pedido+'|'+(rec.tramo_picking?.fecha||'');
+const claveGuia=rec=>rec.pedido.id_pedido+'|E'+(entregasDe(rec).actual?.n||0);
 function chatA(id){const c=chatsAlmacen.get(id)||{mensajes:[]};chatsAlmacen.set(id,c);return c;}
 async function tickGuia(){
   const rec=app.recorrido,p0=pedidoActual();if(!rec||!p0||app.rol!=='personal'||app.datos?.escenario_pc3||app.busy||enHistorico())return;
@@ -460,7 +460,8 @@ function avisosChat(){
   for(const [mapa,fn,rol] of [[chatsTransporte,avisoTransporte,'agente'],[chatsAlmacen,avisoAlmacen,'agente']]){
     let a=null;try{a=fn(rec,ahora);}catch{}
     if(!a)continue;const c=mapa.get(p.id_pedido)||{mensajes:[]};mapa.set(p.id_pedido,c);
-    if(c.ultimoAviso!==a[0]){c.ultimoAviso=a[0];c.mensajes.push({rol,texto:a[1]});}
+    const clave='E'+(entregasDe(rec).actual?.n||0)+':'+a[0];
+    if(c.ultimoAviso!==clave){c.ultimoAviso=clave;c.mensajes.push({rol,texto:a[1]});}
   }
 }
 // Acciones del TMS interactivo (botones y chips): cada una deja su rastro en el chat y lleva a la etapa siguiente.
@@ -597,7 +598,7 @@ setInterval(async()=>{if(!['compras','compras_ins','cxp','finanzas','proveedor',
 // ---- TMS: mapa en vivo, ruta óptima (Google una vez por guía), telemetría con el reloj simulado ----
 const rutasIntentadas=new Set();
 const rutasPlanPedidas=new Set();
-async function rutasPlanAuto(){const x=app.recorrido?.tms_plan;if(app.view!=='ag_transporte'||!x||x.etapa!==3||x.rutas)return;const k=app.recorrido.pedido.id_pedido+x.vehiculo;if(rutasPlanPedidas.has(k))return;rutasPlanPedidas.add(k);
+async function rutasPlanAuto(){const x=app.recorrido?.tms_plan;if(app.view!=='ag_transporte'||!x||x.etapa!==3||x.rutas)return;const k=app.recorrido.pedido.id_pedido+'|E'+(entregasDe(app.recorrido).actual?.n||0)+'|'+x.vehiculo;if(rutasPlanPedidas.has(k))return;rutasPlanPedidas.add(k);
   try{const alts=await calcularRutasPlan(app.datos?.maps_key,x);const d=await api('/api/recorrido',{method:'POST',body:{accion:'tms_rutas',id_pedido:app.recorrido.pedido.id_pedido,alternativas:alts}});app.recorrido=d.seguimiento;render();}catch(e){rutasPlanPedidas.delete(k);toast('Rutas: '+e.message,true);}}
 async function montarTMS(){
   const g=guiaSeleccionada(app.recorrido,app.tmsSel);if(!g)return;

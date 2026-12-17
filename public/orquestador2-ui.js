@@ -1,7 +1,7 @@
 // Orquestador (CEO): título → proceso completo por entregas (dónde está ahora) → pendientes y documentos →
 // bitácora ordenada → chat que sabe todo del pedido y de Gloria y puede ejecutar acciones.
-import {resumenEntregas,nombrePaso} from './pedido-entregas.js?v=1';
-import {htmlDocumentos} from './flujo-ui.js?v=3';
+import {resumenEntregas,nombrePaso} from './pedido-entregas.js?v=3';
+import {htmlDocumentos} from './flujo-ui.js?v=5';
 import {PLANTA,PESO_CAJA} from './tms-modelo.js?v=2';
 
 const corto=id=>String(id||'').slice(0,8).toUpperCase();
