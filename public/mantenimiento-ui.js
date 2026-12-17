@@ -2,7 +2,7 @@
 // y calendario mensual por máquina. Reloj operativo: fecha de la simulación + hora actual de Lima.
 import {LINEAS_OP,MTTO_SEMANAL,MTTO_MENSUAL,SILOS_COMPARTIDOS,mantenimientos,estadoOT,detalleMaquinas,sumarDiasISO,aMin,horaDe} from './produccion-plan.js?v=6';
 import {svgMaquina} from './maquinas-svg.js?v=1';
-import {ahoraOperativo,avisoSimulada} from './produccion-ui.js?v=9';
+import {ahoraOperativo,avisoSimulada} from './produccion-ui.js?v=10';
 
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const DIAS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'],DIAS_C=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
@@ -50,7 +50,7 @@ function rendimiento(eq,mes,planes,ahora){
   return {disponibilidad:(total-parada)/total,parada,prod,ops,ot:ot.length,hechas,ot_lista:ot};
 }
 
-let estado={semana:0,area:'TODAS',datos:null,fecha:null,h:null,maquina:null};
+let estado={maq:false,semana:0,area:'TODAS',datos:null,fecha:null,h:null,maquina:null};
 
 function calendarioSemanal(fecha,ahora){
   const lunes=sumarDiasISO(lunesDe(fecha),estado.semana*7),dias=[...Array(7)].map((_,i)=>sumarDiasISO(lunes,i));
@@ -89,9 +89,9 @@ function contenido(){
   return `${h.head('🛠','Mantenimiento de planta','Calendario de mantenimiento preventivo e inspecciones por condición, horarios y rendimiento de cada máquina.')}
   <div class="card pp-reloj"><div><small>RELOJ OPERATIVO</small><b data-reloj-op>${DIAS[diaSem(ahora)]} ${dmy(ahora)} · ${ahora.slice(11,19)}</b>${avisoSimulada(fecha)}</div><div><small>PLAN</small><b>${MTTO_SEMANAL.length} semanales · ${MTTO_MENSUAL.length} mensuales</b></div><div><small>REGLA</small><b>Las OP no se cruzan con mantenimiento ni liberación</b></div></div>
   ${calendarioSemanal(fecha,ahora)}
-  <h2 class="section-title">Máquinas y equipos</h2><div class="mt-chips">${chips}</div>
+  <details class="card mt-todas" data-mt-maq ${estado.maq?'open':''}><summary><b>Máquinas y equipos</b><span>${conPlan.length} con plan de mantenimiento${sinPlan.length?` · ${sinPlan.length} sin mantenimiento recurrente`:''} · pulsa para ver el detalle de cada una</span></summary><div class="mt-chips">${chips}</div>
   <div class="mt-maqs">${conPlan.map(e=>tarjeta(e,mes,planes,ahora)).join('')}</div>
-  ${sinPlan.length?`<details class="mt-otros"><summary>${sinPlan.length} equipos sin mantenimiento recurrente</summary><div class="mt-maqs">${sinPlan.map(e=>tarjeta(e,mes,planes,ahora)).join('')}</div></details>`:''}
+  ${sinPlan.length?`<details class="mt-otros"><summary>${sinPlan.length} equipos sin mantenimiento recurrente</summary><div class="mt-maqs">${sinPlan.map(e=>tarjeta(e,mes,planes,ahora)).join('')}</div></details>`:''}</details>
   <p class="pp-nota">Disponibilidad = horas del mes menos mantenimiento y liberación posterior. La utilización total de planta no está determinada: solo representamos tres productos. El mantenimiento de camiones y cisternas es de Raciemsa o del transportista, no de Planta.</p>`;
 }
 function calendarioMaquina(codigo){
@@ -127,6 +127,7 @@ document.addEventListener('click',e=>{
   else if(a&&vista){estado.area=a.dataset.mtArea;vista.innerHTML=contenido();}
   else if(m&&!e.target.closest('#mtDialog'))abrirMaquina(m.dataset.mtMaquina);
 });
+document.addEventListener('toggle',e=>{if(e.target?.dataset?.mtMaq!==undefined)estado.maq=e.target.open;},true);
 export function actualizarMantenimiento(fecha){
   const ahora=ahoraOperativo(fecha);
   document.querySelectorAll('[data-reloj-op]').forEach(x=>{x.textContent=`${DIAS[diaSem(ahora)]} ${dmy(ahora)} · ${ahora.slice(11,19)}`;});
