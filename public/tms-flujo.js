@@ -14,7 +14,7 @@ export const CONDUCTORES=[
 export const AYUDANTES=[
   {id:'OP-TMS-03',nombre:'Diego Quispe',edad:27,experiencia:6,especialidad:'Estiba de pallets y cadena de frío'},
   {id:'OP-TMS-04',nombre:'Kevin Rojas',edad:24,experiencia:3,especialidad:'Descarga manual en mercados'},
-  {id:'OP-TMS-05',nombre:'Ana Torres',edad:33,experiencia:8,especialidad:'Montacargas y rampa hidráulica'},
+  {id:'OP-TMS-05',nombre:'Andrés Torres',edad:33,experiencia:8,especialidad:'Montacargas y rampa hidráulica'},
   {id:'OP-TMS-06',nombre:'Pedro Huanca',edad:45,experiencia:12,especialidad:'Estiba pesada (latas)'}
 ];
 export const MIN_AYUDANTE=300;
@@ -78,14 +78,14 @@ export function opcionesVehiculo(carga,fecha,{ventana,destino}={}){
   hab.forEach((v,i)=>{v.rank=i+1;});
   return {flota:flota.sort((a,b)=>(b.habilitado-a.habilitado)||(a.rank||99)-(b.rank||99)),recomendado:hab[0]?.id||null,carga:{...carga,fresca,seco}};
 }
-// Tripulación: el ayudante solo se permite si la carga total del camión llega a 300 cajas.
+// Tripulación: se pueden asignar 0, 1 o varios ayudantes (los disponibles ese día).
 export function opcionesTripulacion(vehiculo,carga,fecha){
   const v=flotaDelDia(fecha).find(x=>x.id===vehiculo),total=(v?.cajas_ocupadas||0)+carga.cajas;
   const cond=evaluarConductor(v.conductor,fecha);
   const ayudantes=AYUDANTES.map(a=>{const h=hash(String(fecha).slice(0,10)+a.id),disponible=h%5!==0;
     const puntaje=a.experiencia*2+(disponible?10:-50)+(carga.lineas?.some(l=>l.id_producto==='PRD-002')&&/latas|pesada/.test(a.especialidad)?4:0);
     return {...a,disponible,motivo:disponible?null:'Asignado a otra ruta hoy',puntaje};}).sort((a,b)=>b.puntaje-a.puntaje);
-  return {conductor:cond,total_cajas:total,permite_ayudante:total>=MIN_AYUDANTE,ayudantes:ayudantes.map((a,i)=>({...a,prioridad:i+1,habilitado:total>=MIN_AYUDANTE&&a.disponible}))};
+  return {conductor:cond,total_cajas:total,permite_ayudante:true,sugerido:total>=MIN_AYUDANTE,ayudantes:ayudantes.map((a,i)=>({...a,prioridad:i+1,habilitado:a.disponible}))};
 }
 // Paradas del camión: los pedidos que ya lleva + el nuestro.
 export function paradasCamion(vehiculo,fecha,propio){

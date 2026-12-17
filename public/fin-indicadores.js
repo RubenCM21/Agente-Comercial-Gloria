@@ -1,30 +1,15 @@
-// Indicadores gerenciales de Finanzas (funciones puras, sin acceso a datos): cobranza, tiempo hasta la factura, margen por producto y
-// control de proveedores. Los importes de entrada ya vienen en soles, salvo los marcados «_cent».
+// Indicadores gerenciales de Finanzas (funciones puras, sin acceso a datos): DSO, margen por producto y control de proveedores. Los importes de entrada ya vienen en soles, salvo los marcados «_cent».
 const r2=n=>Math.round((Number(n)||0)*100)/100;
-const DIA_MS=864e5,HORA_MS=36e5;
+const DIA_MS=864e5;
 const ms=iso=>Date.parse(String(iso||'').slice(0,19)+'Z');
-const mediana=v=>{if(!v.length)return null;const s=[...v].sort((a,b)=>a-b),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
 
 // DSO = cuentas por cobrar abiertas / ventas facturadas en la ventana × días de la ventana. La ventana es de 30 días, o los que lleva la simulación si son menos.
-// Tiempo hasta la factura: de la primera entrega aceptada a la primera factura del pedido. Sin factura: horas desde la última entrega aceptada.
-export function indicadoresCobranza({pedidos=[],cxc=[],ahora,inicio=null,ventana=30}){
+// facturas: [{ahora_sim|fecha,total}] con IGV, como la cuenta por cobrar. cxc: [{saldo}].
+export function dsoCobranza({facturas=[],cxc=[],ahora,inicio=null,ventana=30}){
   const t=ms(ahora),dias=Math.max(1,Math.min(ventana,inicio?Math.ceil((t-ms(inicio))/DIA_MS):ventana)),desde=t-dias*DIA_MS;
   const saldo=r2(cxc.reduce((s,c)=>s+Number(c.saldo||0),0));
-  const facturadoVentana=r2(pedidos.flatMap(p=>p.facturas||[]).filter(f=>ms(f.ahora_sim||f.fecha)>=desde&&ms(f.ahora_sim||f.fecha)<=t).reduce((s,f)=>s+Number(f.total||0),0));
-  const dso=facturadoVentana>0?Math.round(saldo/facturadoVentana*dias*10)/10:null;
-  const horas=[],sinFacturar=[];let entregados=0;
-  for(const p of pedidos){
-    const rec=(p.recepciones||[]).map(r=>ms(r.ahora_sim||r.fecha)).filter(Number.isFinite).sort((a,b)=>a-b);
-    if(!rec.length)continue;entregados++;
-    const fac=(p.facturas||[]).map(f=>ms(f.ahora_sim||f.fecha)).filter(Number.isFinite).sort((a,b)=>a-b);
-    if(fac.length)horas.push(Math.max(0,(fac[0]-rec[0])/HORA_MS));
-    if(p.por_facturar>0)sinFacturar.push({pedido:p.pedido,cliente:p.cliente,cajas:p.por_facturar,horas:Math.round(Math.max(0,(t-rec.at(-1))/HORA_MS)*10)/10});
-  }
-  sinFacturar.sort((a,b)=>b.horas-a.horas);
-  const m=mediana(horas);
-  return {dso,dias_ventana:dias,saldo_cxc:saldo,facturado_ventana:facturadoVentana,
-    tiempo_factura:{mediana_h:m==null?null:Math.round(m*10)/10,facturados:horas.length,entregados,
-      sin_facturar:sinFacturar,sin_facturar_24h:sinFacturar.filter(x=>x.horas>24).length}};
+  const facturado=r2(facturas.filter(f=>ms(f.ahora_sim||f.fecha)>=desde&&ms(f.ahora_sim||f.fecha)<=t).reduce((s,f)=>s+Number(f.total||0),0));
+  return {dso:facturado>0?Math.round(saldo/facturado*dias*10)/10:null,dias_ventana:dias,saldo_cxc:saldo,facturado_ventana:facturado};
 }
 
 // Control de la cuenta 42 contra la lista de cuentas por pagar. El libro de proveedores son las compras de insumos y de leche menos sus pagos

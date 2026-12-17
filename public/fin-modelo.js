@@ -1,7 +1,7 @@
 // Motor financiero (Finanzas Operativas y Gerenciales). Funciones puras: las usan el servidor (P&L de la empresa)
 // y el navegador (radiografía del pedido). Montos en soles; los precios de venta y costos son sin IGV.
 // Separación NIIF / PCGE: COSTOS de producción (inventariables → Costo de Ventas) vs. GASTOS operativos (OPEX).
-import {INSUMOS,BOM_ABAS,CONSUMO_PLANTA_L_H} from './abas-modelo.js?v=3';
+import {INSUMOS,BOM_ABAS,CONSUMO_PLANTA_L_H} from './abas-modelo.js?v=5';
 import {mantenimientos} from './produccion-plan.js?v=6';
 import {costoRuta,FLOTA_TMS,DIESEL_GALON,COSTO_HORA_TRIPULACION} from './tms-modelo.js?v=2';
 
@@ -42,10 +42,10 @@ export const pct=(a,b)=>b?Math.round(1000*a/b)/10:0;
 export function costoEstandar(prod){
   const r=RECETA[prod];if(!r)return null;
   const md=[
-    {concepto:'Leche cruda',cant:r.litros,unidad:'L',precio:INSUMOS['INS-LECHE'].precio},
-    {concepto:INSUMOS[r.envase].corto,cant:r.unidades,unidad:'unid',precio:INSUMOS[r.envase].precio},
-    {concepto:'Caja corrugada y etiqueta',cant:1,unidad:'unid',precio:INSUMOS['INS-CAJA'].precio},
-    {concepto:'Aditivos y químicos',cant:1,unidad:'kit',precio:INSUMOS['INS-ADIT'].precio}
+    {insumo:'INS-LECHE',concepto:'Leche cruda',cant:r.litros,unidad:'L',precio:INSUMOS['INS-LECHE'].precio},
+    {insumo:r.envase,concepto:INSUMOS[r.envase].corto,cant:r.unidades,unidad:'unid',precio:INSUMOS[r.envase].precio},
+    {insumo:'INS-CAJA',concepto:'Caja corrugada y etiqueta',cant:1,unidad:'unid',precio:INSUMOS['INS-CAJA'].precio},
+    {insumo:'INS-ADIT',concepto:'Aditivos y químicos',cant:1,unidad:'kit',precio:INSUMOS['INS-ADIT'].precio}
   ].map(x=>({...x,importe:r2(x.cant*x.precio)}));
   const totalMD=r2(md.reduce((s,x)=>s+x.importe,0));
   return {md:totalMD,md_detalle:md,mod:r.mod,cif:r.cif,conversion:r2(r.mod+r.cif),total:r2(totalMD+r.mod+r.cif),linea:r.linea,cif_txt:r.cif_txt};
@@ -223,4 +223,54 @@ export function finanzasGenerales({pedidos=[],cxc=[],cxp=[],pagosCxP=0,pagosOper
     cxc:{pendiente:cxcPend,vencido:cxcVenc},cxp:{pendiente:cxpPend,nc_prov:ncProv},
     indicadores:{liquidez:pasivoCorriente?Math.round(100*activoCorriente/pasivoCorriente)/100:0,capital_trabajo:r2(activoCorriente-pasivoCorriente),roe_anual_pct:pct(utilAnual,BASE.patrimonio),activo_corriente:activoCorriente,pasivo_corriente:pasivoCorriente,inventario:inventarioValor},
     presupuesto:{plan:presup,real,ejecucion_pct:pct(real,presup),mensual:PRESUPUESTO_MES,partidas},alertas,mantenimiento:mt};
+}
+
+// ---------- Hoja de costos de UN pedido (todos los agentes) ----------
+// Volumen estándar mensual de cada línea (supuesto de la demo) para repartir el mantenimiento preventivo por caja.
+export const VOLUMEN_MES_LINEA={'LP-01':45000,'LP-02':60000,'LP-03':20000};
+const LINEA_DE={FRE:'LP-01',UHT:'LP-02',EVA:'LP-03'};
+function mttoMesPorLinea(){
+  const out={'LP-01':0,'LP-02':0,'LP-03':0};
+  for(const e of mantenimientos('2026-02-01','2026-02-28')){
+    const c=e.mtto_min*(e.frecuencia==='Mensual'?MTTO_MENSUAL/MIN_MEN:MTTO_SEMANAL/MIN_SEM),l=LINEA_DE[String(e.codigo).slice(0,3)];
+    if(l)out[l]+=c;else for(const k in out)out[k]+=c/3;// silos compartidos: un tercio a cada línea
+  }
+  return out;
+}
+const MTTO_MES=mttoMesPorLinea();
+export const MTTO_CAJA=Object.fromEntries(Object.keys(MTTO_MES).map(l=>[l,Math.round(MTTO_MES[l]/VOLUMEN_MES_LINEA[l]*1000)/1000]));
+
+// Cada fila: qué agente origina el costo, el documento que lo respalda, si es costo o gasto, directo o indirecto,
+// y cuándo sale el dinero. Todo sin IGV (el IGV de la factura no es ingreso de Gloria).
+export function hojaCostosPedido(rec){
+  const eco=economiaPedido(rec);if(!eco)return null;
+  const filas=[],add=(grupo,agente,concepto,doc,importe,clase,cuando)=>{if(Number(importe)>0)filas.push({grupo,agente,concepto,doc,importe:r2(importe),clase,cuando});};
+  const ops=[...new Set((rec.produccion||[]).map(p=>p.referencia_pp_pi||p.id_plan).filter(Boolean))];
+  const lotes=[...new Set((rec.lotes||[]).map(l=>l.id_lote).filter(Boolean))];
+  for(const l of eco.lineas){
+    if(!l.cajas)continue;const c=costoEstandar(l.id_producto),r=RECETA[l.id_producto];
+    for(const x of c.md_detalle)add('directo','Abastecimiento',`${x.concepto} · ${l.nombre} (${x.cant} ${x.unidad} × ${l.cajas} cajas)`,INSUMOS[x.insumo]?.proveedor||'Proveedor',x.importe*l.cajas,'Costo directo','Cuenta por pagar al proveedor: cotejo a 3 vías y lote de pago');
+    add('directo','Producción',`Planilla de operarios (MOD) · ${r.linea} · ${l.cajas} cajas × S/ ${c.mod.toFixed(2)}`,ops.length?ops.join(', '):lotes.length?'Lotes '+lotes.join(', '):'Orden de producción',l.mod,'Costo directo','Planilla del mes');
+    add('indirecto','Producción',`CIF · ${c.cif_txt}`,r.linea,l.cif,'Costo indirecto','Servicios y depreciación del mes');
+    add('indirecto','Mantenimiento',`Preventivo de ${r.linea} asignado por caja (S/ ${MTTO_CAJA[r.linea].toFixed(3)} × ${l.cajas})`,`Plan PM ${r.linea} (OT semanales y mensuales)`,MTTO_CAJA[r.linea]*l.cajas,'Costo indirecto','Técnicos y repuestos del mes');
+    add('directo','Almacén',`Almacenamiento y picking · ${l.camara==='frio'?'cámara fría ALM-FRIO':'cámara seca ALM-ATE'}`,'WMS',l.wms,'Gasto directo','Operación del almacén');
+    if(l.merma)add('directo','Almacén',`Merma no recuperable (${l.cajas_merma} cajas)`,'WMS',l.merma,'Costo directo','Ya consumido');
+  }
+  for(const t of eco.tms){
+    const g=(rec.guias||[]).find(x=>x.numero===t.guia),tr=g?.transporte||{},ay=(tr.ayudantes||[]).map(a=>a.nombre).filter(Boolean),cond=tr.conductor?.nombre||tr.conductor||'conductor';
+    add('directo','Transporte',`Combustible ${t.galones} gal · ${t.vehiculo} ${t.placa} (${t.km} km)`,t.guia,t.combustible,'Gasto directo','Al cargar combustible');
+    add('directo','Transporte','Peajes de la ruta',t.guia,t.peajes,'Gasto directo','En la ruta');
+    add('directo','Transporte',`Tripulación ${t.min} min: ${cond}${ay.length?' + acompañante '+ay.join(', '):''}`,t.guia,t.tripulacion,'Gasto directo','Planilla de transporte');
+    if(t.sobrecosto)add('directo','Transporte',`Sobrecosto del viaje (${t.notas.join('; ')})`,t.guia,t.sobrecosto,'Gasto directo','En la ruta');
+  }
+  add('general','Administración y ventas',`Gastos generales asignados (${eco.tasa_fijos_pct} % de la venta)`,'Asignación ABC',eco.gastos_asignados,'Gasto indirecto','Planilla administrativa y servicios del mes');
+  if(eco.financiero)add('general','Finanzas',`Costo financiero del crédito (${eco.dias_credito} días)`,'Línea de crédito del cliente',eco.financiero,'Gasto financiero','Mientras el cliente no paga');
+  const suma=g=>r2(filas.filter(f=>f.grupo===g).reduce((s,f)=>s+f.importe,0));
+  const directos=suma('directo'),indirectos=suma('indirecto'),generales=suma('general');
+  const margenDirecto=r2(eco.venta_neta-directos),margenOperativo=r2(margenDirecto-indirectos),resultado=r2(margenOperativo-generales);
+  const porAgente=Object.entries(filas.reduce((m,f)=>(m[f.agente]=r2((m[f.agente]||0)+f.importe),m),{})).map(([agente,importe])=>({agente,importe,pct:pct(importe,directos+indirectos+generales)})).sort((a,b)=>b.importe-a.importe);
+  return {base:eco.base,cajas:eco.lineas.reduce((s,l)=>s+l.cajas,0),venta_bruta:eco.venta_bruta,descuento:eco.descuento,venta_neta:eco.venta_neta,filas,por_agente:porAgente,
+    directos,indirectos,generales,costo_total:r2(directos+indirectos+generales),margen_directo:margenDirecto,margen_directo_pct:pct(margenDirecto,eco.venta_neta),
+    margen_operativo:margenOperativo,margen_operativo_pct:pct(margenOperativo,eco.venta_neta),resultado,resultado_pct:pct(resultado,eco.venta_neta),
+    cumple_umbral:eco.venta_neta>0&&margenOperativo/eco.venta_neta>=MARGEN_MINIMO,cobrado:eco.cobrado,saldo:eco.saldo};
 }

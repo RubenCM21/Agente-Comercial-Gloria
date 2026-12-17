@@ -26,7 +26,7 @@ async function prepararRelojTablas(sesion){
 }
 import {iniciarCasoS15} from '../lib/caso-s15.js';
 import {iniciarCasoPC4} from '../lib/caso-pc4.js';
-import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte,finalizarAlmacen,recibirYFacturar,rutaTMS,incidenteTMS,aprobarDesvioTMS,pagoContraEntregaTMS,tmsElegirVehiculo,tmsTripulacion,tmsRutas,tmsConfirmarRuta,tmsConfirmarCarga,pagoContado,revisarIncidenciaPicking,registrarAnticipo,validarAbonoConEvidencia,intentarFacturar} from '../lib/recorrido.js';
+import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte,finalizarAlmacen,recibirYFacturar,rutaTMS,incidenteTMS,aprobarDesvioTMS,pagoContraEntregaTMS,tmsElegirVehiculo,tmsTripulacion,tmsRutas,tmsConfirmarRuta,tmsConfirmarCarga,tmsConfirmarDocs,tmsObservarDocs,entregaTMS,cobroCredito,simularFallaIntegracion,restablecerIntegracion,autorizarFactura,pagoContado,revisarIncidenciaPicking,registrarAnticipo,validarAbonoConEvidencia,intentarFacturar} from '../lib/recorrido.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const id=(v,nombre)=>{if(typeof v!=='string'||!UUID.test(v))falla(`${nombre} inválido.`);return v;};
@@ -58,10 +58,16 @@ const acciones={
   tms_aprobar_desvio:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía')}),
   tms_pago_contra_entrega:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía')}),
   tms_vehiculo:x=>({...comunes(x),vehiculo:String(x.vehiculo||'').slice(0,10)}),
-  tms_tripulacion:x=>({...comunes(x),ayudante:x.ayudante?String(x.ayudante).slice(0,20):null}),
+  tms_tripulacion:x=>({...comunes(x),ayudante:x.ayudante?String(x.ayudante).slice(0,20):null,ayudantes:Array.isArray(x.ayudantes)?x.ayudantes.slice(0,4).map(y=>String(y).slice(0,20)):[]}),
+  tms_confirmar_docs:x=>({...comunes(x),id_guia:x.id_guia?id(x.id_guia,'Guía'):null,observacion:String(x.observacion||'').slice(0,300)}),
+  tms_observar_docs:x=>({...comunes(x),observacion:String(x.observacion||'').slice(0,300)}),
+  tms_entrega:x=>({...comunes(x),id_guia:x.id_guia?id(x.id_guia,'Guía'):null,recibido_por:x.recibido_por,hora:x.hora}),
+  cobro_credito:x=>({...comunes(x)}),
+  falla_integracion:x=>({...comunes(x)}),
+  restablecer_integracion:x=>({...comunes(x)}),
   tms_rutas:x=>({...comunes(x),alternativas:Array.isArray(x.alternativas)?x.alternativas:[]}),
   tms_confirmar_ruta:x=>({...comunes(x),ruta:String(x.ruta||'').slice(0,10)}),
-  tms_confirmar_carga:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía')}),
+  tms_confirmar_carga:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía'),salir:x.salir!==false}),
   pago_contado:x=>({...comunes(x),monto:Number(x.monto)})
 };
 const funciones={
@@ -72,8 +78,8 @@ const funciones={
   embalar:confirmarEmbalaje,planificar_transporte:planificarTransporte,salida_guia:salirConGuia,retraso:reportarRetraso,chat_transporte:chatTransporte,
   chat_almacen:chatAlmacen,
   preparar:prepararPedido,proponer_cambio_entrega:proponerCambioEntrega,responder_cambio_entrega:responderClienteCambio,liberar_calidad:liberarProduccion,
-  decidir_cambio_entrega:decidirCambioEntrega,despachar:salirConGuia,confirmar_recepcion:recibirYFacturar,facturar:intentarFacturar,registrar_cobro:validarAbonoConEvidencia,conciliar:conciliarPedido,
-  tms_vehiculo:tmsElegirVehiculo,tms_tripulacion:tmsTripulacion,tms_rutas:tmsRutas,tms_confirmar_ruta:tmsConfirmarRuta,tms_confirmar_carga:tmsConfirmarCarga,pago_contado:pagoContado,
+  decidir_cambio_entrega:decidirCambioEntrega,despachar:salirConGuia,confirmar_recepcion:recibirYFacturar,facturar:autorizarFactura,registrar_cobro:validarAbonoConEvidencia,conciliar:conciliarPedido,
+  tms_vehiculo:tmsElegirVehiculo,tms_tripulacion:tmsTripulacion,tms_rutas:tmsRutas,tms_confirmar_ruta:tmsConfirmarRuta,tms_confirmar_carga:tmsConfirmarCarga,pago_contado:pagoContado,tms_confirmar_docs:tmsConfirmarDocs,tms_observar_docs:tmsObservarDocs,tms_entrega:entregaTMS,falla_integracion:simularFallaIntegracion,restablecer_integracion:restablecerIntegracion,cobro_credito:cobroCredito,
   tms_ruta:rutaTMS,tms_incidente:incidenteTMS,tms_aprobar_desvio:aprobarDesvioTMS,tms_pago_contra_entrega:pagoContraEntregaTMS
 };
 
@@ -101,7 +107,7 @@ async function atender(req,res){
       const pedido=id(req.query?.id_pedido,'Pedido');
       // La posición real del lote (WMS) es la que lee el chat del operario.
       if(!modoHistorico()&&!['pc3','pc4','s15-normal','s15-excepcion'].includes(req.headers['x-demo-scenario']))await conWMS(q=>sincronizarWMS(q,ahora));
-      return respuesta(res,200,{ok:true,seguimiento:await conRepo(repo=>seguimiento(repo,pedido),{lectura:true})});
+      return respuesta(res,200,{ok:true,frontera:relojActual()?.frontera||null,seguimiento:await conRepo(repo=>seguimiento(repo,pedido),{lectura:true})});
     }
     const accion=req.body?.accion;
     // Botón «Iniciar caso PC4»: deja listo el pedido de 360 cajas ya confirmado (idempotente).

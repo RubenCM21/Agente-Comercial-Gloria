@@ -4,7 +4,7 @@
 import {LINEAS_OP,HORIZONTE_DIAS,aMin} from './produccion-plan.js?v=6';
 import {documentosOP,materialesOP,BOM} from './produccion-docs.js?v=2';
 import {svgMaquina} from './maquinas-svg.js?v=1';
-import {ahoraSim} from './reloj-sim.js?v=1';
+import {ahoraSim} from './reloj-sim.js?v=2';
 
 // Reloj operativo compartido (reloj-sim): hora de Lima + fecha simulada + velocidad elegida en Almacén.
 export function ahoraOperativo(fecha){
@@ -31,7 +31,9 @@ let ultimo={datos:null,fecha:null,abierto:null};
 const buscar=id=>(ultimo.datos?.planes||[]).find(p=>p.id_plan===id);
 
 function chips(op,d){
-  return `<div class="pd-chips">${d.docs.map(x=>`<button type="button" class="pd-chip ${claseDoc[x.estado]}" ${x.visible?`data-doc-abrir="${esc(op.id_plan)}|${x.clave}"`:'disabled'} title="${esc(x.nombre)} · ${esc(x.estado)}">${x.clave}</button>`).join('')}</div>`;
+  // Resumen compacto: los documentos se abren uno por uno desde «Detalle».
+  const gen=d.docs.filter(x=>x.estado!=='Pendiente de generación').length,ok=d.docs.every(x=>x.estado==='Completado');
+  return `<span class="pd-resumen ${ok?'ok':gen?'gen':'pend'}">${gen} de ${d.docs.length} generados</span>`;
 }
 export function vistaProduccion(datos,h,fecha){
   ultimo={...ultimo,datos,fecha};
@@ -42,11 +44,12 @@ export function vistaProduccion(datos,h,fecha){
   let diaPrevio='';
   const filas=ops.map(op=>{
     const c=LINEAS_OP[op.id_producto],d=documentosOP(op,ahora),dia=op.inicio.slice(0,10),pct=Math.round(d.fabricadas/op.cajas*100);
-    const sep=dia!==diaPrevio?`<tr class="pp-sep"><td colspan="9">${diaNombre(dia)} ${dmy(dia)}</td></tr>`:'';diaPrevio=dia;
+    const sep=dia!==diaPrevio?`<tr class="pp-sep"><td colspan="10">${diaNombre(dia)} ${dmy(dia)}</td></tr>`:'';diaPrevio=dia;
     return `${sep}<tr data-op-fila="${esc(op.id_plan)}">
       <td><b>${esc(d.docs[0].codigo||op.referencia_pp_pi)}</b><small class="pp-sub">${esc(op.lote||'')}</small></td>
       <td><span class="pp-dot pp-${c.cod.toLowerCase()}"></span>${esc(c.nombre)}<small class="pp-sub">${esc(op.linea||c.linea)}</small></td>
       <td class="pp-num">${hms(op.inicio)} – ${hms(op.fin)}<small class="pp-sub">${dur(aMin(op.fin)-aMin(op.inicio))}</small></td>
+      <td class="pp-num">${op.disponible_estimado?`${diaNombre(op.disponible_estimado)} ${dmy(op.disponible_estimado)}<small class="pp-sub">desde ${hms(op.disponible_estimado)}</small>`:'—'}</td>
       <td class="pp-num">${op.cajas}</td>
       <td class="pp-num" data-op-fab>${d.fabricadas}</td>
       <td><span class="badge ${claseOP[d.estadoOP]}" data-op-estado>${esc(d.estadoOP)}</span></td>
@@ -57,8 +60,7 @@ export function vistaProduccion(datos,h,fecha){
   return `${h.head('▥','Producción · Órdenes de producción','Programación de las OP, su avance y sus documentos hasta la entrega del lote a almacén.')}
   <div class="card pp-reloj"><div><small>RELOJ OPERATIVO</small><b data-reloj-op>${diaNombre(ahora)} ${dmy(ahora)} · ${String(ahora).slice(11,19)}</b>${avisoSimulada(fecha)}</div><div><small>HORIZONTE</small><b>${HORIZONTE_DIAS} días</b></div><div><small>DOCUMENTOS POR OP</small><b>OP · SEM · RFC · ICO · TRP</b></div></div>
   <div class="pp-kpis">${resumen}</div>
-  <div class="table-wrap pp-tabla"><table class="data-table"><thead><tr><th>OP · Lote</th><th>Producto · Línea</th><th>Horario</th><th>Cajas plan.</th><th>Fabricadas</th><th>Estado OP</th><th>Avance</th><th>Documentos</th><th></th></tr></thead><tbody>${filas||'<tr><td colspan="9">No hay OP programadas.</td></tr>'}</tbody></table></div>
-  <div class="pd-leyenda"><span class="pd-chip pend">·</span>Pendiente<span class="pd-chip gen">·</span>Generado<span class="pd-chip act">·</span>En actualización<span class="pd-chip ok">·</span>Completado</div>
+  <div class="table-wrap pp-tabla"><table class="data-table"><thead><tr><th>OP · Lote</th><th>Producto · Línea</th><th>Horario</th><th>Liberación estimada (Calidad)</th><th>Cajas plan.</th><th>Fabricadas</th><th>Estado OP</th><th>Avance</th><th>Documentos</th><th></th></tr></thead><tbody>${filas||'<tr><td colspan="10">No hay OP programadas.</td></tr>'}</tbody></table></div>
   ${sinHorario.length?`<div class="notice warn" style="margin-top:12px">${sinHorario.length} OP sin horario (simulación anterior a la programación detallada). Abre una simulación nueva.</div>`:''}`;
 }
 
@@ -75,6 +77,9 @@ function docOP(op,d,ahora){
     ${fila('Inicio previsto',fh(op.inicio))}${fila('Fin previsto',fh(op.fin))}${fila('Duración programada',dur(aMin(op.fin)-aMin(op.inicio)))}${fila('Lote previsto',esc(op.lote||'—'))}
     ${fila('Versión del BOM',BOM[op.id_producto].version)}${fila('Costo estimado',op.costo_caja?`S/ ${num(op.cajas*op.costo_caja,2)} (S/ ${num(op.costo_caja,2)} por caja)`:'No disponible')}</div>
     ${ped.length?`<p class="pd-p"><b>Pedidos relacionados:</b> ${ped.map(p=>`${esc(String(p.id_pedido).slice(0,8))} (${p.cajas} cajas)`).join(' · ')}</p>`:''}
+    <p class="pd-p"><b>Trazabilidad:</b> pedido → <b>${esc(d.docs[0].codigo)}</b> → lote ${esc(op.lote||'previsto')} → liberación de Calidad → Almacén (WMS) → plan de carga y guía de remisión → POD → factura.
+      <br><b>Restricciones respetadas:</b> la ventana de la OP no se cruza con el mantenimiento preventivo de ${esc(op.linea||c.linea)} ni con su liberación (Mantenimiento entrega esa disponibilidad); los insumos salen del stock de Abastecimiento.
+      <br><b>Costo para Finanzas:</b> insumos (BOM) + planilla de operarios (MOD) + CIF de la línea + mantenimiento asignado por caja; se ve en la hoja de costos de cada pedido.</p>
     <h4 class="pd-h4">Materiales requeridos (BOM × cajas)</h4>${tablaMateriales(mats,['requerido'])}
     <h4 class="pd-h4">Secuencia de máquinas programada</h4><div class="table-wrap"><table class="data-table pd-tabla"><thead><tr><th>#</th><th>Máquina</th><th>Inicio</th><th>Fin</th><th>Ventana</th></tr></thead><tbody>${d.maquinas.map((m,i)=>`<tr><td>${i+1}</td><td>${esc(m.codigo)} · ${esc(m.nombre)}</td><td>${hms(m.ingreso)}</td><td>${hms(m.ultima_salida)}</td><td>${dur(m.ventana_min)}</td></tr>`).join('')}</tbody></table></div>`;
 }

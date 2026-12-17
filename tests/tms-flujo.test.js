@@ -12,7 +12,7 @@ test('Flota: llenos y vacíos bloqueados; solo parciales compatibles, ordenados 
 });
 test('Ayudante bloqueado si la carga total del camión es menor a 300 cajas',()=>{
   const o=opcionesVehiculo(carga,'2026-12-16'),t=opcionesTripulacion(o.recomendado,carga,'2026-12-16');
-  assert.equal(t.permite_ayudante,t.total_cajas>=300);if(!t.permite_ayudante)assert.ok(t.ayudantes.every(a=>!a.habilitado));
+  assert.equal(t.permite_ayudante,true);assert.equal(t.sugerido,t.total_cajas>=300);assert.ok(t.ayudantes.every(a=>a.habilitado===a.disponible));
 });
 test('Varias paradas: espera la confirmación en nuestro cliente y el retraso se suma a las siguientes',()=>{
   const o=opcionesVehiculo(carga,'2026-12-16'),ps=paradasCamion(o.recomendado,'2026-12-16',{id:'P1',cliente:'Alameda',lat:-12.05,lng:-76.97,cajas:80});

@@ -5,7 +5,7 @@
 import {aMin,deMin} from './produccion-plan.js?v=6';
 
 export const INSUMOS={
-  'INS-LECHE':{nombre:'Leche cruda en silos',corto:'Leche cruda',unidad:'L',proveedor:'Centros de Acopio Gloria (CAL)',precio:1.35,igv:false,inicial:68000,reorden:35000,capacidad:120000,condicion:'Liquidación quincenal (exonerado de IGV)',dias:15},
+  'INS-LECHE':{nombre:'Leche cruda en silos',corto:'Leche cruda',unidad:'L',proveedor:'Centros de Acopio Gloria (CAL)',precio:1.35,igv:false,inicial:56000,reorden:35000,capacidad:120000,condicion:'Liquidación quincenal (exonerado de IGV)',dias:15},
   'INS-LATA':{nombre:'Latas de hojalata y tapas 410 g',corto:'Latas 410 g',unidad:'unid',proveedor:'Planta de Envases Gloria (Huachipa)',origen:'ENV-GLO',precio:0.31,plazo_h:4,condicion:'Transferencia interna / crédito 30 días',dias:30,inicial:18000,reorden:8000,lote:15000},
   'INS-TETRA':{nombre:'Envases cartón aséptico UHT 1 L + tapa',corto:'Cartón Tetra Pak 1 L',unidad:'unid',proveedor:'Tetra Pak Perú S.A. (Ate, Lima)',origen:'TPK-ATE',precio:0.42,plazo_h:12,condicion:'Crédito 45 días',dias:45,inicial:12000,reorden:5000,lote:10000},
   'INS-HDPE':{nombre:'Botellas HDPE leche fresca 1 L',corto:'Botellas HDPE 1 L',unidad:'unid',proveedor:'San Miguel Industrias (Lima)',origen:'SMI-LIM',precio:0.28,plazo_h:8,condicion:'Crédito 30 días',dias:30,inicial:8000,reorden:3500,lote:8000},
@@ -21,6 +21,8 @@ export const BOM_ABAS={
 };
 // Las demás líneas de Planta Huachipa también procesan leche cruda (supuesto académico, continuo 24 h).
 export const CONSUMO_PLANTA_L_H=4000;
+// Ritmo efectivo de las otras líneas sobre los silos (la planta lo ajusta al acopio del día: el nivel sube y baja, no se vacía ni se llena).
+export const CONSUMO_INV_L_H=4450;
 export const SILOS=[['MP-01',30000],['MP-03',30000],['MP-05',30000],['MP-07',30000]];
 export const PLANTA_HUACHIPA={nombre:'Planta Huachipa',dir:'Av. La Capitana 190, Lurigancho-Chosica, Lima',lat:-12.0053247,lng:-76.9062706};
 export const CENTRO_MAPA={lat:-12.0125,lng:-76.9122,zoom:10};
@@ -140,14 +142,16 @@ export function estadoOC(oc,ahora){
 }
 // ---------- inventario (libro de movimientos) ----------
 const consumoOP=op=>{const b=BOM_ABAS[op.id_producto]||{};return Object.fromEntries(Object.entries(b).map(([k,v])=>[k,v*Number(op.cajas)]));};
-export function inventario({inicio,ops=[],ocs=[],cisternas=[]},ahora){
+export function inventario({inicio,ops=[],ocs=[],cisternas=[],ajustes=[]},ahora){
   const st=Object.fromEntries(Object.keys(INSUMOS).map(k=>[k,INSUMOS[k].inicial]));
+  for(const a of ajustes||[])if(a.sim<=ahora&&st[a.insumo]!==undefined)st[a.insumo]+=Number(a.cantidad)||0;
   const t=aMin(ahora),t0=aMin(inicio);
   // Consumo de las OP iniciadas desde el arranque de la simulación (se descuentan al iniciar la OP).
   for(const o of ops.filter(o=>o.inicio&&o.inicio>=inicio&&o.inicio<=ahora&&!String(o.id_plan).startsWith('INSP-')))for(const [k,v] of Object.entries(consumoOP(o)))st[k]-=v;
-  st['INS-LECHE']-=CONSUMO_PLANTA_L_H*Math.max(0,t-t0)/60;
-  for(const oc of ocs){if(oc.recibida_sim&&oc.recibida_sim>=inicio&&t>=aMin(oc.recibida_sim)+MIN_RECEPCION+MIN_DESCARGA_ALM&&antes(oc.creada_sim,ahora))st[oc.insumo]+=Number(oc.conformes||0);}
-  for(const c of cisternas)st['INS-LECHE']+=Math.max(0,descargadosA(c,ahora)-descargadosA(c,inicio));
+  st['INS-LECHE']-=CONSUMO_INV_L_H*Math.max(0,t-t0)/60;
+  const demo=x=>x.origen==='SIMULACION'||x.origen==='MANUAL';
+  for(const oc of ocs){if(oc.recibida_sim&&(oc.recibida_sim>=inicio||demo(oc))&&t>=aMin(oc.recibida_sim)+MIN_RECEPCION+MIN_DESCARGA_ALM&&antes(oc.creada_sim,ahora))st[oc.insumo]+=Number(oc.conformes||0);}
+  for(const c of cisternas)st['INS-LECHE']+=Math.max(0,descargadosA(c,ahora)-(c.origen==='SIMULACION'?0:descargadosA(c,inicio)));
   const staging=ops.filter(o=>o.inicio&&o.inicio>ahora&&aMin(o.inicio)-120<=t);
   const asignado=Object.fromEntries(Object.keys(INSUMOS).map(k=>[k,staging.reduce((s,o)=>s+(consumoOP(o)[k]||0),0)]));
   const r={};
@@ -166,7 +170,7 @@ export function kardex({inicio,ops=[],ocs=[]},ahora){
   for(const k of ENVASES){
     const I=INSUMOS[k],mov=[];
     mov.push({t:aMin(inicio),fecha:inicio,tipo:'INICIAL',ref:'Saldo inicial',cant:I.inicial,cu:I.precio});
-    for(const oc of ocs.filter(o=>o.insumo===k&&o.recibida_sim&&o.recibida_sim>=inicio&&antes(o.creada_sim,ahora))){
+    for(const oc of ocs.filter(o=>o.insumo===k&&o.recibida_sim&&(o.recibida_sim>=inicio||o.origen==='SIMULACION'||o.origen==='MANUAL')&&antes(o.creada_sim,ahora))){
       const f=aMin(oc.recibida_sim)+MIN_RECEPCION+MIN_DESCARGA_ALM;
       if(t>=f&&Number(oc.conformes||0)>0)mov.push({t:f,fecha:deMin(f),tipo:'ENTRADA',ref:oc.id_oc,detalle:oc.proveedor||I.proveedor,cant:Number(oc.conformes),cu:(oc.precio_cent!=null?Number(oc.precio_cent)/100:I.precio)});
     }

@@ -47,10 +47,10 @@ test('Una OP nunca coincide con el mantenimiento ni la liberación de las máqui
   const filas=[{id_plan:'PPPI-UHT-01',id_producto:'PRD-001',cajas:50,fecha_produccion:sumarDias(hoy,5)},{id_plan:'PPPI-EVA-01',id_producto:'PRD-002',cajas:80,fecha_produccion:sumarDias(hoy,7)},
     {id_plan:'PPPI-FRE-01',id_producto:'PRD-003',cajas:60,fecha_produccion:sumarDias(hoy,3)},{id_plan:'INSP-LOT-UHT-02',id_producto:'PRD-001',cajas:40,fecha_produccion:hoy}];
   const plan=planHorizonte(hoy,filas,`${hoy}T14:20:00`),ops=plan.filter(o=>!o.id_plan.startsWith('INSP-'));
-  assert.equal(ops.length,Object.values(DIAS_OP).flat().length+3,'calendario + 3 OP de hoy');
-  // Hoy: una cerrada, una en proceso (evaporada) y una programada, según la hora de apertura.
-  const deHoy=ops.filter(o=>o.inicio.startsWith(hoy));
-  assert.deepEqual(deHoy.map(o=>estadoOP(o,`${hoy}T14:20:00`).fase).sort(),['CUARENTENA','EN_PROCESO','PROGRAMADA']);
+  assert.equal(ops.length,Object.values(DIAS_OP).flat().length,'solo el calendario (las OP empiezan mañana)');
+  // Ninguna OP nueva hoy: todas empiezan desde mañana (hoy + 1), con un solo formato de códigos.
+  assert.equal(ops.filter(o=>o.inicio.startsWith(hoy)).length,0);
+  for(const o of ops.filter(o=>o.nueva)){assert.match(o.id_plan,/^PPPI-(UHT|EVA|FRE)-\d{2}$/);assert.match(o.lote,/^LOT-(UHT|EVA|FRE)-\d{2}$/);assert.match(o.referencia_pp_pi,/^OP-(UHT|EVA|FRE)-\d{3}$/);}
   for(const o of ops){assert.deepEqual(conflictos(o.id_producto,o.cajas,o.inicio,ops,o.id_plan),[],o.id_plan);assert.ok(o.inicio.slice(0,10)<=sumarDias(hoy,HORIZONTE_DIAS));}
   assert.ok(plan.find(o=>o.id_plan==='INSP-LOT-UHT-02').disponible>hoy,'la cuarentena aún no termina');
 });

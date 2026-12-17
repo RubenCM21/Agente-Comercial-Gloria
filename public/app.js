@@ -1,28 +1,33 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
-import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=2';
-import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL} from './abas-ui.js?v=5';
-import {montarMapaAbas,moverVehiculos} from './abas-mapa.js?v=4';
-import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=4';
+import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=7';
+import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL,siguienteAbas} from './abas-ui.js?v=16';
+import {montarMapaAbas,moverVehiculos,modoMapa} from './abas-mapa.js?v=16';
+import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=10';
 import {htmlEstadoCuenta,alertaCobranza,semaforoPedido} from './cuenta-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
-import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=6';
-import {htmlDespacho,calcularRutasPlan,estadoCarga} from './tms-plan-ui.js?v=1';
+import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=7';
+import {htmlDespacho,calcularRutasPlan,estadoCarga} from './tms-plan-ui.js?v=2';
 import {setContextoChips} from './chat-sugerencias.js?v=3';
 import {montarMapa,dibujarGuia,moverCamion,calcularRutasGoogle} from './tms-mapa.js?v=2';
 import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=3';
-import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=7';
-import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=5';
+import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=11';
+import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=9';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
-import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef19';
-import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora} from './almacen-ui.js?v=ef30';
-import {montar3D,actualizar3D,vistaCamara,enfocarLote,guia3D} from './almacen-wms3d.js?v=4';
-import {htmlProgramacion,programa,estadoEtapas,alertaTiempo,MSG as MSG_GUIA,nombreProd,faltaTxt} from './almacen-guia.js?v=2';
-import {rutaPedido,htmlRuta} from './ruta-pedido.js?v=1';
-import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha,setAhora,moverMinutos,horaReal,irAFrontera,enHistorico,fronteraIso,minimoPermitido} from './reloj-sim.js?v=1';
-import {produccionCalidad} from './recorrido-ui.js?v=ef19';
+import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef20';
+import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora,controlesWMS} from './almacen-ui.js?v=ef31';
+import {montar3D,actualizar3D,vistaCamara,enfocarLote,guia3D} from './almacen-wms3d.js?v=6';
+import {htmlProgramacion,programa,estadoEtapas,alertaTiempo,MSG as MSG_GUIA,nombreProd,faltaTxt,entregas as entregasDe} from './almacen-guia.js?v=3';
+import {fase as faseDe,FASES,guiaActual} from './flujo-pedido.js?v=5';
+import {vistaAlmacenFlujo,vistaTMSFlujo} from './flujo-ui.js?v=7';
+import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=5';
+import {conFicha} from './agente-ficha.js?v=3';
+import {montarDespacho3D,actualizarDespacho3D,montarInterior3D} from './despacho3d.js?v=1';
+import {VELOCIDADES_SIM} from './reloj-sim.js?v=2';
+import {configurarReloj,ahoraSim,velocidad,setVelocidad,alinearFecha,setAhora,moverMinutos,horaReal,irAFrontera,enHistorico,fronteraIso,minimoPermitido} from './reloj-sim.js?v=2';
+import {produccionCalidad} from './recorrido-ui.js?v=ef20';
 const chatsAlmacen=new Map();
 import {vistaOrquestador,panelCEO,htmlPulso} from './orquestador-ui.js?v=ef19';
 import {responderCEO,areaCEO} from './ceo-consultas.js?v=4';
@@ -66,18 +71,57 @@ async function accionFin(body,msg){const d=await api('/api/recorrido',{method:'P
 const pend={datos:null,abierto:false};
 async function cargarPendientes(){if(app.rol!=='personal')return;try{const d=await api('/api/recorrido?pendientes=1'+(pedidoActual()?'&id_pedido='+encodeURIComponent(pedidoActual().id_pedido):''));pend.datos=d.pendientes;}catch{}pintarPendientes();}
 function barraPendientes(){
-  if(app.rol!=='personal'||!pend.datos)return '<div id="pendBar"></div>';
-  const it=[...(pend.datos.items||[])];
+  if(app.rol!=='personal')return '<span id="topAcciones"></span>';
+  const it=[...(pend.datos?.items||[])];
   try{const rec=app.recorrido;if(rec&&pedidoActual()){const p=programa(rec,ahoraSim()),al=p&&alertaTiempo(p,estadoEtapas(rec,p,ahoraSim()));if(al&&al.nivel!=='info')it.unshift({area:'Almacén',icono:'⏰',prioridad:1,titulo:al.texto.replace(/^\S+\s/,''),detalle:`Entrega ${p.entrega.n} · salida ${p.salida.slice(11,16)}`,vista:'ag_almacen',id_pedido:rec.pedido.id_pedido});}}catch{}
-  if(!it.length)return '<div id="pendBar" class="pend-bar ok">✅ Sin acciones pendientes: todos los procesos avanzan solos.</div>';
-  const fila=x=>`<button type="button" class="pend-item p${x.prioridad}" data-ir-vista="${esc(x.vista)}" ${x.id_pedido?`data-ir-pedido="${esc(x.id_pedido)}"`:''} title="${esc(x.detalle)}"><span>${x.icono}</span><b>${esc(x.titulo)}</b><small>${esc(x.area)}</small><i>Ir →</i></button>`;
-  return `<div id="pendBar" class="pend-bar"><div class="pend-head"><b>🔔 ${it.length} acción(es) pendiente(s)</b><span>${pend.datos.historico?'a la hora consultada':'se actualiza con el reloj de la simulación'}</span><button type="button" class="btn outline sm" data-pend-toggle>${pend.abierto?'Ocultar':'Ver'}</button></div>${pend.abierto?`<div class="pend-lista">${it.map(fila).join('')}</div>`:''}</div>`;
+  const fila=x=>`<button type="button" class="pend-item p${x.prioridad}" data-ir-vista="${esc(x.vista)}" ${x.id_pedido?`data-ir-pedido="${esc(x.id_pedido)}"`:''} title="${esc(x.detalle)}"><span>${x.icono}</span><b>${esc(x.titulo)}</b><small>${esc(x.area)}</small></button>`;
+  const lista=pend.abierto?`<div class="top-alertas">${it.length?it.map(fila).join(''):'<p class="ef-muted">✅ Sin alertas: todo avanza a tiempo.</p>'}</div>`:'';
+  const sig=pedidoActual()&&app.recorrido?`<button type="button" class="btn primary sm top-sig" data-siguiente title="Adelanta el reloj hasta la próxima acción del pedido y te lleva a esa pantalla">⏭ Siguiente acción</button>`:'';
+  return `<span id="topAcciones">${sig}<span class="top-bell-wrap"><button type="button" class="top-bell ${it.length?'con':''}" data-pend-toggle title="Alertas" aria-label="${it.length} alertas">🔔${it.length?`<b>${it.length}</b>`:''}</button>${lista}</span></span>`;
 }
-function rutaHtml(){if(app.rol!=='personal'||!pedidoActual()||!app.recorrido)return '';try{return htmlRuta(rutaPedido(app.recorrido,ahoraSim()),hUI);}catch{return '';}}
-function pintarPendientes(){const el=$('#pendBar');if(!el)return;const html=barraPendientes();if(pend.html!==html){pend.html=html;const y=window.scrollY,h=el.offsetHeight;el.outerHTML=html;const n=$('#pendBar');if(y>0&&n)window.scrollTo(0,y+n.offsetHeight-h);}}
+function pintarPendientes(){const el=$('#topAcciones');if(!el)return;const html=barraPendientes();if(pend.html!==html){pend.html=html;el.outerHTML=html;}}
+// Reloj global (abajo, en todas las pantallas): hora simulada, retroceder/adelantar, ir a una fecha, volver al presente y velocidad.
+function pintarReloj(){const el=$('#relojBar');if(!el)return;el.hidden=!app.datos||app.rol==='cliente';if(el.hidden)return;
+  const a=ahoraSim(),dias=['dom','lun','mar','mié','jue','vie','sáb'],d=new Date(a.slice(0,10)+'T12:00:00Z');
+  if(!el.dataset.listo){el.dataset.listo='1';el.innerHTML=`<span class="rb-ico">🕒</span><b id="rbHora"></b><span id="rbEstado"></span>
+    <span class="rb-grupo">${[['-1440','−1 d'],['-60','−1 h'],['60','+1 h'],['1440','+1 d']].map(([m,t])=>`<button type="button" data-reloj="${m}">${t}</button>`).join('')}</span>
+    <span class="rb-grupo"><input type="datetime-local" id="rbFecha" step="60"><button type="button" data-reloj="ir">Ir</button><button type="button" data-reloj="frontera" title="Volver a la hora más reciente de la simulación">Presente</button></span>
+    <span class="rb-grupo rb-vel">${VELOCIDADES_SIM.map(v=>`<button type="button" data-reloj-vel="${v}">x${v}</button>`).join('')}</span>`;}
+  $('#rbHora').textContent=`${dias[d.getUTCDay()]} ${a.slice(8,10)}/${a.slice(5,7)}/${a.slice(0,4)} · ${a.slice(11,19)}`;
+  const est=$('#rbEstado');est.textContent=enHistorico()?'⏪ viendo el pasado (solo lectura)':'';est.className=enHistorico()?'rb-hist':'';
+  el.querySelectorAll('[data-reloj-vel]').forEach(b=>b.classList.toggle('sel',Number(b.dataset.relojVel)===velocidad()));}
+setInterval(()=>{try{pintarReloj();}catch{}},1000);
+// Botón «Siguiente acción»: adelanta el reloj hasta la próxima acción del pedido (si hay que esperar) y lleva a esa pantalla.
+async function siguienteAccion(){
+  const rec=app.recorrido,p=pedidoActual();if(!rec||!p)return toast('Primero elige un pedido.',true);
+  const fr=[app.frontera,(rec.bitacora||[]).map(b=>b.ahora_sim).filter(Boolean).sort().at(-1)].filter(Boolean).sort().at(-1);
+  if(fr&&ahoraSim()<String(fr).slice(0,19))await cambiarHora('hasta:'+String(fr).slice(0,16));
+  // Entrega aceptada y sin facturar: el agente ya evaluó; la factura la autoriza una persona en Finanzas (no avanza sola).
+  const df=(app.recorrido||rec).decision_factura;
+  if(df?.estado==='PUEDE_FACTURARSE'&&df.pendientes_facturar>0){
+    fin.tab='pedido';await cargarFinanzas();
+    toast(`Entrega aceptada (${df.pendientes_facturar} cajas por facturar). Finanzas: revisa la decisión del agente y pulsa «Autorizar y emitir factura».`);
+    return app.view==='ag_finanzas'?render():elegirVista('ag_finanzas');
+  }
+  if(df?.estado==='INCONSISTENCIA'){fin.tab='pedido';await cargarFinanzas();toast(`Finanzas detectó una inconsistencia (${df.regla||'revisión'}): ${df.motivo} No se avanza hasta resolverla.`,true);return app.view==='ag_finanzas'?render():elegirVista('ag_finanzas');}
+  let f=faseDe(app.recorrido||rec,ahoraSim(),{wms:app.wms});
+  if(f.k==='COMPLETO'){fin.tab='pedido';toast(rec.pedido.forma_pago==='CONTADO'?'Pedido entregado y pagado por completo.':'Pedido entregado y cobrado por completo.');return elegirVista('ag_finanzas');}
+  if(f.k==='COBRO'){
+    // Cada «Siguiente acción» aplica un abono del cliente (a los 15 días y al vencimiento).
+    const dia=new Date(Date.parse(ahoraSim().slice(0,10)+'T00:00:00Z')+15*864e5).toISOString().slice(0,10);
+    await cambiarHora('hasta:'+dia+'T10:00');
+    const d=await api('/api/recorrido',{method:'POST',body:{accion:'cobro_credito',id_pedido:p.id_pedido}});app.recorrido=d.seguimiento;
+    fin.tab='pedido';await cargarFinanzas();toast(`${dia.slice(8,10)}/${dia.slice(5,7)} · ${d.resultado.mensaje}`);return elegirVista('ag_finanzas');}
+  if(f.espera)await cambiarHora('hasta:'+f.espera.hasta);
+  f=faseDe(app.recorrido,ahoraSim(),{wms:app.wms})||f;
+  toast(`Entrega ${f.entrega} de ${f.total} · ${f.t}: ${f.texto}`);
+  app.entregaSel=null;
+  if(f.k==='CALIDAD')app.wmsFiltro='calidad';
+  if(app.view!==f.vista)return elegirVista(f.vista);render();
+}
 // Estado de cuenta del cliente (Finanzas, solo lectura) para Comercial y para el propio cliente.
 async function cargarCuenta(){if(!app.clienteId)return;try{const d=await api('/api/recorrido?cuenta=1&id_cliente='+encodeURIComponent(app.clienteId));app.cuenta=d.cuenta;}catch{app.cuenta=null;}}
-async function cargarCompras(){try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;comprasError='';}catch(e){comprasError=e.message;}render();}
+async function cargarCompras(){try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(app.abas&&app.abasFoco)app.abas.foco=app.abasFoco;comprasError='';}catch(e){comprasError=e.message;}render();}
 const ceo={pedidos:[],seleccion:'',mensajes:[],cargando:false,error:null};
 const esc=x=>String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const money=x=>new Intl.NumberFormat('es-PE',{style:'currency',currency:'PEN'}).format(Number(x||0));
@@ -136,7 +180,7 @@ function necesitaRecorrido(){return !!pedidoActual()&&(VISTAS_REC.includes(app.v
 async function cargarRecorrido(){
   const p=pedidoActual();
   if(!p||!necesitaRecorrido()){app.recorrido=null;app.recorridoError=null;return;}
-  try{const d=await api('/api/recorrido?id_pedido='+encodeURIComponent(p.id_pedido));app.recorrido=d.seguimiento;app.recorridoError=null;}
+  try{const d=await api('/api/recorrido?id_pedido='+encodeURIComponent(p.id_pedido));app.recorrido=d.seguimiento;app.frontera=d.frontera||null;app.recorridoError=null;}
   catch(err){app.recorrido=null;app.recorridoError=err.message;}
 }
 const TITULOS_REC={ag_orquestador:['↔','Centro de orquestación','Coordinación y trazabilidad del pedido.'],ag_comercial:['📋','Agente Comercial · seguimiento','Vista interna: estado del pedido, indicadores y reglas de control.'],ag_almacen:['📦','Agente de Almacén','Preparación, despacho y control del pedido.'],ag_transporte:['🚚','Agente de Transporte','Entrega al cliente y confirmación de recepción.'],ag_mantenimiento:['🛠','Agente de Mantenimiento','Impacto de paradas en la producción.'],ag_finanzas:['🏦','Agente de Finanzas','Facturación, cuentas por cobrar y conciliación.'],evidencia:['🗂','Evidencia y control del pedido','Qué pasó, quién lo aprobó y cómo cuadran los documentos.']};
@@ -147,17 +191,35 @@ function avisoRecorrido(){
 async function cargarPedidosCEO(){
   if(app.rol!=='personal'||ceo.cargando)return;
   ceo.cargando=true;ceo.error=null;
-  try{const d=await api('/api/recorrido?listar=1');ceo.pedidos=d.pedidos||[];if(!ceo.pedidos.some(p=>p.id_pedido===ceo.seleccion))ceo.seleccion=ceo.pedidos.length===1?ceo.pedidos[0].id_pedido:'';}
+  try{const d=await api('/api/recorrido?listar=1');ceo.pedidos=d.pedidos||[];if(!ceo.pedidos.some(p=>p.id_pedido===ceo.seleccion))ceo.seleccion=(ceo.pedidos.find(p=>p.id_pedido===app.pedidoOperativo)||ceo.pedidos[0])?.id_pedido||'';}
   catch(e){ceo.error=e.message;}finally{ceo.cargando=false;}
+}
+// El Orquestador manda: si el mensaje pide una acción del pedido o de abastecimiento, la ejecuta en el agente que corresponde.
+async function accionOrquestador(m){
+  const t=m.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),rec=app.recorrido;if(!rec||!/\b(confirm|ejecut|avanz|siguiente accion|libera|aprueb|verific|elijo|elige|paga|registra|entrega terminada|carga terminada)/.test(t))return false;
+  const decir=(area,txt)=>ceo.mensajes.push({rol:'agente',texto:`✅ Hecho desde el Orquestador (${area}): ${txt}`,fuente:area});
+  const ultimo=mapa=>(mapa.get(rec.pedido.id_pedido)?.mensajes||[]).filter(x=>x.rol==='agente').at(-1)?.texto||'Listo.';
+  const f=faseActual();
+  try{
+    if(/siguiente accion|avanz|ejecuta la siguiente/.test(t)){await siguienteAccion();const g=faseActual();decir('Orquestador',`${g?`Entrega ${g.entrega} de ${g.total} · ${g.t}: ${g.texto}`:'listo'}`);app.view='ag_orquestador';return true;}
+    if(/libera/.test(t)&&/lote/.test(t)){const p=(rec.produccion||[]).find(x=>x.estado!=='LIBERADA');const l=p&&(app.wms?.lotes||[]).find(x=>x.id_plan===p.id_plan);if(!l){ceo.mensajes.push({rol:'agente',texto:'No hay lotes de este pedido pendientes de liberar.'});return true;}
+      const d=await api('/api/recorrido',{method:'POST',body:{accion:'wms_liberar_lote',id_lote:l.id_lote}});app.wms=d.wms;await cargarRecorrido();decir('Calidad',`lote ${l.id_lote} liberado y reservado al pedido.`);return true;}
+    if(/oc-|cis-|cisterna|orden de compra/.test(t)){await accionAbas({accion:'chat_abastecimiento',mensaje:m});decir('Abastecimiento',(app.abas?.chat||[]).at(-1)?.texto||'Listo.');app.view='ag_orquestador';return true;}
+    if(f&&['FLOTA','TRIPULACION','RUTAS','TRANSITO','ENTREGA'].includes(f.k)){await enviarTransporte(m);decir(`Transporte · entrega ${f.entrega}`,ultimo(chatsTransporte));app.view='ag_orquestador';return true;}
+    if(f&&['PICKING','PACKING','DOCUMENTOS','CARGA','CALIDAD'].includes(f.k)){await enviarAlmacen(m);decir(`Almacén · entrega ${f.entrega}`,ultimo(chatsAlmacen));app.view='ag_orquestador';return true;}
+    if(f?.k==='COBRO'&&/paga|cobr/.test(t)){await siguienteAccion();decir('Finanzas','cobro registrado.');app.view='ag_orquestador';return true;}
+  }catch(e){ceo.mensajes.push({rol:'agente',texto:'No pude ejecutarlo: '+e.message});return true;}
+  return false;
 }
 async function consultarCEO(texto){
   if(app.rol!=='personal')return;
   const m=String(texto||'').trim();if(!m)return;
-  ceo.mensajes.push({rol:'usuario',texto:m});render();
+  /* Al enviar, la vista se redibuja entera: se conserva la posición de la página y el chat baja al último mensaje. */ const redibujar=()=>{const y=window.scrollY;render();if(app.view!=='ag_orquestador')return;window.scrollTo(0,y);const b=$('.orq-chat .chat-messages');if(b)b.scrollTop=b.scrollHeight;}; ceo.mensajes.push({rol:'usuario',texto:m});redibujar();
+  if(await accionOrquestador(m))return redibujar();
   try{const d=await api('/api/recorrido',{method:'POST',body:{accion:'chat_orquestador',mensaje:m,id_pedido:ceo.seleccion||undefined}});const r=d.resultado;
     ceo.mensajes.push({rol:'agente',texto:r.mensaje,area:r.area,id_pedido:r.id_pedido||ceo.seleccion||'',fuente:r.fuente,motor:r.motor});}
   catch(e){const rec=app.recorrido;ceo.mensajes.push(rec&&ceo.seleccion?{rol:'agente',texto:responderCEO(m,rec,app.datos.productos),area:areaCEO(m,rec),id_pedido:ceo.seleccion}:{rol:'agente',texto:'No pude consultar: '+e.message});}
-  render();
+  redibujar();
 }
 // ---- Torre de Control: pulso global + datos operativos del pedido seleccionado (solo lectura) ----
 const torreUi={bit:'todas'};
@@ -170,15 +232,28 @@ function irYUbicar(vista,foco){
     if(foco?.tipo==='guia')setTimeout(()=>{document.querySelector('#tmsMapaHost')?.scrollIntoView({behavior:'smooth',block:'center'});},600);
   });
 }
-function recorridoView(v){
+// Datos de la escena 3D de packing / carga / interior del camión.
+function datosDespacho(){const rec=app.recorrido,f=faseActual(),g=f?.guia||guiaActual(rec)||null,t=g?.transporte||null;
+  return {cajas:t?.cajas||rec?.carga_pendiente?.cajas||rec?.cifras?.preparado||80,lotes:(t?.lotes||[]).map(l=>({id:l.id_lote,producto:l.id_producto,cajas:l.cajas})),
+    vehiculo:t?.vehiculo||null,placa:t?.placa||'',frio:t?.modo==='frio',otros:t?.otros_pedidos||[],ayudantes:(t?.ayudantes||[]).map(a=>a.nombre),conductor:t?.conductor||'',cliente:rec?.cliente?.razon_social||'Tu pedido',
+    inicio:f?.inicio||t?.carga?.inicio||ahoraSim(),fin:f?.fin||null};}
+async function previsualizarRuta(){const x=app.recorrido?.tms_plan;if(!x?.rutas)return;const r=x.rutas.find(z=>z.id===app.rutaVer)||x.rutas[0];
+  if(!await montarMapa($('#tmsRutaMapa'),app.datos.maps_key))return;
+  await dibujarGuia({id:'prev-'+r.id,transporte:{ruta:{id:r.id,pts:r.pts,poli:r.poli,km:r.km},paradas:r.paradas.map(p=>({...p,cliente:p.propio?(app.recorrido.cliente?.razon_social||p.cliente):p.cliente}))}});}
+function faseActual(){try{return app.recorrido&&pedidoActual()?faseDe(app.recorrido,ahoraSim(),{wms:app.wms}):null;}catch(e){console.error(e);return null;}}
+function recorridoView(v){return conFicha(v,recorridoViewBase(v),hUI);}
+function recorridoViewBase(v){
   const n=nombresProducto(app.datos.productos),t=TITULOS_REC[v];
-  if(v==='ag_orquestador')return htmlPulso(app.torre,hUI)+panelCEO(ceo,hUI)+(app.recorrido?.pedido.id_pedido===ceo.seleccion&&ceo.seleccion?vistaOrquestador(app.recorrido,hUI,app.torre?.pedido,{ahora:ahoraSim(),bit:torreUi.bit}):head('↔','Centro de orquestación','Consulta los pedidos registrados en esta sesión.'));
+  if(v==='ag_orquestador')return vistaOrquestador2(ceo.seleccion&&app.recorrido?.pedido?.id_pedido===ceo.seleccion?app.recorrido:null,hUI,{ahora:ahoraSim(),wms:app.wms,ceo,items:(pend.datos?.items||[]).filter(i=>!i.id_pedido||i.id_pedido===ceo.seleccion),bit:app.orqBit,abre:app.orqAbre||{}});
+  if(v==='ag_almacen'&&!app.datos?.escenario_pc3&&pedidoActual()&&app.recorrido){const f=faseActual();if(f){const ui={ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()};
+    return vistaAlmacenFlujo(app.recorrido,f,hUI,{chatA:chatsAlmacen.get(app.recorrido.pedido.id_pedido),ahora:ahoraSim(),controles:controlesWMS(app.wms,hUI,n,ui),inventario:htmlInventario(app.wms,hUI,n,ahoraSim(),app.recorrido),hayCalidad:(app.recorrido.produccion||[]).some(x=>x.estado!=='LIBERADA'),entregaSel:app.entregaSel,wms:app.wms});}}
   if(v==='ag_almacen'&&!app.datos?.escenario_pc3)return vistaAlmacenChat(pedidoActual()?app.recorrido:null,{...hUI,head:(...x)=>hUI.head(...x)+(pedidoActual()&&app.recorrido?progHtml()+htmlDespacho(app.recorrido,hUI,ahoraSim()):'')},n,app.recorrido?chatsAlmacen.get(app.recorrido.pedido.id_pedido):null,produccionCalidad,app.wms,{ahora:ahoraSim(),velocidad:velocidad(),error:app.wmsError,historico:enHistorico(),frontera:fronteraIso(),minimo:minimoPermitido()});
   if(v==='ag_mantenimiento')return app.datos?.escenario_pc3?vistaMantenimiento(app.datos,app.recorrido,hUI,n):vistaMantenimientoPlan(app.datos,hUI,fechaOperativa())+htmlRedCAL(app.abas,hUI);
-  if(v==='ag_finanzas'&&!app.datos?.escenario_pc3)return pagoContadoHtml(app.recorrido)+vistaFinanzasModulo(app.fin,app.recorrido,hUI,{tab:fin.tab,error:fin.error,id_pedido:pedidoActual()?.id_pedido,...fin.det,
-    operacion:app.recorrido?`<details class="card wms-detalle-pedido" ${fin.det.det_op?'open':''} data-fin-det="op"><summary>+ Más detalle · operación del pedido: facturación, adelantos, CxC, proyección de cobros y conciliación</summary>${vistaFinanzas(app.recorrido,{...hUI,head:()=>''},n)}</details>`:''});
+  if(v==='ag_finanzas'&&!app.datos?.escenario_pc3)return vistaFinanzasModulo(app.fin,app.recorrido,hUI,{tab:fin.tab,error:fin.error,id_pedido:pedidoActual()?.id_pedido,...fin.det,estado:(pedidoActual()?estadoPagoHtml(app.recorrido):'')+pagoContadoHtml(app.recorrido),
+    operacion:app.recorrido?`<details class="card wms-detalle-pedido" ${fin.det.det_op?'open':''} data-fin-det="op"><summary>+ Registro detallado del pedido · adelantos, aplicaciones y conciliación documental</summary>${vistaFinanzas(app.recorrido,{...hUI,head:()=>''},n,ahoraSim())}</details>`:''});
   if(!pedidoActual())return head(...t)+sinPedido(hUI);
   if(!app.recorrido)return head(...t)+avisoRecorrido();
+  if(v==='ag_transporte'&&!app.datos?.escenario_pc3){const f=faseActual();if(f)return vistaTMSFlujo(app.recorrido,f,hUI,{chatT:chatsTransporte.get(app.recorrido.pedido.id_pedido),ahora:ahoraSim(),rutaVer:app.rutaVer,mapsKey:!!app.datos?.maps_key,entregaSel:app.entregaSel,wms:app.wms});}
   if(v==='ag_transporte'&&!app.datos?.escenario_pc3&&(guiasTMS(app.recorrido).length||!app.recorrido.guias?.length))return vistaTMS(app.recorrido,{...hUI,head:(...x)=>hUI.head(...x)+progHtml()},n,chatsTransporte.get(app.recorrido.pedido.id_pedido),{ahora:ahoraSim(),sel:app.tmsSel,detalle:app.tmsDetalle,historico:enHistorico()});
   if(v==='ag_transporte')return vistaTransporteEF(app.recorrido,hUI,n,chatsTransporte.get(app.recorrido.pedido.id_pedido));
   if(v==='ag_almacen')return vistaAlmacenChat(app.recorrido,hUI,n,chatsAlmacen.get(app.recorrido.pedido.id_pedido),produccionCalidad);
@@ -257,7 +332,7 @@ async function cargar({silencioso=false,recorridoListo=false}={}){
     if(!d.cliente && d.clientes.length)app.clienteId=d.clientes[0].id_cliente;
     if(!recorridoListo)await cargarRecorrido();
     if(app.view==='ag_orquestador'){await cargarPedidosCEO();await cargarTorre();if(ceo.seleccion&&app.recorrido?.pedido.id_pedido!==ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}}
-    if(['compras','cxp','finanzas','proveedor','proveedores','ag_mantenimiento'].includes(app.view))await cargarCompras();
+    if(['compras','compras_ins','cxp','finanzas','proveedor','proveedores','ag_mantenimiento'].includes(app.view))await cargarCompras();
     if(['ag_finanzas','cxc'].includes(app.view))await cargarFinanzas();
     if(['clientes','pedidos','cotizaciones'].includes(app.view))await cargarCuenta();
     cargarPendientes();
@@ -284,15 +359,17 @@ function setRol(rol){
 }
 async function elegirVista(view){
   if(view==='agentes')view='ag_orquestador';
+  if(view==='compras_ins'){app.abasTab='insumos';view='compras';}
   if(view==='jefatura_fin'){app.jefFinTab='topes';view='finanzas';}
   if(!permitida(view))view=vistaInicial();
+  if(app.view!==view)window.scrollTo(0,0);
   app.view=view;render();
   if(['finanzas','jefatura'].includes(view))cargarStaff(view);
   if(view==='cxc'){await cargarFinanzas();render();}
-  if(['compras','cxp','finanzas','proveedor','proveedores','ag_mantenimiento'].includes(view))await cargarCompras();
+  if(['compras','compras_ins','cxp','finanzas','proveedor','proveedores','ag_mantenimiento'].includes(view))await cargarCompras();
   if(view==='ag_finanzas'){await cargarFinanzas();render();}
   if(['clientes','pedidos','cotizaciones'].includes(view)){await cargarCuenta();render();}
-  if(view==='ag_almacen'&&!app.datos?.escenario_pc3){await cargarWMS();render();}
+  if((view==='ag_almacen'||view==='stock')&&!app.datos?.escenario_pc3){await cargarWMS();render();}
   if(necesitaRecorrido()){await cargarRecorrido();render();}
   if(view==='ag_orquestador'){await cargarPedidosCEO();await cargarTorre();if(ceo.seleccion){app.pedidoOperativo=ceo.seleccion;await cargarRecorrido();}render();}
 }
@@ -312,7 +389,7 @@ function menu(){
 // ---- Programación por entrega y picking guiado (Sebastián) ----
 const guias={};let etapaVer=null;
 function progHtml(){try{return htmlProgramacion(app.recorrido,ahoraSim(),hUI,{ver:etapaVer});}catch{return '';}}
-const claveGuia=rec=>rec.pedido.id_pedido+'|'+(rec.tramo_picking?.fecha||'');
+const claveGuia=rec=>rec.pedido.id_pedido+'|E'+(entregasDe(rec).actual?.n||0);
 function chatA(id){const c=chatsAlmacen.get(id)||{mensajes:[]};chatsAlmacen.set(id,c);return c;}
 async function tickGuia(){
   const rec=app.recorrido,p0=pedidoActual();if(!rec||!p0||app.rol!=='personal'||app.datos?.escenario_pc3||app.busy||enHistorico())return;
@@ -373,23 +450,20 @@ function avisoTransporte(rec,ahora){
     if(x.etapa===3&&x.rutas){const s=x.rutas.find(r=>r.fuente==='sistema'),c=x.rutas.find(r=>r.fuente==='conductor');return ['P3'+x.rutas.map(r=>r.id).join(),`Calculé las rutas para las ${x.paradas.length} paradas:\n• Óptima del sistema: ${s?.km} km, S/ ${s?.costo}, sales ${s?.hora_salida} y llegas a ${cli} ${s?.eta_propio}.${c?`\n• Recomendada por ${x.tripulacion?.conductor?.nombre||'el conductor'}: ${c.km} km, S/ ${c.costo}, llegas ${c.eta_propio}.`:''}\n¿Cuál confirmas?`];}
     return null;
   }
-  const g=guiasTMS(rec).find(z=>z.transporte?.paradas&&z.estado!=='ENTREGADA')||guiasTMS(rec).filter(z=>z.transporte?.paradas).at(-1);if(!g)return null;
-  const t=g.transporte,tel=telemetriaGuia(g,ahora),ca=estadoCarga(g,ahora),prop=tel?.paradas?.find(p=>p.propio);
-  if(g.estado==='EMITIDA')return ca.confirmada?['S'+g.id,`Todo el pedido #${id} está en el camión ${t.vehiculo} (placa ${t.placa}) con ${t.conductor}. Confírmame la partida para registrar la hora de salida.`]:['C'+g.id,`Almacén está cargando tu pedido en ${t.vehiculo}; termina a las ${String(ca.fin).slice(11,16)}. Te aviso apenas esté listo.`];
-  if(g.estado==='DESPACHADA'&&tel.estado==='EN_CLIENTE')return ['E'+g.id,`Llegamos a ${cli}. Confírmame cuando hayas terminado de entregar el pedido #${id} a ${rec.cliente?.contacto||'la persona encargada'} (${cli}) con exactamente ${t.cajas} cajas.`];
-  if(g.estado==='DESPACHADA')return ['R'+g.id,`Salimos a las ${String(t.salida_sim||'').slice(11,16)}. Tu pedido es la parada ${prop?.orden} de ${tel.paradas.length}; llegada estimada ${String(tel.eta||'').slice(11,16)}. Pregúntame «¿Dónde estás?» cuando quieras.`];
-  const contado=rec.pedido.forma_pago==='CONTADO',cobrado=(rec.cuentas_por_cobrar||[]).length&&(rec.cuentas_por_cobrar||[]).every(c=>Number(c.saldo)<=0);
-  if(contado)return cobrado?['K'+g.id,`Pago confirmado. Entrega a ${cli} exitosa ✅. El camión sigue con sus demás paradas.`]:['Q'+g.id,`Entrega registrada. Recuerda que su pago es al contado: espera a que Finanzas confirme el pago.`];
-  const cxc=(rec.cuentas_por_cobrar||[])[0];
-  return ['Z'+g.id,`Entrega registrada ✅. Recuérdale a ${cli} que tiene un plazo de ${rec.cliente?.plazo_credito_dias||30} días para pagar a crédito${cxc?` (vence el ${fechaDM(cxc.vencimiento)})`:''}.`];
+  const f=faseDe(rec,ahora,{wms:app.wms}),g=f?.guia;if(!g||!['TRANSITO','ENTREGA'].includes(f.k))return null;
+  const t=g.transporte,tel=f.tel,prop=tel?.paradas?.find(p=>p.propio),dir=[rec.cliente?.direccion,rec.cliente?.distrito].filter(Boolean).join(', ');
+  if(f.k==='ENTREGA'){const contado=rec.pedido.forma_pago==='CONTADO';
+    return ['E'+g.id,`🚚 El camión llegó a la parada ${prop?.orden||''}: ${cli}${dir?` (${dir})`:''}.\nConfírmame cuando hayas terminado de entregar las ${t.cajas} cajas del pedido #${id} a ${rec.cliente?.contacto||'la persona encargada'}.`+(contado?`\nEs al contado: confirma la entrega y el pago («Entrega y pago recibidos»).`:`\nNo olvides avisarle que es a crédito (${rec.cliente?.plazo_credito_dias||30} días).`)];}
+  return ['R'+g.id,`🚦 Salimos a las ${String(t.salida_sim||'').slice(11,16)} con ${t.conductor}. Tu pedido es la parada ${prop?.orden} de ${tel.paradas.length}; llegada estimada ${String(tel.eta||'').slice(11,16)}. Pregúntame «¿Dónde estás?» cuando quieras.`];
 }
 function avisoAlmacen(rec,ahora){
-  const g=(rec.guias||[]).find(z=>z.estado==='EMITIDA'&&z.transporte?.paradas);
-  if(!g){const p=programa(rec,ahora);if(!p)return null;const al=alertaTiempo(p,estadoEtapas(rec,p,ahora));if(!al)return null;
-    const m=p.faltan_salida,b=m<=0?'0':m<=60?'1':m<=120?'2':m<=180?'3':'P';return ['T'+p.entrega.n+b,al.texto];}
-  const t=g.transporte,ca=estadoCarga(g,ahora),id=String(rec.pedido.id_pedido).slice(0,8).toUpperCase();
-  if(ca.confirmada)return null;
-  return ca.completa?['A'+g.id,`Confírmame si subieron todo el pedido #${id} (${t.cajas} cajas) al camión ${t.vehiculo} con el chofer ${t.conductor}, placa ${t.placa}.`]:['L'+g.id,`La ruta quedó confirmada. Estamos cargando el pedido #${id} en ${t.vehiculo} según el plan de carga ${t.docs?.PC||''}; termina a las ${String(ca.fin).slice(11,16)}.`];
+  const f=faseDe(rec,ahora,{wms:app.wms}),id=String(rec.pedido.id_pedido).slice(0,8).toUpperCase();if(!f)return null;
+  if(f.k==='DOCUMENTOS'){const t=f.guia.transporte;return ['D'+f.guia.id,`📄 Transporte confirmó ${t.vehiculo} (placa ${t.placa}) con ${t.conductor}. Generé el plan de carga ${t.docs?.PC||''} y la guía de remisión ${f.guia.numero}.\nRevísalos: si algo debe cambiar, dímelo; si están conformes, escribe «Confirmo el PC y la guía».`];}
+  if(f.k==='CARGA'){const t=f.guia.transporte;return f.espera?['L'+f.guia.id,`🚜 Empezamos a cargar las ${t.cajas} cajas del pedido #${id} en ${t.vehiculo}${(t.ayudantes||[]).length?` con ${t.ayudantes.map(a=>a.nombre).join(' y ')}`:` (el chofer ${t.conductor} ayuda a cargar)`}. Avísame con «Carga terminada» cuando todo esté arriba.`]
+    :['A'+f.guia.id,`¿Ya terminaron de cargar el pedido #${id} (${t.cajas} cajas) en ${t.vehiculo}, placa ${t.placa}? Confírmame con «Carga terminada».`];}
+  if(f.k==='CALIDAD')return ['Q'+f.entrega+(f.espera?'e':'l'),f.espera?`🧪 Calidad está analizando la producción de este pedido. ${f.espera.texto}.`:`🧪 Calidad ya terminó el análisis: libera los lotes de este pedido con el botón «Liberar» del inventario.`];
+  const p=programa(rec,ahora);if(!p||!['PICKING','PACKING'].includes(f.k))return null;const al=alertaTiempo(p,estadoEtapas(rec,p,ahora));if(!al)return null;
+  const m=p.faltan_salida,b=m<=0?'0':m<=60?'1':m<=120?'2':m<=180?'3':'P';return ['T'+p.entrega.n+b,al.texto];
 }
 function avisosChat(){
   const rec=app.recorrido,p=pedidoActual();if(!rec||!p||app.rol!=='personal'||app.datos?.escenario_pc3)return;
@@ -397,45 +471,66 @@ function avisosChat(){
   for(const [mapa,fn,rol] of [[chatsTransporte,avisoTransporte,'agente'],[chatsAlmacen,avisoAlmacen,'agente']]){
     let a=null;try{a=fn(rec,ahora);}catch{}
     if(!a)continue;const c=mapa.get(p.id_pedido)||{mensajes:[]};mapa.set(p.id_pedido,c);
-    if(c.ultimoAviso!==a[0]){c.ultimoAviso=a[0];c.mensajes.push({rol,texto:a[1]});}
+    const clave='E'+(entregasDe(rec).actual?.n||0)+':'+a[0];
+    if(c.ultimoAviso!==clave){c.ultimoAviso=clave;c.mensajes.push({rol,texto:a[1]});}
   }
 }
 // Acciones del TMS interactivo (botones y chips): cada una deja su rastro en el chat y lleva a la etapa siguiente.
-// Pago al contado: tras la entrega, Finanzas registra el monto exacto, emite la factura y vuelve a Transporte.
+// Finanzas: estado de entregas y pagos del pedido (lo que pasó en cada entrega).
+function estadoPagoHtml(rec){
+  if(!rec?.pedido||app.datos?.escenario_pc3)return '';
+  const E=entregasDe(rec),f=faseActual(),contado=rec.pedido.forma_pago==='CONTADO',fdm=x=>String(x||'').slice(8,10)+'/'+String(x||'').slice(5,7);
+  const cxcDe=fa=>(rec.cuentas_por_cobrar||[]).find(c=>c.id_factura===fa.id);
+  const facts=(rec.facturas||[]).map(fa=>{const c=cxcDe(fa),pag=c&&Number(c.saldo)<=0;return `<li><b>${esc(fa.numero)}</b><span>${money(fa.total)}</span>${pag?badge('Pagada','success'):badge(`Pendiente${c?.vencimiento?` · vence ${fdm(c.vencimiento)}`:''}`,'warn')}</li>`;}).join('');
+  const ban=f?.k==='COMPLETO'?'<div class="flujo-fin"><b>✅ PEDIDO ENTREGADO Y PAGADO</b><span>Todas las entregas se hicieron y el cliente pagó el total.</span></div>'
+    :f?.k==='COBRO'?`<div class="flujo-ahora"><b>💳 Pedido entregado · pago a crédito pendiente (${rec.cliente?.plazo_credito_dias||30} días)</b><span class="flujo-espera">Aún no hay pagos. Cada <b>⏭ Siguiente acción</b> simula un abono del cliente (50 % del saldo, 15 días después) con su referencia de pago.</span></div>`
+    :E.lista.some(x=>x.estado==='ENTREGADA')?`<div class="flujo-fin"><b>✅ ENTREGA ${E.lista.filter(x=>x.estado==='ENTREGADA').length} FINALIZADA</b><span>${(rec.facturas||[]).length>=E.lista.filter(x=>x.estado==='ENTREGADA').length?(contado?'Factura autorizada y pago al contado confirmado.':'Factura autorizada; nació la cuenta por cobrar a crédito.'):'Falta que Finanzas autorice la factura de lo entregado (abajo, «Autorizar y emitir factura»).'} Pulsa ⏭ Siguiente acción para seguir con la entrega ${E.actual?.n||''}.</span></div>`:'';
+  return `<section class="card flujo-top fin-estado"><h2>Pedido #${esc(String(rec.pedido.id_pedido).slice(0,8).toUpperCase())} · ${esc(rec.cliente?.razon_social||'')} · ${contado?'al contado':'a crédito'}</h2>${ban}
+    <div class="fin-estado-grid"><ul>${E.lista.map(x=>`<li><b>Entrega ${x.n}</b><span>${fdm(x.fecha)} · ${x.cajas} cajas</span>${x.estado==='ENTREGADA'?badge('Entregada','success'):badge('Pendiente','neutral')}</li>`).join('')}</ul><ul>${facts||'<li class="ef-muted">Aún sin facturas.</li>'}</ul></div></section>`;
+}
 function pagoContadoHtml(rec){
   if(!rec||rec.pedido?.forma_pago!=='CONTADO'||!(rec.cifras?.entregado>0))return '';
   const cxc=(rec.cuentas_por_cobrar||[]).find(c=>Number(c.saldo)>0);
-  if((rec.facturas||[]).length&&!cxc)return '';
-  const monto=cxc?Number(cxc.saldo):Math.round(rec.lineas.reduce((t,l)=>t+(l.entregado-l.facturado)*l.precio_unitario*(1-(l.descuento_pct||0)/100),0)*1.18*100)/100;
+  // La factura al contado se autoriza en la tarjeta de decisión; este formulario solo queda para una factura al contado ya emitida y sin pago.
+  if(!(rec.facturas||[]).length||!cxc)return '';
+  const monto=Number(cxc.saldo);
   return `<section class="card ef-panel fin-contado"><h2>💵 Pago al contado · pedido #${esc(String(rec.pedido.id_pedido).slice(0,8).toUpperCase())}</h2>
-    <p>El conductor entregó a <b>${esc(rec.cliente?.razon_social||'')}</b>. Registra el monto exacto pagado: se emite la factura electrónica y se cierra el cobro.</p>
-    <div class="fin-accion"><label class="field">Monto pagado (S/)<input id="finMontoContado" type="number" step="0.01" min="0.01" value="${monto.toFixed(2)}"></label>${button('Registrar pago y emitir factura','data-fin-pago-contado','primary')}</div>
+    <p>El conductor entregó a <b>${esc(rec.cliente?.razon_social||'')}</b>. La factura ya está emitida y falta confirmar el pago. Registra el monto exacto pagado.</p>
+    <div class="fin-accion"><label class="field">Monto pagado (S/)<input id="finMontoContado" type="number" step="0.01" min="0.01" value="${monto.toFixed(2)}"></label>${button('Confirmar pago al contado','data-fin-pago-contado','primary')}</div>
     <small class="ef-muted">Debe coincidir con el total a pagar: ${money(monto)} (incluye IGV).</small></section>`;
 }
 async function accionPlanTMS(tipo,el){
   const p=pedidoActual(),idp=p.id_pedido,chatT=chatsTransporte.get(idp)||{mensajes:[]};chatsTransporte.set(idp,chatT);
+  const cA=chatsAlmacen.get(idp)||{mensajes:[]};chatsAlmacen.set(idp,cA);
   const post=async body=>{const d=await api('/api/recorrido',{method:'POST',body:{id_pedido:idp,...body}});app.recorrido=d.seguimiento;return d.resultado;};
-  if(tipo==='vehiculo'){const r=await post({accion:'tms_vehiculo',vehiculo:el.dataset.veh});chatT.mensajes.push({rol:'conductor',texto:`[Botón] Elegir ${el.dataset.veh}`},{rol:'agente',texto:'✅ '+r.mensaje});}
-  if(tipo==='tripulacion'){const ay=document.querySelector('input[name="tmsAyudante"]:checked')?.value||null;const r=await post({accion:'tms_tripulacion',ayudante:ay});chatT.mensajes.push({rol:'conductor',texto:'[Botón] Confirmar tripulación'},{rol:'agente',texto:'✅ '+r.mensaje});}
-  if(tipo==='ruta'){const r=await post({accion:'tms_confirmar_ruta',ruta:el.dataset.ruta});chatT.mensajes.push({rol:'conductor',texto:`[Botón] Confirmar ruta ${el.dataset.ruta}`},{rol:'agente',texto:'✅ '+r.mensaje});
-    const chatA=chatsAlmacen.get(idp)||{mensajes:[]};chatsAlmacen.set(idp,chatA);chatA.mensajes.push({rol:'agente',texto:`🚛 Transporte confirmó vehículo, tripulación y ruta. ${r.mensaje}`});toast('Ruta confirmada: volvemos a Almacén para el despacho.');return elegirVista('ag_almacen');}
-  if(tipo==='carga'){const r=await post({accion:'tms_confirmar_carga',id_guia:el.dataset.guia});const chatA=chatsAlmacen.get(idp)||{mensajes:[]};chatsAlmacen.set(idp,chatA);chatA.mensajes.push({rol:'operario',texto:'[Botón] Sí, todo el pedido está en el camión'},{rol:'agente',texto:'✅ '+r.mensaje});
-    app.tmsSel=el.dataset.guia;toast('Carga confirmada: pasamos a Tránsito GPS.');return elegirVista('ag_transporte');}
-  if(tipo==='entrega'){const g=guiasTMS(app.recorrido).find(z=>z.id===el.dataset.guia),hora=ahoraSim().slice(11,16),quien=app.recorrido.cliente?.contacto||'Encargado de recepción';
-    const d=await api('/api/recorrido',{method:'POST',body:{accion:'confirmar_recepcion',id_pedido:idp,id_guia:g.id,recibido_por:quien,hora}});app.recorrido=d.seguimiento;
-    chatT.mensajes.push({rol:'conductor',texto:`[Botón] Entrega terminada · recibió ${quien} a las ${hora}`});
-    if(d.resultado?.bloqueado){chatT.mensajes.push({rol:'agente',texto:'⛔ '+d.resultado.mensaje});render();return;}
-    if(app.recorrido.pedido.forma_pago==='CONTADO'){toast('Pago al contado: pasamos a Finanzas para confirmar el pago.');fin.tab='pedido';return elegirVista('ag_finanzas');}
-  }
+  const txt=el.dataset?.texto;
+  if(tipo==='vehiculo'){const r=await post({accion:'tms_vehiculo',vehiculo:el.dataset.veh});chatT.mensajes.push({rol:'conductor',texto:txt||`Elijo ${el.dataset.veh}`},{rol:'agente',texto:'✅ '+r.mensaje});}
+  if(tipo==='tripulacion'){const ays=$$('input[name="tmsAyudante"]:checked').map(i=>i.value);const r=await post({accion:'tms_tripulacion',ayudantes:ays});
+    const noms=ays.map(id=>app.recorrido.tms_plan?.tripulacion?.ayudantes?.find(a=>a.id===id)?.nombre||id);
+    chatT.mensajes.push({rol:'conductor',texto:txt||`Confirmo la tripulación ${noms.length?`con ${noms.join(' y ')}`:'sin ayudante'}`},{rol:'agente',texto:'✅ '+r.mensaje});app.rutaVer=null;}
+  if(tipo==='ruta'){const r=await post({accion:'tms_confirmar_ruta',ruta:el.dataset.ruta});chatT.mensajes.push({rol:'conductor',texto:txt||`Confirmo la ruta ${el.dataset.ruta}`},{rol:'agente',texto:'✅ '+r.mensaje});
+    cA.mensajes.push({rol:'agente',texto:`🚛 Transporte confirmó camión, tripulación y ruta. Generé el plan de carga y la guía de remisión: revísalos y confírmalos, o dime qué cambiar.`});toast('Ruta confirmada: Almacén revisa el plan de carga y la guía.');return elegirVista('ag_almacen');}
+  if(tipo==='docs'){const r=await post({accion:'tms_confirmar_docs',id_guia:el.dataset.guia||undefined});cA.mensajes.push({rol:'operario',texto:txt||'Confirmo el PC y la guía'},{rol:'agente',texto:'✅ '+r.mensaje});toast('Documentos confirmados: empieza la carga.');}
+  if(tipo==='carga'){const r=await post({accion:'tms_confirmar_carga',id_guia:el.dataset.guia});cA.mensajes.push({rol:'operario',texto:txt||'Carga terminada'},{rol:'agente',texto:'✅ '+r.mensaje});
+    chatT.mensajes.push({rol:'agente',texto:`🚚 ${r.mensaje}`});app.tmsSel=el.dataset.guia;toast('Carga terminada: el camión salió. Pasamos a Tránsito.');return elegirVista('ag_transporte');}
+  if(tipo==='entrega'){const contado=app.recorrido.pedido.forma_pago==='CONTADO';
+    // Constancia de entrega (POD): el nombre lo escribe quien entrega; no se rellena con el contacto del cliente.
+    const quien=String($('#podNombre')?.value||'').trim()||(String(txt||'').match(/\b(?:recibi[oó]|a)\s+([A-Za-zÁÉÍÓÚÑáéíóúñ][A-Za-zÁÉÍÓÚÑáéíóúñ .'-]{2,60}?)(?:\s+a las\b|$)/)?.[1]||'').trim();
+    if(!quien){toast('Escribe el nombre de quien recibe la entrega (constancia POD).',true);$('#podNombre')?.focus();return;}
+    const r=await post({accion:'tms_entrega',id_guia:el.dataset.guia,hora:ahoraSim().slice(11,16),recibido_por:quien});
+    chatT.mensajes.push({rol:'conductor',texto:txt||`Entrega terminada: recibió ${quien}${contado?' (pagó al contado)':''}`});
+    if(r?.bloqueado){chatT.mensajes.push({rol:'agente',texto:'⛔ '+r.mensaje});render();return;}
+    chatT.mensajes.push({rol:'agente',texto:'✅ '+r.mensaje+(contado?'':` Recuérdale a ${app.recorrido.cliente?.razon_social||'el cliente'} que paga a crédito (${app.recorrido.cliente?.plazo_credito_dias||30} días).`)});
+    fin.tab='pedido';await cargarFinanzas();toast('Entrega registrada. Finanzas debe autorizar la factura'+(contado?' y confirmar el pago al contado.':'.'));return elegirVista('ag_finanzas');}
   render();
 }
-async function enviarTransporte(mensaje){
+ async function enviarTransporte(mensaje){
  const p=pedidoActual();if(!p||!app.recorrido)return;
- const mt=String(mensaje||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
- const veh=mt.match(/\b(veh-0\d)\b/i);if(app.recorrido.tms_plan?.etapa===1&&veh)return run(()=>accionPlanTMS('vehiculo',{dataset:{veh:veh[1].toUpperCase()}}));
- if(app.recorrido.tms_plan?.etapa===2&&/confirm\w* (?:la )?tripulacion/.test(mt))return run(()=>accionPlanTMS('tripulacion',{dataset:{}}));
- const gE=guiasTMS(app.recorrido).find(z=>z.transporte?.paradas&&z.estado==='DESPACHADA'&&telemetriaGuia(z,ahoraSim()).estado==='EN_CLIENTE');
- if(gE&&/(entrega|entregue|entregado|termine)/.test(mt))return run(()=>accionPlanTMS('entrega',{dataset:{guia:gE.id}}));
+ const mt=String(mensaje||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),f=faseActual(),d={texto:mensaje};
+ const veh=mt.match(/\b(veh-0\d)\b/i);if(f?.k==='FLOTA'&&veh)return (accionPlanTMS('vehiculo',{dataset:{...d,veh:veh[1].toUpperCase()}}));
+ if(f?.k==='TRIPULACION'&&/confirm\w*|listo|^si\b|sin ayudante/.test(mt))return (accionPlanTMS('tripulacion',{dataset:d}));
+ const ru=mt.match(/\br(\d)\b/);if(f?.k==='RUTAS'&&ru)return (accionPlanTMS('ruta',{dataset:{...d,ruta:'R'+ru[1]}}));
+ if(f?.k==='ENTREGA'&&/(entreg|termin|pago|listo|confirm)/.test(mt))return (accionPlanTMS('entrega',{dataset:{...d,guia:f.guia.id}}));
  const chat=chatsTransporte.get(p.id_pedido)||{mensajes:[]};chatsTransporte.set(p.id_pedido,chat);
  chat.mensajes.push({rol:'conductor',texto:mensaje});render();
  try{const d=await api('/api/recorrido',{method:'POST',body:{accion:'chat_transporte',id_pedido:p.id_pedido,mensaje}});
@@ -445,8 +540,15 @@ async function enviarTransporte(mensaje){
 async function enviarAlmacen(mensaje){
   const p=pedidoActual();if(!p||!app.recorrido||app.rol!=='personal')return;
   if(await respuestaGuia(String(mensaje||'').trim()))return;
-  const gC=(app.recorrido.guias||[]).find(z=>z.estado==='EMITIDA'&&z.transporte?.paradas&&!z.transporte.carga_confirmada_sim);
-  if(gC&&estadoCarga(gC,ahoraSim()).completa&&/\b(si|sí|confirm\w*|todo|subieron|cargad\w*)\b/i.test(String(mensaje||'')))return run(()=>accionPlanTMS('carga',{dataset:{guia:gC.id}}));
+  const f=faseActual(),mt=String(mensaje||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),dd={texto:String(mensaje||'').trim()};
+  if(f?.k==='PACKING'&&/(termin|listo|confirm|embalad|^si\b|^ya\b)/.test(mt)){const idp=p.id_pedido,c=chatA(idp);c.mensajes.push({rol:'operario',texto:dd.texto});
+    return (async()=>{const d=await api('/api/recorrido',{method:'POST',body:{accion:'embalar',id_pedido:idp,conforme:true}});app.recorrido=d.seguimiento;const st=guias[claveGuia(app.recorrido)];if(st)st.fase='EMBALADO';
+      c.mensajes.push({rol:'agente',texto:'✅ Packing y embalaje confirmados: las cajas quedan listas para despacho. Ahora Transporte elige camión, tripulación y ruta.'});
+      chatsTransporte.set(idp,chatsTransporte.get(idp)||{mensajes:[]});toast('Embalaje confirmado: pasamos a Planificación y flota.');await elegirVista('ag_transporte');})();}
+  if(f?.k==='DOCUMENTOS'){if(/(confirm|conforme|ok\b|correcto|aprob|^si\b)/.test(mt)&&!/cambi/.test(mt))return (accionPlanTMS('docs',{dataset:{...dd,guia:f.guia.id}}));
+    const c=chatA(p.id_pedido);c.mensajes.push({rol:'operario',texto:dd.texto});
+    return (async()=>{const d=await api('/api/recorrido',{method:'POST',body:{accion:'tms_observar_docs',id_pedido:p.id_pedido,observacion:dd.texto}});app.recorrido=d.seguimiento;c.mensajes.push({rol:'agente',texto:d.resultado.mensaje});render();})();}
+  if(f?.k==='CARGA'&&/(termin|cargad|subi|listo|confirm|^si\b|^ya\b|todo)/.test(mt))return (accionPlanTMS('carga',{dataset:{...dd,guia:f.guia.id}}));
   const m=String(mensaje||'').trim();if(!m)return;
   const chat=chatsAlmacen.get(p.id_pedido)||{mensajes:[],producto:app.recorrido.picking_guia?.producto||null,bienvenida:{rol:'agente',texto:'Buenos días, Sebastián. 🙂\nTienes un pedido de '+(app.recorrido.cliente?.razon_social||'cliente')+' por '+app.recorrido.cifras.pedido+' cajas:\n'+app.recorrido.lineas.map(l=>(app.datos.productos.find(p=>p.id_producto===l.id_producto)?.nombre||l.id_producto)+': '+l.pedido+' cajas').join('\n')+'\n'+(app.recorrido.picking_guia?.texto||'Consulta la siguiente tarea.')}};chatsAlmacen.set(p.id_pedido,chat);
   chat.mensajes.push({rol:'operario',texto:m});render();
@@ -459,6 +561,7 @@ async function enviarAlmacen(mensaje){
 // plegar «Más detalle», mover el scroll ni bajar los chats que se están leyendo ----
 let ultimaInteraccion=0,redibujoDiferido=false;
 for(const ev of ['pointerdown','keydown','submit','change'])document.addEventListener(ev,()=>{ultimaInteraccion=Date.now();},true);
+let ultimoEnvio=0;document.addEventListener('submit',()=>{ultimoEnvio=Date.now();},true); // al enviar un mensaje de chat, la página no debe volver arriba
 const claveDet=(d,i)=>d.id||(d.dataset.finDet&&'fin:'+d.dataset.finDet)||'s:'+(d.querySelector('summary')?.textContent||'').trim().slice(0,60)+':'+i;
 function render(){
   const ws=$('#workspace');
@@ -474,27 +577,29 @@ function render(){
   if(!ws||!mismaVista)return;
   ws.querySelectorAll('details').forEach((d,i)=>{const k=claveDet(d,i);if(dets.has(k)&&d.open!==dets.get(k))d.open=dets.get(k);});
   ws.querySelectorAll('.chat-messages').forEach((b,i)=>{const c=chats.get(i);if(c&&!c.abajo&&b.children.length===c.n)b.scrollTop=c.top;});
-  if(auto)window.scrollTo(0,y);
+  if(auto||Date.now()-ultimoEnvio<10000)window.scrollTo(0,y);
 }
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&redibujoDiferido)setTimeout(render,50);});
 document.addEventListener('close',e=>{if(e.target?.tagName==='DIALOG'&&redibujoDiferido)setTimeout(render,50);},true);
-function renderBase(){menu();if(!app.datos)return;avisosChat();queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
+function renderBase(){menu();pintarReloj();if(!app.datos)return;avisosChat();queueMicrotask(()=>{if(app.datos?.maps_key&&document.querySelector('[data-gmap-ruta]'))hidratarRutas(app.datos.maps_key);});
   const v=app.view;
-  $('#workspace').innerHTML=(pend.html=barraPendientes())+rutaHtml()+selectorEscenario()+(v==='cxp'?vistaAgenteCxP(app.abas,hUI,{error:comprasError}):v==='jefatura_fin'?vistaJefatura(app.abas,hUI,{error:comprasError}):v==='proveedor'?vistaProveedor(app.abas,hUI,{error:comprasError,proveedor:app.provSel,hoy:ahoraSim().slice(0,10)}):v==='proveedores'?vistaProveedores(app.abas,hUI,{error:comprasError}):v==='compras'?vistaAbas(app.abas,hUI,{ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'?jefaturaFinView():v==='cxc'?vistaCuentasPorCobrar(app.fin,hUI,{error:fin.error}):v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
+  pintarPendientes();$('#workspace').innerHTML=selectorEscenario()+(v==='cxp'?vistaAgenteCxP(app.abas,hUI,{error:comprasError}):v==='jefatura_fin'?vistaJefatura(app.abas,hUI,{error:comprasError}):v==='proveedor'?vistaProveedor(app.abas,hUI,{error:comprasError,proveedor:app.provSel,hoy:ahoraSim().slice(0,10)}):v==='proveedores'?vistaProveedores(app.abas,hUI,{error:comprasError}):v==='compras'||v==='compras_ins'?vistaAbas(app.abas,hUI,{tab:app.abasTab||'leche',ahora:ahoraSim(),detalle:app.abasDetalle,error:comprasError}):v==='chat'?chatView():v==='clientes'?clientesView():v==='productos'?productosView():v==='cotizaciones'?cotizacionesView():v==='pedidos'?pedidosView():v==='stock'?stockView():v==='produccion'?produccionView():v==='finanzas'?jefaturaFinView():v==='cxc'?vistaCuentasPorCobrar(app.fin,hUI,{error:fin.error}):v==='jefatura'?staffView(v):VISTAS_REC.includes(v)?recorridoView(v):chatView());
   if(v==='ag_finanzas'){const box=$('.fin-chat');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='chat'||v==='ag_almacen'||v==='ag_transporte'){const box=$('.chat-messages');if(box)box.scrollTop=box.scrollHeight;}
   if(v==='ag_almacen')montarAlmacen3D();
-  if(v==='ag_transporte'&&$('#tmsMapaHost'))montarTMS();
+  if(v==='ag_transporte'&&$('#tmsMapaHost')){const f=faseActual();if(f?.guia)app.tmsSel=f.guia.id;montarTMS();}
+  if(v==='ag_transporte'&&$('#tmsRutaMapa')&&app.datos?.maps_key)previsualizarRuta();
+  const d3=$('#despacho3dHost');if(d3)montarDespacho3D(d3,d3.dataset.modo,datosDespacho());
   if(v==='ag_transporte')rutasPlanAuto();
-  if(v==='compras'&&$('#abasMapaHost'))montarMapaAbas($('#abasMapaHost'),app.datos?.maps_key).then(ok=>{if(ok&&app.abas)moverVehiculos(app.abas,ahoraSim());});
+  if((v==='compras'||v==='compras_ins')&&$('#abasMapaHost')){modoMapa(app.abasTab||'leche');montarMapaAbas($('#abasMapaHost'),app.datos?.maps_key).then(ok=>{if(ok&&app.abas)moverVehiculos(app.abas,ahoraSim());});}
 }
 async function accionAbas(body){
-  const d=await api('/api/recorrido',{method:'POST',body});app.abas=d.abas;$('#abasModal')?.close();
+  const d=await api('/api/recorrido',{method:'POST',body});app.abas=d.abas;app.abasFoco=null;$('#abasModal')?.close();
   if(app.view==='ag_finanzas')await cargarFinanzas();
-  if(body.accion==='chat_abastecimiento')render();else{toast(d.resultado.mensaje);render();}
+  if(body.accion==='chat_abastecimiento')render();else{toast(d.resultado.mensaje);if(d.resultado?.ir_cxp)return elegirVista('cxp');render();}
 }
 const enfocado=()=>document.activeElement?.matches?.('textarea,input,select');
-setInterval(()=>{if(app.view!=='compras'||!app.abas)return;moverVehiculos(app.abas,ahoraSim());
+setInterval(()=>{if(!['compras','compras_ins'].includes(app.view)||!app.abas)return;moverVehiculos(app.abas,ahoraSim());
   const c=$('#abasCisternas');if(c&&!c.contains(document.activeElement))c.innerHTML=htmlCisternas(app.abas,ahoraSim(),hUI);},1000);
 setInterval(()=>{if(!document.hidden&&!app.busy)cargarPendientes();},20000);
 // Chat comercial: si Jefatura o el Ejecutivo responden, el mensaje aparece solo (sin que el cliente pregunte).
@@ -503,12 +608,12 @@ setInterval(async()=>{if(app.view!=='chat'||!app.conversacionId||app.busy||docum
     if(Array.isArray(d.mensajes)&&d.mensajes.length>(app.mensajes||[]).length){app.mensajes=d.mensajes;await cargar({silencioso:true});toast('Nueva respuesta en el chat');}}catch{}},5000);
 setInterval(async()=>{if(app.view!=='ag_orquestador'||app.busy||document.hidden||enfocado())return;await cargarTorre();render();},15000);
 setInterval(async()=>{if(app.view!=='ag_finanzas'||app.busy||document.hidden||enfocado())return;try{await cargarFinanzas();if(!enfocado())render();}catch{}},12000);
-setInterval(async()=>{if(!['compras','cxp','finanzas','proveedor','proveedores','ag_mantenimiento'].includes(app.view)||app.busy||document.hidden||enfocado())return;
-  try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(!enfocado())render();}catch{}},8000);
+setInterval(async()=>{if(!['compras','compras_ins','cxp','finanzas','proveedor','proveedores','ag_mantenimiento'].includes(app.view)||app.busy||document.hidden||enfocado())return;
+  try{const d=await api('/api/recorrido?abas=1');app.abas=d.abas;if(app.abasFoco)app.abas.foco=app.abasFoco;if(!enfocado())render();}catch{}},8000);
 // ---- TMS: mapa en vivo, ruta óptima (Google una vez por guía), telemetría con el reloj simulado ----
 const rutasIntentadas=new Set();
 const rutasPlanPedidas=new Set();
-async function rutasPlanAuto(){const x=app.recorrido?.tms_plan;if(app.view!=='ag_transporte'||!x||x.etapa!==3||x.rutas)return;const k=app.recorrido.pedido.id_pedido+x.vehiculo;if(rutasPlanPedidas.has(k))return;rutasPlanPedidas.add(k);
+async function rutasPlanAuto(){const x=app.recorrido?.tms_plan;if(app.view!=='ag_transporte'||!x||x.etapa!==3||x.rutas)return;const k=app.recorrido.pedido.id_pedido+'|E'+(entregasDe(app.recorrido).actual?.n||0)+'|'+x.vehiculo;if(rutasPlanPedidas.has(k))return;rutasPlanPedidas.add(k);
   try{const alts=await calcularRutasPlan(app.datos?.maps_key,x);const d=await api('/api/recorrido',{method:'POST',body:{accion:'tms_rutas',id_pedido:app.recorrido.pedido.id_pedido,alternativas:alts}});app.recorrido=d.seguimiento;render();}catch(e){rutasPlanPedidas.delete(k);toast('Rutas: '+e.message,true);}}
 async function montarTMS(){
   const g=guiaSeleccionada(app.recorrido,app.tmsSel);if(!g)return;
@@ -745,8 +850,17 @@ function clientesView(){const c=app.datos.cliente;return `${head('♧','Portal d
 function productosView(){return `${head('▣','Catálogo de productos','Solo leches Gloria · Imágenes ilustrativas del prototipo.')}<div class="cards">${app.datos.productos.map(p=>`<article class="card item-card"><img class="product-img" src="${esc(p.imagen)}" alt="Ilustración de ${esc(p.nombre)}"/><h3>${esc(p.nombre)}</h3><p>${esc(p.presentacion)} · SKU ${esc(p.sku)}</p><div class="smallinfo">Precio lista sin IGV: <strong>${money(p.precio)} / caja</strong></div><div class="card-actions">${button(quote()&&quote().estado!=='CONFIRMADA'?'Añadir a la cotización':'Cotizar producto',`data-producto-cotizar="${esc(p.id_producto)}"`,'primary')}</div></article>`).join('')}</div>`;}
 function cotizacionesView(){const arr=app.datos.cliente?.cotizaciones||[];return `${head('▤','Cotizaciones','Versiones y estados de negociación del cliente seleccionado.')}${barCliente()}${alertaCobranza(app.cuenta,hUI)}<div class="toolbar">${button('+ Nueva cotización','data-fast="cotizar"','primary')}</div>${arr.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Creada</th><th>Versión</th><th>Producto</th><th>Cajas</th><th>Descuento</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${arr.map(q=>`<tr><td>${day(q.fecha_emision)}</td><td>V${q.version}</td><td>${esc(q.producto_nombre)}</td><td>${q.cantidad}</td><td>${q.descuento_pct}%</td><td>${money(q.total)}</td><td>${badge(q.estado,q.estado==='CONFIRMADA'?'success':'warn')}</td><td>${button('Continuar',`data-abrir-cotizacion="${esc(q.id_cotizacion)}"`,'secondary')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Aún no hay cotizaciones para este cliente.</div>'}`;}
 function pedidosView(){const arr=app.datos.cliente?.pedidos||[];return `${head('▧','Pedidos','Solo se crean después de aprobaciones y aceptación del cliente.')}${barCliente()}${arr.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Fecha</th><th>Pedido</th><th>Estado</th><th>Total</th><th>Forma de pago</th><th>Pago</th><th>Entregas</th></tr></thead><tbody>${arr.map(p=>`<tr><td>${day(p.creado_en)}</td><td>${esc(p.id_pedido.slice(0,8).toUpperCase())}</td><td>${badge(p.estado,p.estado==='PROGRAMADO_CONDICIONAL'?'warn':'success')}</td><td>${money(p.total)}</td><td>${esc(p.forma_pago)}</td><td>${semaforoPedido(app.cuenta,p.id_pedido,hUI)}</td><td>${(app.rol==='cliente'?entregasCliente(p.entregas):p.entregas).map(e=>`${esc(app.datos.productos.find(x=>x.id_producto===e.id_producto)?.nombre||'Leche')}: ${e.cajas} cajas (${day(e.fecha)})`).join(' / ')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty">Aún no hay pedidos confirmados.</div>'}${htmlEstadoCuenta(app.cuenta,hUI,{titulo:app.rol==='cliente'?'Mis facturas y pagos':'Estado de cuenta del cliente (Finanzas · solo lectura)'})}<div class="notice" style="margin-top:14px">Un pedido con producción programada se registra como <b>condicional</b> hasta la liberación de Calidad y la validación logística.</div>`;}
-function stockView(){const l=app.datos.lotes||[];return `${head('◫','Stock y lotes','El ERP considera disponibles solo los lotes liberados por Calidad y no reservados.')}
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>Lote</th><th>Producto</th><th>Almacén</th><th>Cajas físicas</th><th>Calidad</th><th>Vencimiento</th></tr></thead><tbody>${l.map(x=>`<tr><td>${esc(x.id_lote)}</td><td>${esc(x.producto)}</td><td>${esc(x.almacen)}</td><td>${x.cajas}</td><td>${badge(x.calidad,x.calidad==='LIBERADO'?'success':'warn')}</td><td>${day(x.fecha_vencimiento)}</td></tr>`).join('')}</tbody></table></div><div class="notice" style="margin-top:14px">Los lotes en cuarentena (inspección) no están liberados: Comercial solo los ofrece de forma condicional, desde el día hábil siguiente a su disponible estimado de Calidad. Las reservas de pedidos confirmados también descuentan stock.</div>`;}
+// Stock y lotes: la MISMA fuente que el Almacén (WMS) a la hora de la simulación: estado, posición, reservas y liberación estimada.
+function stockView(){
+  if(app.datos?.escenario_pc3||!app.wms){const l=app.datos.lotes||[];return `${head('◫','Stock y lotes','El ERP considera disponibles solo los lotes liberados por Calidad y no reservados.')}<div class="table-wrap"><table class="data-table"><thead><tr><th>Lote</th><th>Producto</th><th>Almacén</th><th>Cajas físicas</th><th>Calidad</th><th>Vencimiento</th></tr></thead><tbody>${l.map(x=>`<tr><td>${esc(x.id_lote)}</td><td>${esc(x.producto)}</td><td>${esc(x.almacen)}</td><td>${x.cajas}</td><td>${badge(x.calidad,x.calidad==='LIBERADO'?'success':'warn')}</td><td>${day(x.fecha_vencimiento)}</td></tr>`).join('')}</tbody></table></div>`;}
+  const n=nombresProducto(app.datos.productos),ls=lotesAhora(app.wms,ahoraSim()).filter(l=>Number(l.cajas)>0||l.estado_wms==='EN_RECEPCION').sort((a,b)=>String(a.id_producto).localeCompare(String(b.id_producto))||String(a.id_lote).localeCompare(String(b.id_lote)));
+  const EST={LIBERADO:['Liberado','success'],RESERVADO:['Reservado','success'],EN_INSPECCION:['En Calidad','warn'],EN_RECEPCION:['En recepción','warn'],BLOQUEADO:['Bloqueado','error'],DESPACHADO:['Despachado','neutral']};
+  const fh=iso=>iso?`${day(String(iso).slice(0,10))} ${String(iso).slice(11,16)}`:'—';
+  const filas=ls.map(l=>{const [t,c]=EST[l.estado_wms]||[l.estado_wms||l.calidad,'neutral'],res=(l.pedidos||[]).reduce((s,x)=>s+Number(x.cajas),0);
+    return `<tr><td><b>${esc(l.id_lote)}</b><br><small>${esc(l.referencia_op||'')}</small></td><td>${esc(n[l.id_producto]||l.id_producto)}</td><td>${esc(l.almacen||'')}<br><small>${esc(l.posicion||'—')}</small></td><td class="num">${l.cajas}</td><td class="num">${res||'—'}</td><td class="num">${Math.max(0,Number(l.cajas)-res)}</td><td>${badge(t,c)}${l.estado_wms==='EN_INSPECCION'?`<br><small>${l.pct_calidad} %</small>`:''}</td><td>${['EN_INSPECCION','EN_RECEPCION'].includes(l.estado_wms)?fh(l.disponible):'Liberado'}</td><td>${day(l.fecha_vencimiento)}</td></tr>`;}).join('');
+  return `${head('◫','Stock y lotes','Mismo inventario que el Almacén (WMS), a la hora de la simulación. El ERP considera disponibles solo los lotes liberados y no reservados.')}
+  <div class="table-wrap"><table class="data-table"><thead><tr><th>Lote</th><th>Producto</th><th>Almacén · posición</th><th class="num">Cajas</th><th class="num">Reservadas</th><th class="num">Libres</th><th>Estado</th><th>Liberación estimada</th><th>Vencimiento</th></tr></thead><tbody>${filas||'<tr><td colspan="9">Cargando inventario del almacén…</td></tr>'}</tbody></table></div>
+  <div class="notice" style="margin-top:14px">Los lotes en Calidad aún no están liberados: Comercial los ofrece de forma condicional desde su liberación estimada. Los lotes de otros pedidos los libera Calidad automáticamente; los de tu pedido, tú. Las reservas de pedidos confirmados y los despachos diarios de otros pedidos descuentan stock.</div>`;}
 function produccionView(){return vistaProduccion(app.datos,hUI,fechaOperativa());}
 const fechaOperativa=()=>fechaDemo||app.datos?.fecha_servidor||fechaReal();
 // Reloj operativo en vivo: avance de OP y estado de mantenimientos, sin redibujar la vista.
@@ -786,7 +900,7 @@ async function sendChat(){const textarea=$('#chatMessage');const msg=textarea?.v
 }
 async function run(fn){if(app.busy)return;app.busy=true;try{await fn();}catch(err){toast(err.message,true);}finally{app.busy=false;cargarPendientes();$('#chatForm button[type="submit"]')?.removeAttribute('disabled');}}
 function enviarDatos(form){return Object.fromEntries(new FormData(form).entries());}
-document.addEventListener('toggle',ev=>{const d=ev.target;if(d?.dataset?.finDet)fin.det['det_'+d.dataset.finDet]=d.open;},true);
+document.addEventListener('toggle',ev=>{const d=ev.target;if(d?.dataset?.finDet)fin.det['det_'+d.dataset.finDet]=d.open;if(d?.dataset?.orqDet)(app.orqAbre=app.orqAbre||{})[d.dataset.orqDet]=d.open;},true);
 document.addEventListener('change',ev=>{
  if(ev.target.matches?.('[data-fin-sel]')){app.pedidoOperativo=ev.target.value;app.recorrido=null;render();return run(async()=>{await cargarRecorrido();render();});}
  if(ev.target.id==='selectCliente')cambiarCliente(ev.target.value);
@@ -825,16 +939,31 @@ document.addEventListener('keydown',e=>{
  if(e.target.matches('[data-wms-ubicacion]')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();seleccionarUbicacionWMS(e.target.dataset.wmsUbicacion||'');render();return;}
  if(['chatMessage','finChatMsg'].includes(e.target.id)&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}
 });
-document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-contado]');if(pc)return run(async()=>{const idp=pedidoActual().id_pedido;
+document.addEventListener('click',e=>{const fi=e.target.closest('[data-fin-integracion]');if(fi&&!fi.disabled)return run(async()=>{
+    const d=await api('/api/recorrido',{method:'POST',body:{accion:fi.dataset.finIntegracion,id_pedido:pedidoActual().id_pedido}});app.recorrido=d.seguimiento;await cargarFinanzas();toast(d.resultado.mensaje);render();});
+  const pc=e.target.closest('[data-fin-pago-contado]');if(pc)return run(async()=>{const idp=pedidoActual().id_pedido;
     const d=await api('/api/recorrido',{method:'POST',body:{accion:'pago_contado',id_pedido:idp,monto:Number($('#finMontoContado')?.value)}});app.recorrido=d.seguimiento;await cargarFinanzas();
     const c=chatsTransporte.get(idp)||{mensajes:[]};chatsTransporte.set(idp,c);c.mensajes.push({rol:'agente',texto:`💵 ${d.resultado.mensaje}`});toast('Pago confirmado: volvemos a Transporte.');await elegirVista('ag_transporte');});
   const tp=e.target.closest('[data-tms-plan],[data-fin-contado]');if(tp&&!tp.disabled){if(tp.dataset.finContado!==undefined){fin.tab='pedido';return run(()=>elegirVista('ag_finanzas'));}return run(()=>accionPlanTMS(tp.dataset.tmsPlan,tp));}
   const ev=e.target.closest('[data-etapa-ver]');if(ev){etapaVer=ev.dataset.etapaVer;render();return;}
   const tb=e.target.closest('[data-torre-bit],[data-torre-ir]');if(tb){if(tb.dataset.torreBit){torreUi.bit=tb.dataset.torreBit;render();return;}let f=null;try{f=JSON.parse(tb.dataset.torreFoco||'null');}catch{}return irYUbicar(tb.dataset.torreIr,f);}
+  if(e.target.closest('[data-siguiente]'))return run(siguienteAccion);
+  const at=e.target.closest('[data-abas-tab]');if(at){app.abasTab=at.dataset.abasTab;render();return;}
+  const rl=e.target.closest('[data-reloj]');if(rl){const v=rl.dataset.reloj;if(v==='ir'){const x=$('#rbFecha')?.value;if(!x)return toast('Elige fecha y hora.',true);return run(()=>cambiarHora('hasta:'+x));}return run(()=>cambiarHora(v));}
+  const rvl=e.target.closest('[data-reloj-vel]');if(rvl){setVelocidad(Number(rvl.dataset.relojVel));pintarReloj();toast(`Velocidad del reloj: x${velocidad()}`);return;}
+  const oi=e.target.closest('[data-orq-ir]');if(oi){app.entregaSel=Number(oi.dataset.orqEntrega)||null;if(oi.dataset.orqIr==='ag_finanzas')fin.tab='pedido';return run(()=>elegirVista(oi.dataset.orqIr));}
+  const es=e.target.closest('[data-entrega-sel]');if(es){app.entregaSel=Number(es.dataset.entregaSel);render();return;}
+  const od=e.target.closest('[data-orq-doc]');if(od){const d=$('#orqDoc');if(d&&app.recorrido){d.innerHTML=htmlDocOrq(app.recorrido,od.dataset.orqDoc,od.dataset.orqId,hUI);if(!d.open)d.showModal();}return;}
+  if(e.target.closest('[data-orq-cerrar]')){$('#orqDoc')?.close();return;}
+  const ob=e.target.closest('[data-orq-bit]');if(ob){app.orqBit=ob.dataset.orqBit;render();return;}
+  const cc=e.target.closest('[data-ceo-chip]');if(cc)return run(()=>consultarCEO(cc.dataset.ceoChip));
+  const fl=e.target.closest('[data-flujo]');if(fl)return run(()=>accionPlanTMS(fl.dataset.flujo,fl));
+  const rv=e.target.closest('[data-ruta-ver]');if(rv){app.rutaVer=rv.dataset.rutaVer;render();return;}
+  if(pend.abierto&&!e.target.closest('.top-bell-wrap')){pend.abierto=false;pintarPendientes();}
   const pi=e.target.closest('[data-ir-vista],[data-pend-toggle],[data-chat-completar]');if(pi){
     if(pi.dataset.pendToggle!==undefined){pend.abierto=!pend.abierto;pintarPendientes();return;}
     if(pi.dataset.chatCompletar!==undefined){const t=$(pi.dataset.destino);if(t){t.value=pi.dataset.chatCompletar;t.focus();t.setSelectionRange(t.value.length,t.value.length);}return;}
-    return run(async()=>{if(pi.dataset.irPedido){app.pedidoOperativo=pi.dataset.irPedido;app.recorrido=null;if(pi.dataset.irVista==='ag_finanzas')fin.tab='pedido';}await elegirVista(pi.dataset.irVista);});}
+    pend.abierto=false;return run(async()=>{if(pi.dataset.irPedido){app.pedidoOperativo=pi.dataset.irPedido;app.recorrido=null;if(pi.dataset.irVista==='ag_finanzas')fin.tab='pedido';}await elegirVista(pi.dataset.irVista);});}
   const fb=e.target.closest('[data-fin-tab],[data-fin-pedido],[data-fin-msg],[data-fin-accion]');if(fb&&!fb.disabled){
     if(fb.dataset.finTab){fin.tab=fb.dataset.finTab;render();return;}
     if(fb.dataset.finPedido){fin.tab='pedido';app.pedidoOperativo=fb.dataset.finPedido;app.recorrido=null;render();return run(async()=>{await cargarRecorrido();render();});}
@@ -855,6 +984,13 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
   if(el.dataset.abasCerrar!==undefined){$('#abasModal')?.close();return;}
   if(el.dataset.abasMsg)return run(()=>accionAbas({accion:'chat_abastecimiento',mensaje:el.dataset.abasMsg}));
   if(el.dataset.jfTab){app.jefFinTab=el.dataset.jfTab;render();return;}
+  if(el.dataset.abasSig!==undefined)return run(async()=>{const tabA=app.abasTab||'leche';let x=siguienteAbas(app.abas,ahoraSim(),tabA);
+    if(x?.tipo==='reloj'){await cambiarHora('hasta:'+x.hasta);await cargarCompras();x=siguienteAbas(app.abas,ahoraSim(),tabA)||x;}
+    if(x?.vista&&['compras','compras_ins'].includes(x.vista)&&x.tipo==='foco'){const tb=x.vista==='compras_ins'?'insumos':'leche';if(tb!==app.abasTab||app.view!=='compras'){app.abasTab=tb;await elegirVista('compras');}}
+    if(!x)return;toast(x.texto);
+    if(x.tipo==='vista'){await elegirVista(x.vista);const c=x.id&&document.getElementById('cxp-'+x.id);if(c){c.classList.add('abas-foco');c.scrollIntoView({behavior:'smooth',block:'center'});}return;}
+    if(x.tipo==='foco'){app.abasFoco=app.abas.foco=x.id;render();const c=document.getElementById('abas-'+x.id);if(x.abrir)c?.querySelector('details.abas-form')?.setAttribute('open','');c?.scrollIntoView({behavior:'smooth',block:'center'});}});
+  if(el.dataset.abasHasta)return run(async()=>{await cambiarHora('hasta:'+el.dataset.abasHasta);await cargarCompras();});
   if(el.dataset.abas==='prov_sel'){app.provSel=el.dataset.prov;render();return;}
   if(el.dataset.abas){const x=el.dataset.abas,oc=el.dataset.oc,cis=el.dataset.cis,body=
     x==='nueva_oc'?{insumo:($('#abasInsumo')?.value||'').split('|')[0],id_proveedor:($('#abasInsumo')?.value||'').split('|')[1],cantidad:Number($('#abasCantidad')?.value)}:
@@ -871,7 +1007,8 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
     x==='aplicar_lote'?{id_lote:el.dataset.lote}:
     x==='decidir_caso'?{id_caso:el.dataset.caso,decision:el.dataset.decision,nota:$(`[data-caso-nota="${el.dataset.caso}"]`)?.value||''}:
     x==='fijar_parametro'?{clave:el.dataset.clave,valor:Number($(`[data-param="${el.dataset.clave}"]`)?.value)}:
-    x==='dictamen'?{id_cisterna:cis,aprobar:el.dataset.aprobar==='1',motivo:$(`[data-motivo-cis="${cis}"]`)?.value||''}:
+    x==='dictamen'?{id_cisterna:cis,aprobar:el.dataset.aprobar==='1',motivo:$(`[data-motivo-cis="${cis}"]`)?.value||'',litros:Number($(`[data-litros-cis="${cis}"]`)?.value)||undefined}:
+    x==='cerrar_cisterna'?{id_cisterna:cis}:x==='pagar_contado'?{id_oc:oc}:
     x==='programar'?{cal:el.dataset.cal}:
     x==='ot_abrir'?{cal:el.dataset.cal,equipo:$(`[data-ot-equipo="${el.dataset.cal}"]`)?.value,descripcion:$(`[data-ot-desc="${el.dataset.cal}"]`)?.value||''}:
     x==='ot_cerrar'?{id:el.dataset.ot}:
@@ -881,7 +1018,10 @@ document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-
   if(el.dataset.tmsIncidente)return run(()=>accionTMS('tms_incidente',{id_guia:el.dataset.guia,tipo:el.dataset.tmsIncidente},r=>`Incidente simulado. ETA ${r.transporte.eta_actual}${r.transporte.riesgo_ventana?' · ventana en riesgo: Fernando Ruiz debe aprobar':''}.`));
   if(el.dataset.tmsAccion==='aprobar')return run(()=>accionTMS('tms_aprobar_desvio',{id_guia:el.dataset.guia},r=>`Fernando Ruiz aprobó. Nueva ETA ${r.transporte.eta_actual}.`));
   if(el.dataset.tmsAccion==='pago')return run(()=>accionTMS('tms_pago_contra_entrega',{id_guia:el.dataset.guia},()=>'Pago contra entrega confirmado.'));
-  if(el.dataset.tmsInterior){const g=guiaSeleccionada(app.recorrido,el.dataset.tmsInterior),d=$('#tmsModal');if(g&&d){d.innerHTML=htmlInterior(g,app.recorrido,telemetriaGuia(g,ahoraSim()),hUI);if(!d.open)d.showModal();}return;}
+  if(el.dataset.tmsInterior){const g=(app.recorrido?.guias||[]).find(x=>x.id===el.dataset.tmsInterior),d=$('#tmsModal');if(g&&d){const t=g.transporte,tel=telemetriaGuia(g,ahoraSim()),prop=tel?.paradas?.find(p=>p.propio);
+    const entregados=new Set((tel?.paradas||[]).filter(p=>p.estado==='ENTREGADA').map(p=>p.id));
+    d.innerHTML=`<header class="wms-modal-head"><div><small>INTERIOR DEL CAMIÓN · ${esc(g.numero)}</small><h2>${esc(t.vehiculo)} · ${esc(t.placa)}</h2></div><button class="btn outline sm" data-tms-cerrar>Cerrar</button></header><div id="interior3dHost" class="despacho3d-host interior"></div><p class="ef-muted">Gris: otros pedidos. Rojo: ${esc(app.recorrido.cliente?.razon_social||'tu pedido')} (pasa el mouse para ver el detalle).</p>`;
+    if(!d.open)d.showModal();montarInterior3D($('#interior3dHost'),{...datosDespacho(),vehiculo:t.vehiculo,frio:t.modo==='frio',otros:(t.otros_pedidos||[]).filter(o=>!entregados.has(o.id)),cajas:prop&&entregados.has(prop.id)||g.estado==='ENTREGADA'?0:t.cajas,lotes:(t.lotes||[]).map(l=>({id:l.id_lote,producto:l.id_producto,cajas:l.cajas})),pedido:String(app.recorrido.pedido.id_pedido).slice(0,8).toUpperCase()});}return;}
   if(el.dataset.tmsCerrar!==undefined){$('#tmsModal')?.close();return;}
   if(el.dataset.tmsDetalle!==undefined){const d=$('#tmsDetalle');if(d){d.open=!d.open;app.tmsDetalle=d.open;if(d.open)d.scrollIntoView({behavior:'smooth',block:'start'});}return;}
   if(el.dataset.wmsUbicar||el.dataset.wmsSeguir){const id=el.dataset.wmsUbicar||el.dataset.wmsSeguir;$('#wms3dHost')?.scrollIntoView({behavior:'smooth',block:'center'});

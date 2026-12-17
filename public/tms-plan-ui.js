@@ -83,9 +83,14 @@ export async function calcularRutasPlan(clave,x){
     return {via:x0.description||'Ruta Google',orden:ord.map(p=>p.id),legs:x0.legs.map(l=>({km:Math.round(Number(l.distanceMeters||0)/100)/10||0.1,min:Math.max(1,Math.round(Number(String(l.duration||'60s').replace('s',''))/60))})),
       peajes:(x0.travelAdvisory?.tollInfo?.estimatedPrice||[]).reduce((s,p)=>s+Number(p.units||0)+Number(p.nanos||0)/1e9,0),poli:x0.polyline?.encodedPolyline};
   };
-  if(clave){try{alts.push({id:'R1',fuente:'sistema',...await google(o.sistema,{optimizar:true})});alts.push({id:'R2',fuente:'conductor',...await google(o.conductor,{sinPeaje:true}),via:'Recomendación del conductor: sin peajes'});}catch{alts.length=0;}}
-  if(!alts.length)for(const [id,fuente,orden,via] of [['R1','sistema',o.sistema,'Ruta estimada · vecino más cercano'],['R2','conductor',o.conductor,'Ruta estimada · experiencia del conductor (por zonas)']]){
-    const t=tramosSinGoogle(orden);alts.push({id,fuente,via,orden:orden.map(p=>p.id),legs:t.legs,pts:t.pts,peajes:0});}
+  if(clave){try{
+    alts.push({id:'R1',fuente:'sistema',...await google(o.sistema,{optimizar:true})});
+    alts.push({id:'R2',fuente:'sistema',...await google(o.sistema,{optimizar:true,sinPeaje:true}),via:'Sistema: orden óptimo evitando peajes'});
+    alts.push({id:'R3',fuente:'conductor',...await google(o.conductor,{sinPeaje:true}),via:'Chofer: su orden por zonas, sin peajes'});
+    alts.push({id:'R4',fuente:'conductor',...await google(o.conductor),via:'Chofer: su orden por zonas, por vías rápidas'});}catch{alts.length=0;}}
+  if(!alts.length)for(const [id,fuente,orden,via,fk,fm,peaje] of [['R1','sistema',o.sistema,'Sistema: vecino más cercano (estimada)',1,1,0],['R2','sistema',o.sistema,'Sistema: por Vía Expresa con peaje (estimada)',1.06,0.9,5.5],
+    ['R3','conductor',o.conductor,'Chofer: barrido por zonas (estimada)',1,1,0],['R4','conductor',o.conductor,'Chofer: evita la hora punta por avenidas (estimada)',1.1,0.95,0]]){
+    const t=tramosSinGoogle(orden);alts.push({id,fuente,via,orden:orden.map(p=>p.id),legs:t.legs.map(l=>({km:Math.round(l.km*fk*10)/10,min:Math.max(1,Math.round(l.min*fm))})),pts:t.pts,peajes:peaje});}
   return alts;
 }
 
