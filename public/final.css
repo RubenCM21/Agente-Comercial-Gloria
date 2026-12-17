@@ -651,3 +651,24 @@ body{padding-bottom:52px}
 .fin-reglas{margin:10px 0 0;padding-left:18px;display:grid;gap:5px;font-size:13px}
 .fin-limite{border-left:4px solid #94a3b8;background:#f8fafc}
 .fin-fuera{border-left:4px solid #94a3b8}
+/* ---- Orden y alineación (solo disposición; colores sin cambios) ---- */
+/* La barra del reloj es fija: el menú lateral y el contenido terminan por encima de ella. */
+body:has(#relojBar:not([hidden])) .workspace{padding-bottom:84px}
+body:has(#relojBar:not([hidden])) .sidebar{height:calc(100vh - 78px - 44px)}
+/* Pestañas de Finanzas en una sola fila */
+.fin-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* «Cómo se registra el dinero»: todo dentro de la tarjeta */
+.fin-ideas{padding:14px 18px 6px}
+.fin-ideas>summary{padding:2px 0 10px;flex-wrap:wrap}
+.fin-ideas .table-wrap{margin:2px 0 10px}
+.fin-ideas .fin-reglas{margin:0 0 8px;padding-left:20px;display:grid;gap:6px;font-size:13px;line-height:1.55}
+/* Barras de acciones: alineadas a la izquierda, sin huecos grandes entre botones */
+.toolbar:has(>.btn){justify-content:flex-start;gap:10px}
+/* Abastecimiento: el mapa acompaña a la lista de cisternas mientras se desplaza */
+.abas-grid>.tms-mapa-card{position:sticky;top:92px}
+/* Tabla de OP: códigos en una línea y la columna de acciones visible */
+.pp-tabla .data-table th,.pp-tabla .data-table td{padding:10px 10px}
+.pp-tabla .data-table td:first-child b,.pp-tabla .data-table td:first-child .pp-sub{white-space:nowrap}
+.pp-tabla .data-table td:last-child{white-space:nowrap}
+/* Separación uniforme entre los bloques de Finanzas */
+.fin-ideas,.fin-sec,.fin-ideas+.notice{margin-bottom:14px}
