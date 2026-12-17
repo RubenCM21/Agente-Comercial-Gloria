@@ -14,7 +14,7 @@ Prototipo académico con **datos sintéticos**. Grupo: `[Gx]` · Empresa: `[comp
 | **Almacén** | Picking por lote, embalaje, plan de carga y guía de remisión | `lib/wms.js`, `lib/almacen-chat.js` · `public/almacen-ui.js`, `public/almacen-wms3d.js` | Agentes → Agente de Almacén |
 | **Transporte** | Valida peso, volumen y ventana; salida, ETA, incidencias y constancia de entrega (POD) | `lib/transporte.js`, `lib/recorrido.js` · `public/transporte-ui.js`, `public/tms-ui.js` | Agentes → Agente de Transporte |
 | **Mantenimiento** | Calendario preventivo y por condición; disponibilidad por máquina | `public/mantenimiento-ui.js`, `public/produccion-plan.js`, `sql/09_calendario_operativo.sql` | Agentes → Agente de Mantenimiento |
-| **Finanzas** | Factura tras la entrega aceptada, cuentas por cobrar y por pagar, conciliación, contabilidad | `lib/finanzas.js`, `lib/cxp.js`, `lib/contabilidad.js`, `lib/decision-factura.js` · `public/fin-ui.js`, `public/cxp-ui.js` | Agentes → Agente de Finanzas · CxP · CxC · Jefatura de Finanzas |
+| **Finanzas** | Factura tras la entrega aceptada, cuentas por cobrar y por pagar, cotejo a tres vías, conciliación documental, proyección de caja | `lib/finanzas.js`, `lib/cxp.js`, `lib/contabilidad.js`, `lib/decision-factura.js` · `public/fin-ui.js`, `public/cxp-ui.js` | Agentes → Agente de Finanzas · CxP · CxC · Jefatura de Finanzas |
 | **Orquestador / CEO** | Lee el estado del pedido, indica la siguiente tarea y el área responsable, responde consultas y deja la bitácora | `lib/orquestador.js`, `lib/orquestador-saber.js`, `lib/torre-control.js`, `lib/torre-chat.js` · `public/orquestador2-ui.js` | CEO / Orquestador |
 | **Evidencia** | Qué pasó, quién lo aprobó y cómo cuadran los documentos | `public/recorrido-ui.js`, `lib/recorrido.js` | Evidencia |
 
@@ -27,14 +27,19 @@ Otros archivos útiles: `public/agente-ficha.js` (textos de esos recuadros), `sq
 **Datos sintéticos:** clientes, RUC, direcciones, precios, conductor, vehículos y cuentas son de demostración. Productos: `PRD-001` leche UHT, `PRD-002` leche evaporada, `PRD-003` leche fresca. Cliente base: Comercial La Alameda (`CLI-LA-001`), crédito de ejemplo S/ 30 000 a 30 días. Moneda S/, IGV 18 %.
 Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 
-**Caso sugerido para el video** (el grupo debe confirmarlo): un pedido B2B recorrido de punta a punta.
+**Caso sugerido para el video** (el grupo debe confirmarlo): un pedido B2B recorrido de punta a punta. En cualquier pantalla, el botón **⏭ Siguiente acción** (arriba) adelanta el reloj simulado hasta el próximo paso del pedido y abre la pantalla del agente que lo atiende. Cada pantalla muestra arriba «👉 lo que toca ahora» y, si hay que esperar, hasta qué hora. Con dos entregas, Almacén, Transporte y Finanzas muestran una pestaña por entrega.
 1. **Cliente / Comercial:** pulsar *Nueva simulación*; en el chat pedir «Necesito 300 cajas de leche UHT». El agente indica 250 libres y 50 previstas por producción; acordar dos entregas; solicitar 8 % de descuento (lo aprueba Jefatura Comercial); elegir *Crédito aprobado* y confirmar el pedido.
 2. **Orquestador / CEO:** elegir el pedido; la tarjeta *Caso del examen* muestra en qué agente va y cuál es la siguiente tarea.
-3. **Abastecimiento y Producción / Mantenimiento:** la parte de producción pendiente se programa y Calidad libera el lote.
-4. **Almacén:** picking por lote, embalaje, plan de carga y guía.
-5. **Transporte:** confirmar salida y registrar la entrega («Entregado a Juan Pérez a las 10:30»). La entrega solo se acepta cuando el reloj simulado de la app alcanza la hora de llegada del camión.
-6. **Finanzas:** se emite la factura tras el POD, queda la cuenta por cobrar y se registra el cobro.
-7. **Evidencia:** bitácora y documentos del pedido.
+3. **Calidad (Almacén) / Producción / Mantenimiento:** si la entrega necesita cajas producidas, Calidad las libera con el botón «Liberar» del inventario cuando termina el análisis. El plan de producción respeta las paradas de Mantenimiento: por eso la máquina disponible define cuándo puede producirse cada orden.
+4. **Almacén:** picking lote por lote (en el chat: «Encontré 80 cajas»), luego packing y embalaje («Packing y embalaje terminados»).
+5. **Transporte:** elegir el camión, la tripulación (con o sin ayudante) y la ruta.
+6. **Almacén:** revisar y confirmar el plan de carga y la guía de remisión («Confirmo el PC y la guía»); al terminar de cargar, «Carga terminada». El camión sale.
+7. **Transporte:** tránsito con hora estimada de llegada; cuando el camión llega, «Entrega terminada» (o «Entrega y pago recibidos» si es al contado). Así se registra la constancia de entrega (POD) con nombre y hora.
+8. **Finanzas:** al registrar la entrega aceptada se emite la factura de lo entregado y nace la cuenta por cobrar. En Finanzas, dentro de «+ Más detalle · operación del pedido», la tarjeta «Decisión de facturación» muestra la regla, los datos consultados, el impacto en caja y quién autoriza. En un pedido a crédito, *Siguiente acción* simula el pago del cliente (10 días después).
+9. **Repetir 4 a 8 para la entrega 2** (o mostrarla ya hecha, ver sección 3).
+10. **Evidencia:** bitácora y documentos del pedido (pedido, plan de carga, guía, constancia de entrega, factura).
+
+**Para no pasar de 5 minutos:** preparar el pedido antes de grabar, mostrar en vivo solo una entrega con *Siguiente acción* y explicar la otra desde el Orquestador (proceso por entregas, documentos y bitácora).
 
 **Alternativa corta** (precarga el pedido hasta la salida del camión): `?escenario=s15-normal&vista=personal` y pulsar *Preparar caso S15 · 100 cajas* (100 cajas UHT, total S/ 7 080 con IGV). Su variante `s15-excepcion` muestra la factura bloqueada por falta de aceptación. Pasos en `ESCENARIO_3_S15_FACTURA_SIN_ACEPTACION.md`.
 
@@ -42,14 +47,14 @@ Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 
 1. Abrir la aplicación (sección 4) y elegir **Personal de Gloria**.
 2. En **CEO / Orquestador** elegir el pedido: ver la tarjeta del caso, el proceso por entregas y los pendientes. Documentos y Bitácora están en paneles plegables.
-3. Abrir cada agente del menú y revisar su recuadro y su pantalla; las reglas están descritas en el recuadro.
+3. Con *⏭ Siguiente acción* recorrer el pedido paso a paso, o abrir cada agente del menú y revisar su recuadro «ℹ Qué hace este agente» y su pantalla.
 4. Verificar que las cifras coinciden entre agentes (cajas, importes, fechas) y en **Evidencia**.
-5. Reproducir: *Nueva simulación* y repetir los pasos de la sección 2. Las pruebas automáticas se ejecutan con `npm test` (454 pruebas al 16/12/2026) y `npm run check`.
+5. Reproducir: *Nueva simulación* y repetir los pasos de la sección 2. Las pruebas automáticas se ejecutan con `npm test` (455 pruebas al 17/12/2026: 454 pasan y 1 se omite) y `npm run check`.
 
 ## 4. Requisitos y acceso
 
 - **Aplicación desplegada (Rubén):** https://agente-comercial-gloria-ruben.vercel.app/ — no pide contraseña. Las vistas previas por rama de Vercel están protegidas por inicio de sesión de Vercel; usar el dominio principal.
-- **Repositorio:** https://github.com/RubenCM21/Agente-Comercial-Gloria (rama de trabajo `ajustes/simplificar-pantallas`).
+- **Repositorio:** https://github.com/RubenCM21/Agente-Comercial-Gloria (rama `main`).
 - **Para una instalación propia:** Node.js 20 o posterior, un proyecto Supabase (PostgreSQL) y uno de Vercel. Base **nueva**: ejecutar en orden numérico los archivos de `sql/` (`01` a `06` y `08` a `16`; no existe un archivo `07`). Base ya en uso: aplicar solo los que falten.
 - **Variables de entorno** (solo en Vercel o en un `.env` local, nunca en el repositorio): `DATABASE_URL`; `DEEPSEEK_API_KEY` o `GROQ_API_KEY` (IA del chat; opcionales `DEEPSEEK_MODEL`, `GROQ_MODEL`, `GROQ_MODEL_RESPALDO`, `IA_PROVEEDOR_PRIMERO`, `GROQ_TIMEOUT_MS`); `GOOGLE_MAPS_API_KEY` (mapa de ubicación de entrega).
 - **Este paquete no incluye contraseñas, URI de base de datos ni claves.** `node_modules` no se distribuye (`npm install`).
@@ -74,7 +79,10 @@ Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 - **Sin inicio de sesión real:** cualquiera con la URL usa todas las áreas; elegir una vista (Cliente, Personal, Proveedor) solo cambia los datos que se muestran. No usar datos reales.
 - El **mapa de Google** requiere una clave válida y autorizada para el dominio; si falla, la demo continúa sin abrir esa ventana.
 - La **IA** puede no estar disponible; el chat pasa al siguiente proveedor y, si todos fallan, a reglas guiadas.
-- El **chat del chofer** solo reconoce frases concretas: «Confirmo salida» (o un simple «sí» / «ok» mientras espera la salida), «Entregado a Nombre a las HH:MM», y demoras como «tengo una demora de 20 minutos». La entrega solo se registra cuando el reloj simulado alcanza la hora de llegada.
+- Los **chats de Almacén y del chofer** reconocen frases concretas; debajo de cada chat aparecen como botones las que corresponden al paso actual («Carga terminada», «Entrega terminada», etc.). La entrega solo se registra cuando el reloj simulado alcanza la hora de llegada: usar *⏭ Siguiente acción*.
+- **Finanzas no concilia con un extracto bancario.** Los abonos y cobros son simulados; un abono sin referencia válida se bloquea y queda para una persona, pero no se cruza contra movimientos de un banco. La «conciliación» de la app es documental (pedido – guía – factura).
+- En el flujo guiado, la **factura se emite al registrar la entrega aceptada** (regla del caso: sin POD no hay factura). La tarjeta «Decisión de facturación» de Finanzas (en «+ Más detalle») muestra por qué se puede o no facturar; en la vista de Finanzas del pedido la emisión la autoriza una persona.
+- El **cobro a crédito** se simula con *Siguiente acción* (el cliente paga 10 días después); no hay pasarela ni banco.
 - La **contabilidad** (`CONTABILIDAD.md`) calcula asientos y estados con las operaciones de la demo; es un modelo de demostración, no un cierre contable real.
 
 ## 7. Documentos del repositorio
