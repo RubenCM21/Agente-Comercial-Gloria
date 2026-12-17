@@ -77,6 +77,9 @@ function docOP(op,d,ahora){
     ${fila('Inicio previsto',fh(op.inicio))}${fila('Fin previsto',fh(op.fin))}${fila('Duración programada',dur(aMin(op.fin)-aMin(op.inicio)))}${fila('Lote previsto',esc(op.lote||'—'))}
     ${fila('Versión del BOM',BOM[op.id_producto].version)}${fila('Costo estimado',op.costo_caja?`S/ ${num(op.cajas*op.costo_caja,2)} (S/ ${num(op.costo_caja,2)} por caja)`:'No disponible')}</div>
     ${ped.length?`<p class="pd-p"><b>Pedidos relacionados:</b> ${ped.map(p=>`${esc(String(p.id_pedido).slice(0,8))} (${p.cajas} cajas)`).join(' · ')}</p>`:''}
+    <p class="pd-p"><b>Trazabilidad:</b> pedido → <b>${esc(d.docs[0].codigo)}</b> → lote ${esc(op.lote||'previsto')} → liberación de Calidad → Almacén (WMS) → plan de carga y guía de remisión → POD → factura.
+      <br><b>Restricciones respetadas:</b> la ventana de la OP no se cruza con el mantenimiento preventivo de ${esc(op.linea||c.linea)} ni con su liberación (Mantenimiento entrega esa disponibilidad); los insumos salen del stock de Abastecimiento.
+      <br><b>Costo para Finanzas:</b> insumos (BOM) + planilla de operarios (MOD) + CIF de la línea + mantenimiento asignado por caja; se ve en la hoja de costos de cada pedido.</p>
     <h4 class="pd-h4">Materiales requeridos (BOM × cajas)</h4>${tablaMateriales(mats,['requerido'])}
     <h4 class="pd-h4">Secuencia de máquinas programada</h4><div class="table-wrap"><table class="data-table pd-tabla"><thead><tr><th>#</th><th>Máquina</th><th>Inicio</th><th>Fin</th><th>Ventana</th></tr></thead><tbody>${d.maquinas.map((m,i)=>`<tr><td>${i+1}</td><td>${esc(m.codigo)} · ${esc(m.nombre)}</td><td>${hms(m.ingreso)}</td><td>${hms(m.ultima_salida)}</td><td>${dur(m.ventana_min)}</td></tr>`).join('')}</tbody></table></div>`;
 }

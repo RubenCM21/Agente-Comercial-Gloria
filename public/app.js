@@ -1,9 +1,9 @@
 import {entregasCliente} from './entregas-cliente.js?v=1';
 import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
-import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=6';
+import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=7';
 import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL,siguienteAbas} from './abas-ui.js?v=16';
 import {montarMapaAbas,moverVehiculos,modoMapa} from './abas-mapa.js?v=16';
-import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=8';
+import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=9';
 import {htmlEstadoCuenta,alertaCobranza,semaforoPedido} from './cuenta-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=7';
@@ -11,8 +11,8 @@ import {htmlDespacho,calcularRutasPlan,estadoCarga} from './tms-plan-ui.js?v=2';
 import {setContextoChips} from './chat-sugerencias.js?v=3';
 import {montarMapa,dibujarGuia,moverCamion,calcularRutasGoogle} from './tms-mapa.js?v=2';
 import {abrirSelectorUbicacion,hidratarRutas} from './mapas.js?v=3';
-import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=10';
-import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=8';
+import {vistaProduccion,actualizarProduccion,abrirDetalleOP} from './produccion-ui.js?v=11';
+import {vistaMantenimientoPlan,actualizarMantenimiento} from './mantenimiento-ui.js?v=9';
 const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
@@ -21,8 +21,8 @@ import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUb
 import {montar3D,actualizar3D,vistaCamara,enfocarLote,guia3D} from './almacen-wms3d.js?v=6';
 import {htmlProgramacion,programa,estadoEtapas,alertaTiempo,MSG as MSG_GUIA,nombreProd,faltaTxt,entregas as entregasDe} from './almacen-guia.js?v=3';
 import {fase as faseDe,FASES,guiaActual} from './flujo-pedido.js?v=5';
-import {vistaAlmacenFlujo,vistaTMSFlujo} from './flujo-ui.js?v=6';
-import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=4';
+import {vistaAlmacenFlujo,vistaTMSFlujo} from './flujo-ui.js?v=7';
+import {vistaOrquestador2,htmlDocOrq} from './orquestador2-ui.js?v=5';
 import {conFicha} from './agente-ficha.js?v=2';
 import {montarDespacho3D,actualizarDespacho3D,montarInterior3D} from './despacho3d.js?v=1';
 import {VELOCIDADES_SIM} from './reloj-sim.js?v=2';
@@ -103,6 +103,7 @@ async function siguienteAccion(){
     toast(`Entrega aceptada (${df.pendientes_facturar} cajas por facturar). Finanzas: revisa la decisión del agente y pulsa «Autorizar y emitir factura».`);
     return app.view==='ag_finanzas'?render():elegirVista('ag_finanzas');
   }
+  if(df?.estado==='INCONSISTENCIA'){fin.tab='pedido';await cargarFinanzas();toast(`Finanzas detectó una inconsistencia (${df.regla||'revisión'}): ${df.motivo} No se avanza hasta resolverla.`,true);return app.view==='ag_finanzas'?render():elegirVista('ag_finanzas');}
   let f=faseDe(app.recorrido||rec,ahoraSim(),{wms:app.wms});
   if(f.k==='COMPLETO'){fin.tab='pedido';toast(rec.pedido.forma_pago==='CONTADO'?'Pedido entregado y pagado por completo.':'Pedido entregado y cobrado por completo.');return elegirVista('ag_finanzas');}
   if(f.k==='COBRO'){
@@ -938,7 +939,9 @@ document.addEventListener('keydown',e=>{
  if(e.target.matches('[data-wms-ubicacion]')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();seleccionarUbicacionWMS(e.target.dataset.wmsUbicacion||'');render();return;}
  if(['chatMessage','finChatMsg'].includes(e.target.id)&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.closest('form')?.requestSubmit();}
 });
-document.addEventListener('click',e=>{const pc=e.target.closest('[data-fin-pago-contado]');if(pc)return run(async()=>{const idp=pedidoActual().id_pedido;
+document.addEventListener('click',e=>{const fi=e.target.closest('[data-fin-integracion]');if(fi&&!fi.disabled)return run(async()=>{
+    const d=await api('/api/recorrido',{method:'POST',body:{accion:fi.dataset.finIntegracion,id_pedido:pedidoActual().id_pedido}});app.recorrido=d.seguimiento;await cargarFinanzas();toast(d.resultado.mensaje);render();});
+  const pc=e.target.closest('[data-fin-pago-contado]');if(pc)return run(async()=>{const idp=pedidoActual().id_pedido;
     const d=await api('/api/recorrido',{method:'POST',body:{accion:'pago_contado',id_pedido:idp,monto:Number($('#finMontoContado')?.value)}});app.recorrido=d.seguimiento;await cargarFinanzas();
     const c=chatsTransporte.get(idp)||{mensajes:[]};chatsTransporte.set(idp,c);c.mensajes.push({rol:'agente',texto:`💵 ${d.resultado.mensaje}`});toast('Pago confirmado: volvemos a Transporte.');await elegirVista('ag_transporte');});
   const tp=e.target.closest('[data-tms-plan],[data-fin-contado]');if(tp&&!tp.disabled){if(tp.dataset.finContado!==undefined){fin.tab='pedido';return run(()=>elegirVista('ag_finanzas'));}return run(()=>accionPlanTMS(tp.dataset.tmsPlan,tp));}

@@ -32,18 +32,13 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
 
     // OC manual a Trupal (5 000 cajas × S/ 1,15): una OC sin recibir no se factura; se recibe parcial (4 800 conformes) y se factura tras la inspección.
     const nueva=await A({accion:'abas_nueva_oc',insumo:'INS-CAJA',cantidad:5000}),OC=nueva.mensaje.match(/OC-\d{4}-\d{3}/)[0];
-    await A({accion:'abas_aprobar_oc',id_oc:OC});
-    // El proveedor debe aceptar la orden antes de despachar: sin aceptación no hay recepción, y una vez aceptada no se acepta dos veces.
-    let eo=(await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,AHORA);})).ocs.find(o=>o.id_oc===OC);assert.equal(eo.estado,'ESPERANDO_ACEPTACION');
-    await assert.rejects(()=>A({accion:'abas_recibir_oc',id_oc:OC,conformes:5000,danadas:0},MAS(7)),/no está en el muelle/);
-    assert.match((await A({accion:'abas_aceptar_oc',id_oc:OC})).mensaje,/aceptada/);
+    // OC propia (MANUAL): el proveedor simulado la acepta al aprobarla; aceptarla otra vez se rechaza y aún no está en el muelle.
+    assert.match((await A({accion:'abas_aprobar_oc',id_oc:OC})).mensaje,/aceptada por/);
     await assert.rejects(()=>A({accion:'abas_aceptar_oc',id_oc:OC}),/no está esperando aceptación/);
-    eo=(await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,AHORA);})).ocs.find(o=>o.id_oc===OC);assert.ok(['EN_TRANSITO','ESPERANDO_ADELANTO'].includes(eo.estado));
+    let eo=(await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,AHORA);})).ocs.find(o=>o.id_oc===OC);assert.ok(['EN_TRANSITO','ESPERANDO_ADELANTO'].includes(eo.estado));
     await assert.rejects(()=>AT({accion:'abas_factura_proveedor',id_oc:OC,numero:'F001-9',cantidad:5000,precio:1.15}),/no se puede facturar|Espera que termine/);
-    await A({accion:'abas_recibir_oc',id_oc:OC,conformes:4800,danadas:200,incidente:'200 cajas aplastadas'},MAS(7));
-    // Cantidad distinta de lo recibido → INCIDENCIA, sin CxP y con caso para la Jefatura.
-    const inc=await AT({accion:'abas_factura_proveedor',id_oc:OC,numero:'F001-7001',cantidad:5000,precio:1.15});
-    assert.ok(inc.incidencia);
+    // Excepción 3: se reciben 4 800 conformes de 5 000 y el proveedor factura las 5 000 → INCIDENCIA, sin CxP y con caso para la Jefatura.
+    assert.match((await A({accion:'abas_recibir_oc',id_oc:OC,conformes:4800,danadas:200,incidente:'200 cajas aplastadas'},MAS(7))).mensaje,/incidencia/);
     L=await con(async q=>{await prepararAbas(q,esq);return leerAbas(q,T3);});
     assert.equal(L.ocs.find(o=>o.id_oc===OC).factura??null,null,'con incidencia no hay factura aprobada');
     assert.equal(L.cxp_prov.facturas.at(-1).estado,'INCIDENCIA');
@@ -103,7 +98,7 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
     const {vistaAgenteCxP,vistaJefatura,vistaProveedor}=await import('../public/cxp-ui.js');
     const h={esc:x=>String(x??''),head:(i,t)=>`<h1>${t}</h1>`,button:(t,a)=>`<button ${a}>${t}</button>`,badge:t=>`<b>${t}</b>`,money:x=>x,day:x=>x};
     const ag=vistaAgenteCxP(F,h),je=vistaJefatura(F,h),pr=vistaProveedor(F,h,{proveedor:'TRU-HUA'});
-    assert.match(ag,/Proponer pago por lote|Pagada/);assert.match(je,/id="topes-fin"/);assert.match(je,/lote_pago_max/);assert.match(pr,/Mis órdenes y facturas/);assert.doesNotMatch(ag+je+pr,/undefined|NaN/);
+    assert.match(ag,/Proponer lote de pago|Pagad[oa]/);assert.match(je,/id="topes-fin"/);assert.match(je,/lote_pago_max/);assert.match(pr,/Mis órdenes y facturas/);assert.doesNotMatch(ag+je+pr,/undefined|NaN/);
     // Alta de proveedores desde el portal «Proveedores»: datos válidos, RUC único, cuenta sin verificar hasta que Finanzas la verifique.
     const {vistaProveedores}=await import('../public/cxp-ui.js');
     await assert.rejects(()=>AT({accion:'abas_alta_proveedor',ruc:'123',razon_social:'X S.A.',cuenta:'00219400000000000099'}),/RUC/);

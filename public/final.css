@@ -638,3 +638,11 @@ body{padding-bottom:52px}
 .pod-campo{display:grid;gap:4px;margin:10px 0;font-size:13px}.pod-campo input{padding:9px 10px;border:1px solid var(--border);border-radius:8px;font:inherit}.pod-campo small{color:var(--muted)}
 @media (max-width:760px){.fin-6p th{width:auto;white-space:normal}.fin-agentes>div{grid-template-columns:110px 1fr 90px}.fin-agentes small{display:none}.fin-antig{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .fin-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}@media (max-width:760px){.fin-kpis{grid-template-columns:1fr}}
+/* Documentos: trazabilidad pedido → OP → lote → PC → guía → POD → factura → cobro, y firmas */
+.doc-traza{list-style:none;display:flex;flex-wrap:wrap;gap:4px;margin:0 0 10px;padding:0}
+.doc-traza li{display:grid;padding:4px 8px;border:1px solid #d9dee6;border-radius:6px;background:#f8fafc;min-width:0;position:relative}
+.doc-traza li small{font-size:9.5px;color:#6b7785;text-transform:uppercase;letter-spacing:.4px}.doc-traza li b{font-size:11.5px;overflow-wrap:anywhere}
+.doc-traza li.actual{border-color:#b91c2b;background:#fdf2f3}.doc-traza li.pend{opacity:.6;border-style:dashed}
+.doc-firmas{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-top:16px}
+.doc-firmas div{display:grid;gap:2px;text-align:center}.doc-firmas span{border-bottom:1px solid #94a3b8;min-height:20px;font-size:12px;padding-bottom:2px}.doc-firmas small{color:#6b7785;font-size:10.5px}
+.mt-entrega ul{margin:6px 0 0;padding-left:18px;display:grid;gap:6px;font-size:13px}

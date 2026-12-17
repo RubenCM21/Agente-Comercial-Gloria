@@ -26,7 +26,7 @@ async function prepararRelojTablas(sesion){
 }
 import {iniciarCasoS15} from '../lib/caso-s15.js';
 import {iniciarCasoPC4} from '../lib/caso-pc4.js';
-import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte,finalizarAlmacen,recibirYFacturar,rutaTMS,incidenteTMS,aprobarDesvioTMS,pagoContraEntregaTMS,tmsElegirVehiculo,tmsTripulacion,tmsRutas,tmsConfirmarRuta,tmsConfirmarCarga,tmsConfirmarDocs,tmsObservarDocs,entregaTMS,cobroCredito,autorizarFactura,pagoContado,revisarIncidenciaPicking,registrarAnticipo,validarAbonoConEvidencia,intentarFacturar} from '../lib/recorrido.js';
+import {prepararPedido,proponerCambioEntrega,responderClienteCambio,decidirCambioEntrega,despachar,confirmarRecepcion,facturar,registrarCobro,conciliarPedido,liberarProduccion,seguimiento,chatAlmacen,confirmarEmbalaje,planificarTransporte,salirConGuia,reportarRetraso,chatTransporte,finalizarAlmacen,recibirYFacturar,rutaTMS,incidenteTMS,aprobarDesvioTMS,pagoContraEntregaTMS,tmsElegirVehiculo,tmsTripulacion,tmsRutas,tmsConfirmarRuta,tmsConfirmarCarga,tmsConfirmarDocs,tmsObservarDocs,entregaTMS,cobroCredito,simularFallaIntegracion,restablecerIntegracion,autorizarFactura,pagoContado,revisarIncidenciaPicking,registrarAnticipo,validarAbonoConEvidencia,intentarFacturar} from '../lib/recorrido.js';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const id=(v,nombre)=>{if(typeof v!=='string'||!UUID.test(v))falla(`${nombre} inválido.`);return v;};
@@ -63,6 +63,8 @@ const acciones={
   tms_observar_docs:x=>({...comunes(x),observacion:String(x.observacion||'').slice(0,300)}),
   tms_entrega:x=>({...comunes(x),id_guia:x.id_guia?id(x.id_guia,'Guía'):null,recibido_por:x.recibido_por,hora:x.hora}),
   cobro_credito:x=>({...comunes(x)}),
+  falla_integracion:x=>({...comunes(x)}),
+  restablecer_integracion:x=>({...comunes(x)}),
   tms_rutas:x=>({...comunes(x),alternativas:Array.isArray(x.alternativas)?x.alternativas:[]}),
   tms_confirmar_ruta:x=>({...comunes(x),ruta:String(x.ruta||'').slice(0,10)}),
   tms_confirmar_carga:x=>({...comunes(x),id_guia:id(x.id_guia,'Guía'),salir:x.salir!==false}),
@@ -77,7 +79,7 @@ const funciones={
   chat_almacen:chatAlmacen,
   preparar:prepararPedido,proponer_cambio_entrega:proponerCambioEntrega,responder_cambio_entrega:responderClienteCambio,liberar_calidad:liberarProduccion,
   decidir_cambio_entrega:decidirCambioEntrega,despachar:salirConGuia,confirmar_recepcion:recibirYFacturar,facturar:autorizarFactura,registrar_cobro:validarAbonoConEvidencia,conciliar:conciliarPedido,
-  tms_vehiculo:tmsElegirVehiculo,tms_tripulacion:tmsTripulacion,tms_rutas:tmsRutas,tms_confirmar_ruta:tmsConfirmarRuta,tms_confirmar_carga:tmsConfirmarCarga,pago_contado:pagoContado,tms_confirmar_docs:tmsConfirmarDocs,tms_observar_docs:tmsObservarDocs,tms_entrega:entregaTMS,cobro_credito:cobroCredito,
+  tms_vehiculo:tmsElegirVehiculo,tms_tripulacion:tmsTripulacion,tms_rutas:tmsRutas,tms_confirmar_ruta:tmsConfirmarRuta,tms_confirmar_carga:tmsConfirmarCarga,pago_contado:pagoContado,tms_confirmar_docs:tmsConfirmarDocs,tms_observar_docs:tmsObservarDocs,tms_entrega:entregaTMS,falla_integracion:simularFallaIntegracion,restablecer_integracion:restablecerIntegracion,cobro_credito:cobroCredito,
   tms_ruta:rutaTMS,tms_incidente:incidenteTMS,tms_aprobar_desvio:aprobarDesvioTMS,tms_pago_contra_entrega:pagoContraEntregaTMS
 };
 

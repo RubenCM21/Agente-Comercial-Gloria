@@ -2,7 +2,7 @@ import {chipsHtml} from './chat-sugerencias.js?v=3';
 // Agente de Finanzas. Dos vistas que no se mezclan:
 //  · «Este pedido»: decisión de facturación (formato de 6 puntos), los 3 momentos (POD → factura → cobro), cobranza y la hoja de costos con todos los agentes.
 //  · «Gloria · visión general»: caja, CxC/CxP, indicadores del curso, proyección de caja, control de compras y rentabilidad por pedido.
-import {vistaPedidoFin} from './fin-pedido-ui.js?v=1';
+import {vistaPedidoFin} from './fin-pedido-ui.js?v=2';
 
 const N=n=>(Number(n)||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const S=n=>(n<0?'− ':'')+'S/ '+N(Math.abs(n));

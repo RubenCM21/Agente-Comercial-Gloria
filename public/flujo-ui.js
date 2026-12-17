@@ -33,26 +33,50 @@ function chat(id,titulo,mensajes,rolPropio,chips,attr,placeholder,h){
 }
 
 // ---------- documentos: plan de carga (PC) y guía de remisión electrónica (GRE) ----------
+// Trazabilidad documental: cada documento muestra de qué nace y qué genera (pedido → OP → lote → PC → guía → POD → factura → cobro).
+export function trazaDocumental(rec,g,h,actual=''){
+  const e=h.esc,t=g?.transporte||{},pod=g&&(rec.recepciones||[]).find(r=>r.id_guia===g.id);
+  const fe=pod&&(rec.bitacora||[]).find(b=>b.detalle?.tipo==='FACTURA_EMITIDA'&&b.detalle.recepciones?.some(x=>x.id_recepcion===pod.id));
+  const fac=fe&&(rec.facturas||[]).find(f=>f.id===fe.detalle.id_factura),cx=fac&&(rec.cuentas_por_cobrar||[]).find(c=>c.id_factura===fac.id);
+  const cobros=cx?(rec.cobros||[]).filter(c=>c.id_cxc===cx.id):[];
+  const ops=[...new Set((rec.produccion||[]).map(p=>p.id_plan).filter(Boolean))];
+  const lotes=[...new Set((t.lotes||[]).map(l=>l.id_lote).filter(x=>x&&!/^Producci/.test(x)))];
+  const paso=(k,t2,v,ok=true)=>`<li class="${k===actual?'actual':''} ${ok?'':'pend'}"><small>${t2}</small><b>${v}</b></li>`;
+  return `<ol class="doc-traza" aria-label="Documentos relacionados">
+    ${paso('PED','Pedido','#'+e(corto(rec.pedido.id_pedido)))}
+    ${paso('OP','OP',ops.length?ops.map(e).join(', '):'Stock disponible')}
+    ${paso('LOT','Lote(s)',lotes.length?lotes.slice(0,3).map(e).join(', ')+(lotes.length>3?' …':''):'—',lotes.length>0)}
+    ${paso('PC','Plan de carga',e(t.docs?.PC||'—'),!!t.docs?.PC)}
+    ${paso('GRE','Guía',e(g?.numero||'—'),!!g)}
+    ${paso('POD','POD',pod?`${e(pod.constancia?.recibido_por||'')} ${e(pod.constancia?.hora||'')}`:'Pendiente',!!pod)}
+    ${paso('FAC','Factura',fac?e(fac.numero):'Sin autorizar',!!fac)}
+    ${paso('COB','Cobro',cobros.length?cobros.map(c=>e(String(c.medio||'').replace(/^SIMULADO:/,''))).join(', '):rec.pedido.forma_pago==='CONTADO'?'Contra entrega':'Pendiente',cobros.length>0)}
+  </ol>`;
+}
+const firmas=(...xs)=>`<div class="doc-firmas">${xs.map(([r,n])=>`<div><span>${n||'&nbsp;'}</span><small>${r}</small></div>`).join('')}</div>`;
 export function htmlDocumentos(rec,g,h){
   const e=h.esc,t=g.transporte,c=rec.cliente||{},lotes=t.lotes||[],pal=Math.max(1,Math.ceil(t.cajas/CAJAS_PALLET));
   const ay=(t.ayudantes||[]).map(a=>a.nombre).join(', ')||'Sin ayudante';
   const filasPC=lotes.map((l,i)=>`<tr><td>${Math.floor(i*pal/Math.max(1,lotes.length))+1}</td><td>${e(NOM[l.id_producto]||l.id_producto)}</td><td>${e(l.id_lote)}</td><td>${l.cajas}</td><td>${l.cajas*PESO_CAJA} kg</td><td>${l.id_producto==='PRD-003'?'2–6 °C':'Ambiente'}</td></tr>`).join('');
   const prop=(t.paradas||[]).find(p=>p.propio);
-  const pc=`<article class="doc-hoja"><header><div><small>PLAN DE CARGA</small><h3>${e(t.docs?.PC||'PC')}</h3></div><img src="/assets/logo-gloria.png" alt="Gloria" height="34"></header>
-    <dl><dt>Pedido</dt><dd>#${corto(rec.pedido.id_pedido)} · ${e(c.razon_social||'')}</dd><dt>Camión</dt><dd>${e(t.vehiculo)} · placa ${e(t.placa)} · ${e(t.vehiculo_tipo||'')}</dd>
+  const pc=`<article class="doc-hoja"><header><div><small>PLAN DE CARGA</small><h3>${e(t.docs?.PC||'PC')}</h3></div><img src="/assets/logo-gloria.png" alt="Gloria" height="34"></header>${trazaDocumental(rec,g,h,'PC')}
+    <dl><dt>Pedido</dt><dd>#${corto(rec.pedido.id_pedido)} · ${e(c.razon_social||'')}</dd><dt>Guía asociada</dt><dd>${e(g.numero)}</dd><dt>Camión</dt><dd>${e(t.vehiculo)} · placa ${e(t.placa)} · ${e(t.vehiculo_tipo||'')}</dd>
       <dt>Chofer</dt><dd>${e(t.conductor)}</dd><dt>Ayudante(s)</dt><dd>${e(ay)}</dd><dt>Salida</dt><dd>${e(String(g.fecha).slice(0,10))} ${e(t.hora_salida||'')}</dd>
       <dt>Parada</dt><dd>${prop?`${prop.orden} de ${t.paradas.length} (carga LIFO: tu pedido sube ${prop.orden===t.paradas.length?'primero':'según su orden de descarga'})`:'—'}</dd><dt>Temperatura</dt><dd>${e(t.temperatura_objetivo||'')}</dd></dl>
     <table class="data-table"><thead><tr><th>Pallet</th><th>Producto</th><th>Lote</th><th>Cajas</th><th>Peso</th><th>Conservación</th></tr></thead><tbody>${filasPC}</tbody>
-    <tfoot><tr><td colspan="3"><b>Total · ${pal} pallet(s) · ${t.volumen_m3} m³</b></td><td><b>${t.cajas}</b></td><td><b>${t.peso_kg} kg</b></td><td></td></tr></tfoot></table></article>`;
+    <tfoot><tr><td colspan="3"><b>Total · ${pal} pallet(s) · ${t.volumen_m3} m³</b></td><td><b>${t.cajas}</b></td><td><b>${t.peso_kg} kg</b></td><td></td></tr></tfoot></table>
+    <p class="doc-obs"><b>Instrucciones:</b> cargar en orden inverso a la descarga (LIFO), sin apilar más de lo que admite el pallet; ${t.modo==='frio'?'cámara a 2–6 °C antes de cargar; ':''}precintar el furgón y anotar el precinto en la guía.</p>
+    ${firmas(['Preparó · Almacén (WMS)','Pedro Salazar'],['Verificó la carga · Conductor',e(t.conductor)],['Precinto N.º',''])}</article>`;
   const lineas=(g.lineas||[]).map((l,i)=>`<tr><td>${i+1}</td><td>${e(l.id_producto)}</td><td>${e(NOM[l.id_producto]||l.id_producto)}</td><td>CAJ</td><td>${l.cajas}</td><td>${l.cajas*PESO_CAJA} kg</td></tr>`).join('');
-  const gre=`<article class="doc-hoja"><header><div><small>GUÍA DE REMISIÓN ELECTRÓNICA · REMITENTE</small><h3>${e(g.numero)}</h3></div><img src="/assets/logo-gloria.png" alt="Gloria" height="34"></header>
-    <dl><dt>Remitente</dt><dd>Leche Gloria (demo) · RUC 20000000001</dd><dt>Destinatario</dt><dd>${e(c.razon_social||'')}${c.ruc?` · RUC ${e(c.ruc)}`:''}</dd>
+  const gre=`<article class="doc-hoja"><header><div><small>GUÍA DE REMISIÓN ELECTRÓNICA · REMITENTE</small><h3>${e(g.numero)}</h3></div><img src="/assets/logo-gloria.png" alt="Gloria" height="34"></header>${trazaDocumental(rec,g,h,'GRE')}
+    <dl><dt>Fecha de emisión</dt><dd>${e(String(g.fecha).slice(0,10))}</dd><dt>Remitente</dt><dd>Leche Gloria (demo) · RUC 20000000001</dd><dt>Destinatario</dt><dd>${e(c.razon_social||'')}${c.ruc?` · RUC ${e(c.ruc)}`:''}</dd>
       <dt>Punto de partida</dt><dd>${e(PLANTA.nombre)}</dd><dt>Punto de llegada</dt><dd>${e([c.direccion,c.distrito].filter(Boolean).join(', ')||c.razon_social||'')}</dd>
       <dt>Motivo</dt><dd>Venta</dd><dt>Modalidad</dt><dd>Transporte privado</dd><dt>Inicio del traslado</dt><dd>${e(String(g.fecha).slice(0,10))} ${e(t.hora_salida||'')}</dd>
-      <dt>Vehículo</dt><dd>${e(t.placa)}</dd><dt>Conductor</dt><dd>${e(t.conductor)} · licencia A-IIIc</dd></dl>
+      <dt>Vehículo</dt><dd>${e(t.placa)} · ${e(t.vehiculo_tipo||t.vehiculo||'')}</dd><dt>Conductor</dt><dd>${e(t.conductor)} · licencia A-IIIc</dd><dt>Documentos relacionados</dt><dd>Pedido #${corto(rec.pedido.id_pedido)} · ${e(t.docs?.PC||'')}</dd></dl>
     <table class="data-table"><thead><tr><th>#</th><th>Código</th><th>Descripción</th><th>Unidad</th><th>Cantidad</th><th>Peso</th></tr></thead><tbody>${lineas}</tbody>
     <tfoot><tr><td colspan="4"><b>Peso bruto total</b></td><td><b>${t.cajas}</b></td><td><b>${t.peso_kg} kg</b></td></tr></tfoot></table>
-    ${(t.observaciones_docs||[]).length?`<p class="doc-obs"><b>Observaciones:</b> ${t.observaciones_docs.map(o=>e(o.texto)).join(' · ')}</p>`:''}</article>`;
+    ${(t.observaciones_docs||[]).length?`<p class="doc-obs"><b>Observaciones:</b> ${t.observaciones_docs.map(o=>e(o.texto)).join(' · ')}</p>`:''}
+    ${(()=>{const pod=(rec.recepciones||[]).find(r=>r.id_guia===g.id);return firmas(['Remitente · Almacén','Leche Gloria'],['Transportista',e(t.conductor)],['Conformidad del cliente (POD)',pod?`${e(pod.constancia?.recibido_por||'')} · ${e(String(pod.fecha).slice(0,10))} ${e(pod.constancia?.hora||'')}`:'']);})()}</article>`;
   return `<div class="doc-par">${pc}${gre}</div>`;
 }
 
