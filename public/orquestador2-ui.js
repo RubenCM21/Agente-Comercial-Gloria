@@ -3,7 +3,6 @@
 import {resumenEntregas,nombrePaso} from './pedido-entregas.js?v=3';
 import {htmlDocumentos,trazaDocumental} from './flujo-ui.js?v=7';
 import {PLANTA,PESO_CAJA} from './tms-modelo.js?v=2';
-import {htmlFicha} from './agente-ficha.js?v=3';
 
 const corto=id=>String(id||'').slice(0,8).toUpperCase();
 const dm=iso=>{const s=String(iso||'');return s?`${s.slice(8,10)}/${s.slice(5,7)}`:'';};
@@ -103,11 +102,10 @@ const plegable=(clave,titulo,cuerpo,abre)=>`<details class="card orq-det" data-o
 export function vistaOrquestador2(rec,h,{ahora,wms,ceo,items,bit,abre}){
   const e=h.esc,opts=(ceo.pedidos||[]).map(p=>`<option value="${e(p.id_pedido)}" ${p.id_pedido===ceo.seleccion?'selected':''}>${e(p.razon_social)} · #${e(corto(p.id_pedido))} · ${e(p.estado)}</option>`).join('');
   const selector=`<label class="field orq-sel">Pedido<select id="ceoPedido"><option value="">Selecciona un pedido</option>${opts}</select></label>`;
-  const ficha=htmlFicha('ag_orquestador',h);
-  if(!rec)return h.head('↔','Orquestador / CEO','Coordina el pedido entre los agentes')+`<section class="card ef-panel">${selector}</section>`+casoExamen(null,null,h)+ficha+chat(ceo,h);
+  if(!rec)return h.head('↔','Orquestador / CEO','Coordina el pedido entre los agentes')+`<section class="card ef-panel">${selector}</section>`+casoExamen(null,null,h)+chat(ceo,h);
   const R=resumenEntregas(rec,ahora,{wms});
   const nBit=(rec.bitacora||[]).length,nDoc=R.docs.length+R.lista.reduce((s,x)=>s+x.docs.length,0);
   return h.head('↔','Orquestador / CEO',`Pedido #${corto(rec.pedido.id_pedido)} · ${rec.cliente?.razon_social||''} · ${rec.pedido.forma_pago==='CONTADO'?'al contado':'a crédito'} · ${R.lista.length} entrega(s)`)+
     `<div class="orq-top">${selector}</div>`+casoExamen(rec,R,h)+proceso(R,rec,h)+`<div class="orq-dos orq-dos-b">${pendientes(R,rec,h,items)}${chat(ceo,h)}</div>`+
-    plegable('docs',`Documentos del pedido (${nDoc})`,documentos(R,h),abre)+plegable('bit',`Bitácora del pedido (${nBit} eventos)`,bitacora(rec,h,bit),abre)+ficha+`<dialog class="wms-modal" id="orqDoc"></dialog>`;
+    plegable('docs',`Documentos del pedido (${nDoc})`,documentos(R,h),abre)+plegable('bit',`Bitácora del pedido (${nBit} eventos)`,bitacora(rec,h,bit),abre)+`<dialog class="wms-modal" id="orqDoc"></dialog>`;
 }
