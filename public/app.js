@@ -3,7 +3,7 @@ import {posicionDemo,puntoDemo} from './seguimiento-demo.js?v=2';
 import {vistaAgenteCxP,vistaJefatura,vistaProveedor,vistaProveedores} from './cxp-ui.js?v=6';
 import {vistaAbas,htmlBOM,htmlNuevaOC,htmlCisternas,htmlSeguimiento,htmlDocumento,htmlRedCAL,siguienteAbas} from './abas-ui.js?v=16';
 import {montarMapaAbas,moverVehiculos,modoMapa} from './abas-mapa.js?v=16';
-import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=7';
+import {vistaFinanzasModulo,vistaCuentasPorCobrar} from './fin-ui.js?v=8';
 import {htmlEstadoCuenta,alertaCobranza,semaforoPedido} from './cuenta-ui.js?v=1';
 import {vistaTransporteEF} from './transporte-ui.js?v=ef21';
 import {vistaTMS,guiasTMS,guiaSeleccionada,telemetriaGuia,kpis as kpisTMS,htmlInterior} from './tms-ui.js?v=7';
@@ -475,7 +475,6 @@ function avisosChat(){
   }
 }
 // Acciones del TMS interactivo (botones y chips): cada una deja su rastro en el chat y lleva a la etapa siguiente.
-// Pago al contado: tras la entrega, Finanzas registra el monto exacto, emite la factura y vuelve a Transporte.
 // Finanzas: estado de entregas y pagos del pedido (lo que pasó en cada entrega).
 function estadoPagoHtml(rec){
   if(!rec?.pedido||app.datos?.escenario_pc3)return '';
@@ -483,19 +482,20 @@ function estadoPagoHtml(rec){
   const cxcDe=fa=>(rec.cuentas_por_cobrar||[]).find(c=>c.id_factura===fa.id);
   const facts=(rec.facturas||[]).map(fa=>{const c=cxcDe(fa),pag=c&&Number(c.saldo)<=0;return `<li><b>${esc(fa.numero)}</b><span>${money(fa.total)}</span>${pag?badge('Pagada','success'):badge(`Pendiente${c?.vencimiento?` · vence ${fdm(c.vencimiento)}`:''}`,'warn')}</li>`;}).join('');
   const ban=f?.k==='COMPLETO'?'<div class="flujo-fin"><b>✅ PEDIDO ENTREGADO Y PAGADO</b><span>Todas las entregas se hicieron y el cliente pagó el total.</span></div>'
-    :f?.k==='COBRO'?`<div class="flujo-ahora"><b>💳 Pedido entregado · pago a crédito pendiente (${rec.cliente?.plazo_credito_dias||30} días)</b><span class="flujo-espera">Aún no hay pagos. Pulsa <b>⏭ Siguiente acción</b> para simular que el cliente paga (10 días después).</span></div>`
-    :E.lista.some(x=>x.estado==='ENTREGADA')?`<div class="flujo-fin"><b>✅ ENTREGA ${E.lista.filter(x=>x.estado==='ENTREGADA').length} FINALIZADA</b><span>${contado?'El pago al contado de esta entrega quedó registrado.':'Se emitió la factura; el cliente paga a crédito al final.'} Pulsa ⏭ Siguiente acción para seguir con la entrega ${E.actual?.n||''}.</span></div>`:'';
+    :f?.k==='COBRO'?`<div class="flujo-ahora"><b>💳 Pedido entregado · pago a crédito pendiente (${rec.cliente?.plazo_credito_dias||30} días)</b><span class="flujo-espera">Aún no hay pagos. Cada <b>⏭ Siguiente acción</b> simula un abono del cliente (50 % del saldo, 15 días después) con su referencia de pago.</span></div>`
+    :E.lista.some(x=>x.estado==='ENTREGADA')?`<div class="flujo-fin"><b>✅ ENTREGA ${E.lista.filter(x=>x.estado==='ENTREGADA').length} FINALIZADA</b><span>${(rec.facturas||[]).length>=E.lista.filter(x=>x.estado==='ENTREGADA').length?(contado?'Factura autorizada y pago al contado confirmado.':'Factura autorizada; nació la cuenta por cobrar a crédito.'):'Falta que Finanzas autorice la factura de lo entregado (abajo, «Autorizar y emitir factura»).'} Pulsa ⏭ Siguiente acción para seguir con la entrega ${E.actual?.n||''}.</span></div>`:'';
   return `<section class="card flujo-top fin-estado"><h2>Pedido #${esc(String(rec.pedido.id_pedido).slice(0,8).toUpperCase())} · ${esc(rec.cliente?.razon_social||'')} · ${contado?'al contado':'a crédito'}</h2>${ban}
     <div class="fin-estado-grid"><ul>${E.lista.map(x=>`<li><b>Entrega ${x.n}</b><span>${fdm(x.fecha)} · ${x.cajas} cajas</span>${x.estado==='ENTREGADA'?badge('Entregada','success'):badge('Pendiente','neutral')}</li>`).join('')}</ul><ul>${facts||'<li class="ef-muted">Aún sin facturas.</li>'}</ul></div></section>`;
 }
 function pagoContadoHtml(rec){
   if(!rec||rec.pedido?.forma_pago!=='CONTADO'||!(rec.cifras?.entregado>0))return '';
   const cxc=(rec.cuentas_por_cobrar||[]).find(c=>Number(c.saldo)>0);
-  if((rec.facturas||[]).length&&!cxc)return '';
-  const monto=cxc?Number(cxc.saldo):Math.round(rec.lineas.reduce((t,l)=>t+(l.entregado-l.facturado)*l.precio_unitario*(1-(l.descuento_pct||0)/100),0)*1.18*100)/100;
+  // La factura al contado se autoriza en la tarjeta de decisión; este formulario solo queda para una factura al contado ya emitida y sin pago.
+  if(!(rec.facturas||[]).length||!cxc)return '';
+  const monto=Number(cxc.saldo);
   return `<section class="card ef-panel fin-contado"><h2>💵 Pago al contado · pedido #${esc(String(rec.pedido.id_pedido).slice(0,8).toUpperCase())}</h2>
-    <p>El conductor entregó a <b>${esc(rec.cliente?.razon_social||'')}</b>. Registra el monto exacto pagado: se emite la factura electrónica y se cierra el cobro.</p>
-    <div class="fin-accion"><label class="field">Monto pagado (S/)<input id="finMontoContado" type="number" step="0.01" min="0.01" value="${monto.toFixed(2)}"></label>${button('Registrar pago y emitir factura','data-fin-pago-contado','primary')}</div>
+    <p>El conductor entregó a <b>${esc(rec.cliente?.razon_social||'')}</b>. La factura ya está emitida y falta confirmar el pago. Registra el monto exacto pagado.</p>
+    <div class="fin-accion"><label class="field">Monto pagado (S/)<input id="finMontoContado" type="number" step="0.01" min="0.01" value="${monto.toFixed(2)}"></label>${button('Confirmar pago al contado','data-fin-pago-contado','primary')}</div>
     <small class="ef-muted">Debe coincidir con el total a pagar: ${money(monto)} (incluye IGV).</small></section>`;
 }
 async function accionPlanTMS(tipo,el){

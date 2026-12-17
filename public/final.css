@@ -622,3 +622,19 @@ body{padding-bottom:52px}
 .fin-ger>summary::before{content:'▸';color:#b91c2b}.fin-ger[open]>summary::before{content:'▾'}
 .fin-ger>summary span{color:#6b7785;font-size:12px}
 .fin-ger>.fin-kpis,.fin-ger>.fin-indicadores,.fin-ger>.fin-grid{margin-left:16px;margin-right:16px}.fin-ger>.fin-grid{margin-bottom:16px}
+/* Finanzas · vista del pedido (decisión de 6 puntos, costos por agente) y vista general (indicadores) */
+.fin-decision{border-left:4px solid #94a3b8}.fin-decision.puede_facturarse{border-left-color:#16a34a}.fin-decision.no_puede_facturarse{border-left-color:#d97706}.fin-decision.inconsistencia{border-left-color:#dc2626}
+.fin-6p{width:100%;border-collapse:collapse;font-size:13px}.fin-6p th,.fin-6p td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top;text-align:left}
+.fin-6p th{width:190px;color:#334155;font-weight:700;white-space:nowrap}.fin-6p small{color:#475569}.fin-6p .btn{margin-top:8px}
+.fd-n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--pale);color:var(--blue);font-size:11px;font-weight:800;margin-right:7px}
+.fin-bit{list-style:none;margin:0;padding:0;display:grid;gap:4px}.fin-bit li{font-size:12.5px}.fin-bit time{font-variant-numeric:tabular-nums;color:var(--muted);margin-right:4px}
+.fin-agentes{display:grid;gap:6px;margin:6px 0 12px}.fin-agentes>div{display:grid;grid-template-columns:170px 1fr 110px 54px;gap:10px;align-items:center;font-size:13px}
+.fin-agentes b{text-align:right;font-variant-numeric:tabular-nums}.fin-agentes small{color:var(--muted);text-align:right}
+.fin-hoja td,.fin-hoja th{font-size:12.5px}
+.fin-antig{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:6px 0 12px}
+.fin-ant{border:1px solid var(--border);border-radius:10px;padding:9px 11px;display:grid;gap:3px;background:#fff}.fin-ant small{color:var(--muted);font-weight:700;font-size:11.5px}.fin-ant b{font-variant-numeric:tabular-nums}
+.fin-ant i{display:block;height:5px;border-radius:3px;background:#64748b;min-width:2px}.fin-ant.ok i{background:#16a34a}.fin-ant.alerta i{background:#d97706}.fin-ant.malo i{background:#dc2626}
+.fin-casos{margin:6px 0 10px;padding-left:18px;font-size:13px}
+.pod-campo{display:grid;gap:4px;margin:10px 0;font-size:13px}.pod-campo input{padding:9px 10px;border:1px solid var(--border);border-radius:8px;font:inherit}.pod-campo small{color:var(--muted)}
+@media (max-width:760px){.fin-6p th{width:auto;white-space:normal}.fin-agentes>div{grid-template-columns:110px 1fr 90px}.fin-agentes small{display:none}.fin-antig{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fin-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}@media (max-width:760px){.fin-kpis{grid-template-columns:1fr}}
