@@ -42,7 +42,7 @@ export function controlesWMS(wms,h,n,ui){return bloqueSuperior(null,wms,lotesAho
 function bloqueSuperior(rec,wms,lotes,h,n,ui,principal){
   const e=h.esc,et=etapaPedido(rec);
   const barra=rec?`<div class="wms-etapas">${ETAPAS.map((s,i)=>`<span class="${et.hechos[i]?'done':''} ${i===et.idx?'actual':''}">${i+1} · ${s}</span>`).join('')}</div>`:'';
-  const cam=[['panoramica','Panorámica'],['fria','Cámara Fría'],['seca','Cámara Seca'],['lab','Laboratorio QM'],['pedido','Pedido Activo']];
+  const cam=[['red','Red CAL → Planta → Almacén'],['panoramica','Panorámica'],['fria','Cámara Fría'],['seca','Cámara Seca'],['lab','Laboratorio QM'],['pedido','Pedido Activo']];
   return `<section class="card wms-top">
     <div class="wms-top-fila">
       <div class="wms-pedido">${rec?`<small>PEDIDO ACTIVO · ${e(rec.cliente?.razon_social||'Cliente')} · ${e(String(rec.pedido.id_pedido).slice(0,8).toUpperCase())}</small>${barra}`:'<small>SIN PEDIDO ACTIVO</small><p class="ef-muted">El almacén sigue operando: recepción de Producción, Calidad y otros productos.</p>'}</div>
@@ -117,7 +117,9 @@ export function describirSeleccion(u,datos,h,n){
       <button class="btn outline sm" data-wms-mas>Más detalle</button>${(()=>{const ac=accionesLote(l,rec);return (ac.ubicar?` <button class="btn outline sm" data-wms-ubicar="${e(l.id_lote)}">📍 Ubicar</button>`:'')+(ac.seguir?` <button class="btn secondary sm" data-wms-seguir="${e(l.id_lote)}">👁 Seguimiento</button>`:'');})()}<div class="wms-pop-mas"><p>Posición: ${e(l.posicion||'Muelle de recepción')}</p><p>Vence: ${dm(l.fecha_vencimiento)}</p><p>OP: ${e(l.referencia_op||'—')}</p><p>Documentos: ${(l.documentos||[]).map(d=>e(d.codigo)).join(', ')||'—'}</p></div>`;
   }
   if(u.tipo==='operario'){
-    const o=OPERARIOS.find(x=>x.id===u.id);if(!o)return '';
+    const o=OPERARIOS.find(x=>x.id===u.id);
+    if(!o){const id=String(u.id||''),rol=/^AUXPICK/.test(id)?['Auxiliar de picking','Apoya el picking y la verificación en la mesa de escaneo del staging.']:/^AYU/.test(id)?['Ayudante de despacho','Acomoda los pallets dentro del furgón y los asegura para el viaje.']:/^COND/.test(id)?['Conductor del camión asignado','Revisa la guía de remisión y supervisa la carga de su unidad.']:['Operario de almacén','Atiende otros pedidos del turno.'];
+      return `<small>ALMACÉN</small><h4>${e(rol[0])}</h4><p>${e(rol[1])}</p>`;}
     const lotes=lotesAhora(wms,ahora),et=etapaPedido(rec);
     let etapa,pct;
     if(o.id==='OP-WMS-REC'){const l=lotes.find(x=>x.estado_wms==='EN_RECEPCION');etapa=l?`${l.etapa} · ${l.id_lote}`:'Sin lotes en recepción';pct=l?l.pct:100;}
@@ -131,6 +133,13 @@ export function describirSeleccion(u,datos,h,n){
     const t=wms?.otros?.totales||{};
     return `<small>OTROS PRODUCTOS</small><h4>Recibiendo / Almacenando Otros Productos</h4>${Object.entries(t).map(([alm,x])=>`<p>${e(NAVES[alm].nombre)}: ${x.lotes} lotes · ${x.cajas} cajas</p>`).join('')}<small>Operación automática; no usa pedidos ni pide autorizaciones.</small>`;
   }
+  if(u.tipo==='planta')return `<small>PRODUCCIÓN</small><h4>Planta Huachipa</h4><p>Líneas LP-01 (leche fresca), LP-02 (UHT) y LP-03 (evaporada). El producto terminado pasa por fajas cubiertas a los portones de recepción del almacén.</p><small>Vista exterior: la operación interna se sigue en Producción (MES).</small>`;
+  if(u.tipo==='silo')return `<small>${e(u.codigo)}</small><h4>Silo de leche cruda</h4><p>Recibe la leche de las cisternas tras el muestreo de recepción y abastece a las líneas de la planta.</p>`;
+  if(u.tipo==='cal')return `<small>${e(u.id)}</small><h4>${e(u.nombre)}</h4><p>Centro de acopio a ${e(u.km)} km de la planta: recibe la leche de los ganaderos, la enfría a 4 °C y la despacha en cisternas.</p>`;
+  if(u.tipo==='cisterna')return `<small>TRANSPORTE DE LECHE CRUDA</small><h4>Cisterna isotérmica</h4><p>Ciclo continuo: centro de acopio → carretera → recepción de leche de la planta (muestreo y descarga) → regreso.</p>`;
+  if(u.tipo==='estacion')return `<small>${e(NAVES[u.alm]?.nombre||u.alm)} · STAGING</small><h4>Estación de packing ${u.n}</h4><p>${u.nuestra?'Estación asignada al pedido activo: verificación con escáner, consolidación, stretch film, esquineros, zunchos y etiqueta de despacho.':'Atiende otros pedidos del turno mientras avanza el pedido activo.'}</p>`;
+  if(u.tipo==='vehiculo')return `<small>EQUIPO DE MANIPULACIÓN</small><h4>Transpaleta eléctrica</h4><p>Lleva el pallet de tránsito entre los racks, el carril del pedido y las estaciones de packing.</p>`;
+  if(u.tipo==='montacargas')return `<small>${e(u.id||'')}</small><h4>Montacargas</h4><p>${/^MC-M/.test(u.id||'')?'Montacargas de muelle: sube los pallets embalados por la rampa niveladora al camión asignado.':'Mueve pallets entre recepción, racks y staging.'}</p>`;
   if(u.tipo==='maquina')return `<small>${e(u.codigo)}</small><h4>${e(u.nombre)}</h4><p>${e(u.funcion)}</p>`;
   if(u.tipo==='laboratorio'){const q=lotesAhora(wms,ahora).filter(x=>x.estado_wms==='EN_INSPECCION');return `<small>CALIDAD</small><h4>Laboratorio QM</h4><p>${q.length?`${q.length} lote(s) en cuarentena; ${q.filter(x=>x.puede_decidir).length} listos para decisión.`:'Sin lotes de leche en cuarentena.'}</p>`;}
   return '';
