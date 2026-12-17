@@ -41,7 +41,7 @@ const FICHAS={
     nombre:'Agente de Finanzas',
     recibe:'La entrega aceptada (constancia de entrega), la factura, los abonos y los pagos.',
     regla:'La factura sale tras la entrega aceptada (regla del caso académico, no una regla tributaria). Facturar no asume el pago: el cobro se registra aparte. Un abono sin identificar se escala antes de aplicarlo.',
-    entrega:'Factura, cuenta por cobrar, proyección de cobros y conciliación.',
+    entrega:'Factura, cuenta por cobrar, proyección de cobros y conciliación documental (pedido – guía – factura). No concilia con un extracto bancario.',
     persona:'Finanzas registra el cobro y Tesorería autoriza los pagos.',
     sim:'Cuentas bancarias y abonos son simulados; no hay conexión con un banco real.'},
   evidencia:{

@@ -3,7 +3,7 @@
 import {resumenEntregas,nombrePaso} from './pedido-entregas.js?v=3';
 import {htmlDocumentos,trazaDocumental} from './flujo-ui.js?v=7';
 import {PLANTA,PESO_CAJA} from './tms-modelo.js?v=2';
-import {htmlFicha} from './agente-ficha.js?v=2';
+import {htmlFicha} from './agente-ficha.js?v=3';
 
 const corto=id=>String(id||'').slice(0,8).toUpperCase();
 const dm=iso=>{const s=String(iso||'');return s?`${s.slice(8,10)}/${s.slice(5,7)}`:'';};
