@@ -9,7 +9,7 @@ import {contabilizarEnSesion} from '../lib/contabilidad.js';
 import {economiaPedido} from '../public/fin-modelo.js';
 import {prepararAbas,sincronizarAbas,leerAbas,accionAbas,chatAbas,anotarBotonAbas} from '../lib/abastecimiento.js';
 import {relojActual} from '../lib/reloj-ctx.js';
-import {leerFinanzas,chatFinanzas,anotarBotonFin} from '../lib/finanzas.js';
+import {leerFinanzas,chatFinanzas,anotarBotonFin,accionBanco} from '../lib/finanzas.js';
 import {redactarNatural} from '../lib/ia-chat.js';
 import {leerPendientes} from '../lib/pendientes.js';
 import {estadoCuenta} from '../lib/cuenta-cliente.js';
@@ -133,6 +133,11 @@ async function atender(req,res){
           if(accion==='abas_aplicar_pago_lote'||accion==='abas_decidir_caso')await anotarBotonFin(txt,'✅ '+resultado.mensaje,null,ahora).catch(()=>{});}
         return {resultado,abas:await leerAbas(q,ahora)};});
       return respuesta(res,200,{ok:true,...r});
+    }
+    if(accion==='banco_identificar'||accion==='banco_escalar'){
+      const b=req.body||{},sesion=req.headers['x-demo-session'];
+      const resultado=await accionBanco({accion,id_linea:/^BAN-[0-9A-Z]{6}$/.test(b.id_linea||'')?b.id_linea:falla('Línea del banco inválida.'),id_cxc:accion==='banco_identificar'?id(b.id_cxc,'Cuenta por cobrar'):undefined,nota:b.nota},{ahora,sesion});
+      return respuesta(res,200,{ok:true,resultado,finanzas:await leerFinanzas({ahora,sesion})});
     }
     if(accion==='chat_orquestador')return respuesta(res,200,{ok:true,resultado:await chatTorre({mensaje:req.body?.mensaje,id_pedido:UUID.test(req.body?.id_pedido||'')?req.body.id_pedido:null,ahora,sesion:req.headers['x-demo-session']})});
     if(accion==='chat_finanzas'){

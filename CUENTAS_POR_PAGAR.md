@@ -31,7 +31,7 @@ Tablas creadas al vuelo por `prepararCxp(q,sesion)` en el esquema de la simulaci
 - `tests/cxp_integracion.test.js`: flujo completo sobre PostgreSQL real (factura, incidencia, reemplazo, tope, caso, Jefatura, modo histórico, proceso automático, vistas). Corre solo con `PG_TEST_URL=postgres://… npm test`; sin esa variable se omite.
 
 ## Fuera de alcance (segunda parte)
-Mora, prórrogas, notas de crédito, conciliación bancaria, proyección de caja, gastos, asientos y cierre; alta de proveedores desde la interfaz.
+Mora, prórrogas, notas de crédito, proyección de caja, gastos, asientos y cierre; alta de proveedores desde la interfaz.
 
 ## Proveedores: alta, lista y portal externo
 - **Personal de Gloria → «Proveedores»** (análogo a «Clientes»): lista con RUC, contacto, cuenta bancaria (verificada o no), productos, órdenes y saldo por pagar; formulario de alta (RUC único de 11 dígitos, razón social, contacto, correo, teléfono y CCI); «Verificar cuenta (Finanzas)» y «Cambiar cuenta». Un proveedor nuevo nace ACTIVO con la cuenta sin verificar, así que su primer pago escala hasta que Finanzas la verifique; cambiar la cuenta exige verificarla de nuevo.
@@ -52,3 +52,12 @@ En Abastecimiento (Compras) hay una sección «Kardex valorizado de insumos» pa
 - **Apoyo gerencial → Contabilidad → Controles y análisis:** conciliación de la cuenta 42 con la lista de cuentas por pagar (compras de insumos y leche menos pagos, descontando los anticipos aún sin factura) y puente del flujo operativo del mes anterior al periodo actual. Si el mes anterior no tiene movimientos, la pantalla lo avisa.
 - **Apoyo gerencial → Margen bruto por producto:** ventas, costo estándar, utilidad y margen por producto, y el puente desde la utilidad bruta a precio de lista hasta la real (precio negociado, descuentos y variación de precio de insumos). Con un solo periodo con datos no se puede separar volumen de tasa de mezcla; eso requiere comparar dos periodos.
 
+
+## Conciliación bancaria y abonos sin identificar
+
+- **Dónde:** Agente de Finanzas → «Control de Finanzas (S13–S14)» → sección 4 «Conciliación con el banco».
+- **Extracto simulado:** se genera de forma determinista a partir de los cobros y pagos del ERP (no se guarda en la base), con fallas sembradas: líneas duplicadas, importe distinto, fecha fuera de plazo, partidas en tránsito, comisión mensual y abonos sin identificar.
+- **Cruce:** por tipo y referencia, con tolerancia de fecha (`banco_tolerancia_dias`, 3) y ajuste de importe (`ajuste_bancario_max`, S/ 1), ambos editables en la Jefatura. Estados: conciliado, solo ERP, solo banco, duplicado en el banco, importe distinto, fecha fuera de plazo.
+- **Puente de saldos** por ingresos y egresos: brecha = solo banco + duplicados + diferencias − solo ERP; el control debe ser 0.
+- **Abono sin identificar:** no entra al libro ni reduce ninguna cuenta por cobrar. Finanzas puede *aplicarlo a una factura abierta* (registra un cobro normal con la referencia del banco, con su asiento, y la línea pasa a conciliada) o *escalarlo a la Jefatura* (queda como partida escalada; solo una vez). En modo histórico es solo lectura.
+- **Límites:** el extracto no viene de un banco real; solo se concilian cobros y pagos a proveedores (no planilla, gastos ni portafolio); las comisiones del banco se muestran pero no generan asiento automático.

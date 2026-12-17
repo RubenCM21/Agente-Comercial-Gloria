@@ -969,6 +969,8 @@ document.addEventListener('click',e=>{const fi=e.target.closest('[data-fin-integ
     if(fb.dataset.finPedido){fin.tab='pedido';app.pedidoOperativo=fb.dataset.finPedido;app.recorrido=null;render();return run(async()=>{await cargarRecorrido();render();});}
     if(fb.dataset.finMsg)return run(()=>accionFin({accion:'chat_finanzas',mensaje:fb.dataset.finMsg,id_pedido:pedidoActual()?.id_pedido},()=>'Finanzas respondió en el chat.'));
     const a=fb.dataset.finAccion,idp=fb.dataset.pedido;
+    if(a==='banco_identificar')return run(()=>accionFin({accion:'banco_identificar',id_linea:fb.dataset.linea,id_cxc:$(`[data-banco-cxc="${fb.dataset.linea}"]`)?.value},r=>r?.bloqueado?r.mensaje:'Abono identificado y aplicado a la factura.'));
+    if(a==='banco_escalar')return run(()=>accionFin({accion:'banco_escalar',id_linea:fb.dataset.linea},()=>'Abono escalado a la Jefatura de Finanzas.'));
     if(a==='cobro')return run(()=>accionFin({accion:'registrar_cobro',id_pedido:idp,id_cxc:fb.dataset.id,monto:Number($(`[data-fin-monto="${fb.dataset.id}"]`)?.value),referencia:$(`[data-fin-ref="${fb.dataset.id}"]`)?.value||''},r=>r?.bloqueado?r.mensaje:'Cobro registrado. La caja y la CxC se actualizaron.'));
     if(a==='adelanto')return run(()=>accionFin({accion:'registrar_anticipo',id_pedido:idp,monto:Number(fb.dataset.monto),referencia:$(`[data-fin-ref="ADEL-${idp}"]`)?.value||''},r=>'Adelanto validado'+(r?.factura?` · factura ${r.factura.numero}`:'')+'. Transporte puede confirmar la salida.'));
     if(a==='facturar')return run(()=>accionFin({accion:'facturar',id_pedido:idp,autoriza:true},r=>r?.bloqueado?r.mensaje:r?.factura?`Factura ${r.factura.numero} emitida por ${money(r.factura.total)}.`:'Sin factura nueva.'));

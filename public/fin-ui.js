@@ -57,9 +57,28 @@ function seccion3(fin,h){
     ${c.casos_abiertos.length?`<p><b>Casos abiertos para la Jefatura:</b> ${c.casos_abiertos.map(x=>`${e(x.tipo)} · ${e(x.ref)}${x.monto?` · ${S(x.monto)}`:''}`).join(' | ')}</p>`:''}
     <p class="ef-muted">Para verlo en vivo: crea una OC en Abastecimiento y regístrala con faltantes; el proveedor factura lo pedido y el cotejo la bloquea. El pago de tus OC lo apruebas tú en «Cuentas por pagar»; las compras de reposición automática son una operación de fondo simulada que solo se paga dentro de los topes que autoriza la Jefatura.</p></section>`;
 }
-function seccion4(){
-  return `<section class="card ef-panel fin-sec fin-limite"><h2><span class="fd-n">4</span>Conciliación con el banco <small>· límite declarado del agente</small></h2>
-    <p>La demo no tiene extracto bancario, así que el agente <b>no concilia</b> contra el banco. Lo que sí hace (R7): no aplica un cobro sin referencia de pago, rechaza importes mayores al saldo y deja la evidencia en la bitácora. La conciliación final (extracto contra cobros y pagos, por importe y referencia) la hace Tesorería, y lo no identificado se escala a una persona.</p></section>`;
+function seccion4(fin,h){
+  const e=h.esc,b=fin.banco,hist=fin.historico;
+  if(!b)return '';
+  const ESTADO={CONCILIADO:'✅ Conciliado',SOLO_ERP:'⏳ Solo en el ERP',SOLO_BANCO:'🏦 Solo en el banco',DUPLICADO_BANCO:'⚠️ Duplicado en el banco',IMPORTE_DISTINTO:'⚠️ Importe distinto',FECHA_FUERA:'⚠️ Fecha fuera de plazo'};
+  const conc=b.filas.filter(x=>x.estado==='CONCILIADO').length,sin=b.sin_identificar.length;
+  const abiertas=(fin.cxc||[]).filter(c=>c.saldo>0);
+  const puente=(t,p)=>`<tr><td><b>${t}</b></td><td class="num">${S(p.erp)}</td><td class="num">${S(p.banco)}</td><td class="num">${S(p.brecha)}</td><td class="num">${S(p.solo_banco)}</td><td class="num">${S(-p.solo_erp)}</td><td class="num">${S(p.duplicados)}</td><td class="num">${S(p.diferencias_comunes)}</td><td class="num"><b>${S(p.control)}</b></td></tr>`;
+  const accion=f=>{
+    if(!f.sin_identificar)return '';
+    if(hist)return '<small>Solo lectura (historial)</small>';
+    const esc=f.escalada?`<small>📨 Escalada a Jefatura${f.escalada.nota?`: ${e(f.escalada.nota)}`:''}</small>`:`<button class="btn small" data-fin-accion="banco_escalar" data-linea="${e(f.banco.id)}">Escalar a Jefatura</button>`;
+    const ident=abiertas.filter(c=>c.saldo>=f.banco.importe-0.005);
+    return `<div class="fin-accion">${ident.length?`<select data-banco-cxc="${e(f.banco.id)}" aria-label="Factura a la que aplicar">${ident.map(c=>`<option value="${e(c.id)}">#${e(c.pedido)} · ${e(c.factura)} · saldo ${S(c.saldo)}</option>`).join('')}</select><button class="btn small primary" data-fin-accion="banco_identificar" data-linea="${e(f.banco.id)}">Aplicar a factura</button>`:'<small>No hay factura abierta con saldo suficiente.</small>'}${esc}</div>`;
+  };
+  const fila=f=>{const x=f.banco||f.erp;return `<tr class="${f.estado==='CONCILIADO'?'':'fin-vencida'}"><td>${dm(x.fecha)}</td><td>${f.tipo==='ABONO'?'Ingreso':'Egreso'}</td><td><code>${e(f.ref||'—')}</code></td><td class="num">${f.erp?S(f.erp.importe):'—'}</td><td class="num">${f.banco?S(f.banco.importe):'—'}</td><td>${ESTADO[f.estado]||e(f.estado)}<br><small>${e(f.detalle)}</small></td><td>${accion(f)}</td></tr>`;};
+  return `<section class="card ef-panel fin-sec"><h2><span class="fd-n">4</span>Conciliación con el banco <small>· extracto simulado</small></h2>
+    <p>Se cruza el extracto del banco contra los cobros y pagos del ERP por <b>referencia, importe y fecha</b> (tolerancia ${b.tolerancia_dias} días y ajuste de S/ ${N(b.ajuste_max)}, configurables en la Jefatura). Lo que no cruza queda como partida para revisar; un abono sin identificar <b>no se aplica a ninguna factura</b> hasta que una persona lo identifique.</p>
+    <section class="fin-kpis">${kpi('✅ Conciliadas',conc,`de ${b.filas.length} líneas`)}${kpi('🔎 Por revisar',b.por_revisar,'partidas pendientes',b.por_revisar?'malo':'')}${kpi('❓ Abonos sin identificar',sin,sin?'esperan a una persona':'ninguno',sin?'malo':'')}${kpi('⚖️ Puente',b.cuadra?'Cuadra':'No cuadra',`Neto banco − ERP: ${S(b.neto_banco_menos_erp)}`,b.cuadra?'':'malo')}</section>
+    <h3>Puente de saldos</h3>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th></th><th class="num">ERP</th><th class="num">Banco</th><th class="num">Brecha</th><th class="num">Solo banco</th><th class="num">Solo ERP</th><th class="num">Duplicados</th><th class="num">Dif. en comunes</th><th class="num">Control (=0)</th></tr></thead><tbody>${puente('Ingresos',b.ingresos)}${puente('Egresos',b.egresos)}</tbody></table></div>
+    ${b.filas.length?`<h3>Detalle de partidas</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>Fecha</th><th>Tipo</th><th>Referencia</th><th class="num">ERP</th><th class="num">Banco</th><th>Estado</th><th>Acción</th></tr></thead><tbody>${b.filas.map(fila).join('')}</tbody></table></div>`:'<p class="ef-muted">Aún no hay movimientos que conciliar.</p>'}
+    <p class="ef-muted">Límites: el extracto es sintético (derivado del ERP con fallas sembradas); solo se concilian cobros y pagos a proveedores, y las comisiones del banco se muestran pero no generan asiento automático.</p></section>`;
 }
 function seccion5(fin,h){
   const pr=fin.conta?.proyeccion;if(!pr?.dias?.length)return '';
@@ -72,7 +91,7 @@ function seccion5(fin,h){
     <p class="ef-muted">Usa la fecha prevista de cobro de cada factura (R5) y el vencimiento de cada cuenta por pagar.${pr.vencido_por_cobrar_cent>0?` No se proyecta el cobro de ${S(pr.vencido_por_cobrar_cent/100)} ya vencido: hay que gestionarlo.`:''}</p></section>`;
 }
 function general(fin,h){
-  return ideas(h)+`<div class="notice">La sección <b>1 · ¿Se puede facturar?</b> es de cada pedido: está en la pestaña «Este pedido».</div>`+seccion2(fin,h)+seccion3(fin,h)+seccion4()+seccion5(fin,h);
+  return ideas(h)+`<div class="notice">La sección <b>1 · ¿Se puede facturar?</b> es de cada pedido: está en la pestaña «Este pedido».</div>`+seccion2(fin,h)+seccion3(fin,h)+seccion4(fin,h)+seccion5(fin,h);
 }
 
 

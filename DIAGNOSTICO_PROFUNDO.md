@@ -74,7 +74,7 @@ Defendible solo si se explica como "tope delegado por la Jefatura" (S/ 20.000) y
 tabla tal como está. Para la demo conviene que el pago pase por una persona o decirlo explícitamente.
 
 ### H6 (medio) Conciliación bancaria (prioridad 4) no existe
-No hay extracto bancario ni cruce. Los parámetros `banco_tolerancia_dias` y `ajuste_bancario_max` no se usan.
+Resuelto: hay un extracto bancario simulado y un cruce por referencia, importe y fecha (ver `CUENTAS_POR_PAGAR.md`, «Conciliación bancaria»). Los parámetros `banco_tolerancia_dias` y `ajuste_bancario_max` ya se usan.
 Lo que la app llama "Conciliación" es pedido–guía–factura.
 
 ### H7 (medio) R7 está a medias

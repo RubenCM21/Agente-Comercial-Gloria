@@ -68,7 +68,7 @@ Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 | Clientes, productos, precios, stock, direcciones | Sintético | Cargados desde `sql/` |
 | Reloj de la aplicación | Simulado | Velocidades x1 a x600; las fechas del caso dependen de él |
 | Ubicación del vehículo, mapa de ruta, conductor | Simulado | No hay GPS ni flota real |
-| Cuenta bancaria, abonos, conciliación | Simulado | No hay conexión con un banco |
+| Cuenta bancaria, abonos, conciliación | Simulado | El extracto bancario es sintético (derivado del ERP con fallas sembradas); no hay conexión con un banco real |
 | Factura electrónica, guía de remisión, POD | Simulado | Documentos de demostración; no hay SUNAT ni SAP |
 | Regla «factura tras la entrega aceptada» | Regla del caso académico | No es una regla tributaria universal |
 | Interpretación del chat | IA | DeepSeek / Groq proponen la interpretación; el backend valida stock, precio, crédito y aprobaciones |
@@ -80,7 +80,7 @@ Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 - El **mapa de Google** requiere una clave válida y autorizada para el dominio; si falla, la demo continúa sin abrir esa ventana.
 - La **IA** puede no estar disponible; el chat pasa al siguiente proveedor y, si todos fallan, a reglas guiadas.
 - Los **chats de Almacén y del chofer** reconocen frases concretas; debajo de cada chat aparecen como botones las que corresponden al paso actual («Carga terminada», «Entrega terminada», etc.). La entrega solo se registra cuando el reloj simulado alcanza la hora de llegada: usar *⏭ Siguiente acción*.
-- **Finanzas no concilia con un extracto bancario.** Los abonos y cobros son simulados; un abono sin referencia válida se bloquea y queda para una persona, pero no se cruza contra movimientos de un banco. La «conciliación» de la app es documental (pedido – guía – factura).
+- **La conciliación bancaria usa un extracto simulado.** Se cruza contra cobros y pagos del ERP por referencia, importe y fecha (estados: conciliado, solo ERP, solo banco, duplicado, importe distinto, fecha fuera de plazo) con un puente de saldos que debe dar control 0. Un abono sin identificar no se aplica a ninguna factura hasta que una persona lo identifique o lo escale a la Jefatura. Límites: el extracto no viene de un banco real y solo cubre cobros y pagos a proveedores; las comisiones no generan asiento automático.
 - En el flujo guiado, la **factura se emite al registrar la entrega aceptada** (regla del caso: sin POD no hay factura). La tarjeta «Decisión de facturación» de Finanzas (en «+ Más detalle») muestra por qué se puede o no facturar; en la vista de Finanzas del pedido la emisión la autoriza una persona.
 - El **cobro a crédito** se simula con *Siguiente acción* (el cliente paga 10 días después); no hay pasarela ni banco.
 - La **contabilidad** (`CONTABILIDAD.md`) calcula asientos y estados con las operaciones de la demo; es un modelo de demostración, no un cierre contable real.
