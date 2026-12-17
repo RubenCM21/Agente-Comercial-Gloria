@@ -111,7 +111,7 @@ export function vistaTMSFlujo(rec,f,h,{chatT,ahora,rutaVer=null,mapsKey=false,en
     ['DOCUMENTOS','CARGA'].includes(f.k)?`<div class="flujo-ahora"><b>🏭 Almacén está ${f.k==='CARGA'?'cargando el camión':'revisando el plan de carga y la guía'}.</b></div>`:estado(f,h)}</section>`;
   const chips={FLOTA:(x?.flota||[]).filter(v=>v.habilitado).slice(0,3).map(v=>({texto:`Elijo ${v.id}`,tipo:v.rank===1?'confirmar':'accion'})),TRIPULACION:[{texto:'Confirmar tripulación',tipo:'confirmar'}],
     RUTAS:(x?.rutas||[]).map(r=>({texto:`Confirmo la ruta ${r.id}`,tipo:'accion'})),TRANSITO:[{texto:'¿Dónde estás?',tipo:'pregunta'}],
-    ENTREGA:[{texto:rec.pedido.forma_pago==='CONTADO'?'Entrega y pago recibidos':'Entrega terminada',tipo:'confirmar'}]}[f.k]||[];
+    ENTREGA:[{texto:'Entrega terminada',tipo:'confirmar'}]}[f.k]||[];
   const chatHtml=chat('transporteChatForm','Chat · chofer y torre de control',chatT?.mensajes||[],'conductor',chips,'data-transporte-msg',f.k==='ENTREGA'?(rec.pedido.forma_pago==='CONTADO'?'Ej. Entrega y pago recibidos':'Ej. Entrega terminada'):'Escribe al chofer o a la torre de control',h);
   let main='';
   if(f.k==='FLOTA'&&x){const c=x.carga;
@@ -148,6 +148,7 @@ export function vistaTMSFlujo(rec,f,h,{chatT,ahora,rutaVer=null,mapsKey=false,en
         <div class="transito-kpi"><div><small>Recorrido</small><b>${tel.km} / ${tel.km_total} km</b></div><div><small>Combustible</small><b>${tel.galones} gal</b></div><div><small>Salida</small><b>${hh(t.salida_sim)}</b></div><div><small>Llegada estimada</small><b>${hh(tel.eta)}</b></div></div>
         <ol class="transito-paradas">${ps}</ol>
         <ul class="transito-log">${ev.map(b=>`<li><span>${e(String(b.ahora_sim||'').slice(11,16))}</span>${e(b.accion)}</li>`).join('')}</ul>
+        ${f.k==='ENTREGA'?`<label class="pod-campo"><b>Constancia de entrega (POD)</b><input id="podNombre" maxlength="80" autocomplete="off" placeholder="Nombre y apellido de quien recibe"><small>Hora: la del reloj al confirmar. Sin nombre no hay POD ni factura.</small></label>`:''}
         ${h.button('🚛 Ver interior del camión',`data-tms-interior="${e(g.id)}"`,'outline sm')}</aside></div></section><dialog class="wms-modal tms-modal" id="tmsModal"></dialog>`;}
   return cabecera('🚚','Transporte · TMS',rec,f,h)+P.tabs+top+main+chatHtml;
 }

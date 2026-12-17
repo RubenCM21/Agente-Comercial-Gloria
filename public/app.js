@@ -96,10 +96,18 @@ async function siguienteAccion(){
   const rec=app.recorrido,p=pedidoActual();if(!rec||!p)return toast('Primero elige un pedido.',true);
   const fr=[app.frontera,(rec.bitacora||[]).map(b=>b.ahora_sim).filter(Boolean).sort().at(-1)].filter(Boolean).sort().at(-1);
   if(fr&&ahoraSim()<String(fr).slice(0,19))await cambiarHora('hasta:'+String(fr).slice(0,16));
+  // Entrega aceptada y sin facturar: el agente ya evaluó; la factura la autoriza una persona en Finanzas (no avanza sola).
+  const df=(app.recorrido||rec).decision_factura;
+  if(df?.estado==='PUEDE_FACTURARSE'&&df.pendientes_facturar>0){
+    fin.tab='pedido';await cargarFinanzas();
+    toast(`Entrega aceptada (${df.pendientes_facturar} cajas por facturar). Finanzas: revisa la decisión del agente y pulsa «Autorizar y emitir factura».`);
+    return app.view==='ag_finanzas'?render():elegirVista('ag_finanzas');
+  }
   let f=faseDe(app.recorrido||rec,ahoraSim(),{wms:app.wms});
   if(f.k==='COMPLETO'){fin.tab='pedido';toast(rec.pedido.forma_pago==='CONTADO'?'Pedido entregado y pagado por completo.':'Pedido entregado y cobrado por completo.');return elegirVista('ag_finanzas');}
   if(f.k==='COBRO'){
-    const dia=new Date(Date.parse(ahoraSim().slice(0,10)+'T00:00:00Z')+10*864e5).toISOString().slice(0,10);
+    // Cada «Siguiente acción» aplica un abono del cliente (a los 15 días y al vencimiento).
+    const dia=new Date(Date.parse(ahoraSim().slice(0,10)+'T00:00:00Z')+15*864e5).toISOString().slice(0,10);
     await cambiarHora('hasta:'+dia+'T10:00');
     const d=await api('/api/recorrido',{method:'POST',body:{accion:'cobro_credito',id_pedido:p.id_pedido}});app.recorrido=d.seguimiento;
     fin.tab='pedido';await cargarFinanzas();toast(`${dia.slice(8,10)}/${dia.slice(5,7)} · ${d.resultado.mensaje}`);return elegirVista('ag_finanzas');}
@@ -505,11 +513,14 @@ async function accionPlanTMS(tipo,el){
   if(tipo==='carga'){const r=await post({accion:'tms_confirmar_carga',id_guia:el.dataset.guia});cA.mensajes.push({rol:'operario',texto:txt||'Carga terminada'},{rol:'agente',texto:'✅ '+r.mensaje});
     chatT.mensajes.push({rol:'agente',texto:`🚚 ${r.mensaje}`});app.tmsSel=el.dataset.guia;toast('Carga terminada: el camión salió. Pasamos a Tránsito.');return elegirVista('ag_transporte');}
   if(tipo==='entrega'){const contado=app.recorrido.pedido.forma_pago==='CONTADO';
-    const r=await post({accion:'tms_entrega',id_guia:el.dataset.guia,hora:ahoraSim().slice(11,16)});
-    chatT.mensajes.push({rol:'conductor',texto:txt||(contado?'Entrega y pago recibidos':'Entrega terminada')});
+    // Constancia de entrega (POD): el nombre lo escribe quien entrega; no se rellena con el contacto del cliente.
+    const quien=String($('#podNombre')?.value||'').trim()||(String(txt||'').match(/\b(?:recibi[oó]|a)\s+([A-Za-zÁÉÍÓÚÑáéíóúñ][A-Za-zÁÉÍÓÚÑáéíóúñ .'-]{2,60}?)(?:\s+a las\b|$)/)?.[1]||'').trim();
+    if(!quien){toast('Escribe el nombre de quien recibe la entrega (constancia POD).',true);$('#podNombre')?.focus();return;}
+    const r=await post({accion:'tms_entrega',id_guia:el.dataset.guia,hora:ahoraSim().slice(11,16),recibido_por:quien});
+    chatT.mensajes.push({rol:'conductor',texto:txt||`Entrega terminada: recibió ${quien}${contado?' (pagó al contado)':''}`});
     if(r?.bloqueado){chatT.mensajes.push({rol:'agente',texto:'⛔ '+r.mensaje});render();return;}
     chatT.mensajes.push({rol:'agente',texto:'✅ '+r.mensaje+(contado?'':` Recuérdale a ${app.recorrido.cliente?.razon_social||'el cliente'} que paga a crédito (${app.recorrido.cliente?.plazo_credito_dias||30} días).`)});
-    fin.tab='pedido';await cargarFinanzas();toast(contado?'Entrega y pago registrados: pasamos a Finanzas.':'Entrega registrada: pasamos a Finanzas.');return elegirVista('ag_finanzas');}
+    fin.tab='pedido';await cargarFinanzas();toast('Entrega registrada. Finanzas debe autorizar la factura'+(contado?' y confirmar el pago al contado.':'.'));return elegirVista('ag_finanzas');}
   render();
 }
  async function enviarTransporte(mensaje){
