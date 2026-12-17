@@ -151,6 +151,19 @@ export function flujoEfectivo(lineas,{inicio,ahora}){
   return {operacion:lista('operacion'),inversion:lista('inversion'),financiamiento:lista('financiamiento'),total_operacion:ope,total_inversion:inv,total_financiamiento:fin,
     variacion,saldo_inicial:ini,saldo_final:ini+variacion,cuadra:ini+variacion===finalLibro};
 }
+// Puente de variación del flujo operativo entre dos periodos: qué líneas explican que el flujo de operación suba o baje (cobros, pagos a proveedores, otros).
+// anterior = {inicio,ahora} del periodo previo, actual = {inicio,ahora} del periodo consultado.
+export function puenteFlujoOperativo(lineas,{anterior,actual}){
+  const a=flujoEfectivo(lineas,anterior),b=flujoEfectivo(lineas,actual);
+  const mapa=l=>new Map(l.map(x=>[x.t,x.v])),ma=mapa(a.operacion),mb=mapa(b.operacion);
+  const pasos=[...new Set([...ma.keys(),...mb.keys()])].map(t=>({t,anterior:ma.get(t)||0,actual:mb.get(t)||0,v:(mb.get(t)||0)-(ma.get(t)||0)})).filter(p=>p.v).sort((x,y)=>Math.abs(y.v)-Math.abs(x.v));
+  const sinAnterior=!a.operacion.length;
+  return {inicio:a.total_operacion,pasos,fin:b.total_operacion,variacion:b.total_operacion-a.total_operacion,sin_periodo_anterior:sinAnterior,cuadra:a.total_operacion+pasos.reduce((s,p)=>s+p.v,0)===b.total_operacion};
+}
+// Variación de precio de insumos: el consumo se valora al costo promedio del kardex y no al estándar. Si costó más (monto>0) se carga al costo de ventas (69)
+// contra los materiales (25); si costó menos, al revés. Así el saldo de 25 y el margen reflejan el costo real de lo comprado.
+export const asientoVariacionInsumos=({monto})=>monto>0?[D('69',monto,'Insumos consumidos por encima del costo estándar'),H('25',monto,'Ajuste de materiales al costo del kardex')]
+  :[D('25',-monto,'Ajuste de materiales al costo del kardex'),H('69',-monto,'Insumos consumidos por debajo del costo estándar')];
 export const estadosFinancieros=(lineas,p)=>({resultados:estadoResultados(lineas,p),balance:balanceGeneral(lineas,p),patrimonio:cambiosPatrimonio(lineas,p),flujo:flujoEfectivo(lineas,p)});
 
 // ================= Proyección de caja =================

@@ -34,7 +34,7 @@ function general(fin,h,ui){
     <p class="ef-muted">Costos de producción (inventariables, NIIF/PCGE): MD + MOD + CIF + mantenimiento → Costo de Ventas. Gastos operativos (OPEX): almacenamiento, distribución, administración y ventas. La base corporativa representa el resto del portafolio de Gloria (supuesto de la demo: ventas de ${K(BASE.ventas_mes)}/mes con margen bruto de ${BASE.margen_bruto*100} %).</p></details></section>`;
   const presup=`<section class="card ef-panel"><h2>Control presupuestario · real vs. presupuesto</h2><p class="ef-muted">Presupuesto operativo mensual (OPEX + compras de insumos) ${S(PRESUPUESTO_MES)}, prorrateado al ${Math.round(g.periodo.fraccion*100)} % del mes.</p>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Partida</th><th class="num">Presupuesto</th><th class="num">Real</th><th class="num">Desviación</th></tr></thead><tbody>${pr.partidas.map(p=>`<tr><td>${e(p.nombre)}</td><td class="num">${S(p.plan)}</td><td class="num">${S(p.real)}</td><td class="num ${p.desv_pct>10?'fin-mal':p.desv<0?'fin-bien':''}">${p.desv>=0?'+':''}${p.desv_pct} %</td></tr>`).join('')}</tbody><tfoot><tr><td><b>Total</b></td><td class="num"><b>${S(pr.plan)}</b></td><td class="num"><b>${S(pr.real)}</b></td><td class="num"><b>${pr.ejecucion_pct} %</b></td></tr></tfoot></table></div></section>`;
-  return kpis+alertas+`<div class="fin-grid">${pyl}${presup}</div>`+`<p class="ef-muted">Las cuentas por cobrar y por pagar tienen su propio menú dentro de Agentes → Agente de Finanzas.</p>`+cartera(fin,h)+supuestos(fin,h,ui);
+  return kpis+alertas+`<div class="fin-grid">${pyl}${presup}</div>`+`<p class="ef-muted">Las cuentas por cobrar y por pagar tienen su propio menú dentro de Agentes → Agente de Finanzas.</p>`+margenProductos(fin,h)+cartera(fin,h)+supuestos(fin,h,ui);
 }
 function cobranzas(fin,h,ui){
   const e=h.esc,hist=fin.historico;
@@ -45,13 +45,34 @@ function cobranzas(fin,h,ui){
   return `<section class="card ef-panel fin-tesoreria"><h2>Bandeja operativa de Cuentas por cobrar <small>· C.P.C. Roberto Chávez (OP-FIN-02)</small></h2>
     <h3>Cuentas por cobrar (clientes)</h3>${cxc}${adel}${fac}</section>`;
 }
+// Indicadores de cobranza: DSO, entregas aceptadas sin factura y tiempo hasta la factura.
+export function indicadoresCobranzaUI(fin,h){
+  const e=h.esc,i=fin.indicadores;if(!i)return '';
+  const tf=i.tiempo_factura,H=x=>x==null?'—':(x<1?'< 1 h':N(x)+' h');
+  const lista=tf.sin_facturar.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th>Pedido</th><th>Cliente</th><th class="num">Cajas aceptadas sin facturar</th><th class="num">Espera</th></tr></thead><tbody>${tf.sin_facturar.map(x=>`<tr><td><b>#${e(x.pedido)}</b></td><td>${e(x.cliente)}</td><td class="num">${x.cajas}</td><td class="num">${x.horas>24?'⚠️ ':''}${H(x.horas)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="ef-muted">No hay entregas aceptadas esperando factura.</p>';
+  return `<section class="card ef-panel"><h2>Indicadores de cobranza</h2><section class="fin-kpis">
+    ${kpi('⏱ DSO',i.dso==null?'—':N(i.dso)+' días',i.dso==null?'Sin ventas facturadas en la ventana':`Por cobrar ${K(i.saldo_cxc)} · facturado ${K(i.facturado_ventana)} en ${i.dias_ventana} d`)}
+    ${kpi('🧾 Hasta la factura',H(tf.mediana_h),tf.facturados?`Mediana de ${tf.facturados} pedido(s) facturado(s) tras la entrega aceptada`:'Aún no hay pedidos facturados')}
+    ${kpi('📦 Sin facturar',String(tf.sin_facturar.length),tf.sin_facturar_24h?`⚠️ ${tf.sin_facturar_24h} con más de 24 h de espera`:'Ninguno supera las 24 h',tf.sin_facturar_24h?'alerta':'')}</section>
+    <p class="ef-muted">DSO = por cobrar ÷ ventas facturadas en la ventana × días de la ventana. Entrega aceptada sin factura = evidencia (POD) ya registrada y factura aún no emitida.</p>${lista}</section>`;
+}
 export function vistaCuentasPorCobrar(fin,h,ui={}){
   const head=h.head('▤','Finanzas · Cuentas por cobrar','Cobros, adelantos por validar y entregas listas para facturar · Agente de Finanzas');
   if(ui.error)return head+`<div class="notice error">${h.esc(ui.error)}</div>`;
   if(!fin)return head+'<div class="loader"><div class="spin"></div><p>Consolidando cuentas por cobrar…</p></div>';
   const hist=fin.historico?`<div class="wms-historico" style="margin-bottom:12px"><b>Modo histórico</b> Se muestran los cobros y facturas hasta la hora elegida; lo posterior no se borra.</div>`:'';
   const t=cobranzas(fin,h,ui),saldo=fin.general?.cxc?.pendiente;
-  return head+hist+(saldo!=null?`<div class="notice">Por cobrar a clientes: <b>${S(saldo)}</b>${fin.general.cxc.vencido?` · vencido ${S(fin.general.cxc.vencido)}`:''}. Las cuentas por pagar están en «Finanzas · Cuentas por pagar».</div>`:'')+t;
+  return head+hist+(saldo!=null?`<div class="notice">Por cobrar a clientes: <b>${S(saldo)}</b>${fin.general.cxc.vencido?` · vencido ${S(fin.general.cxc.vencido)}`:''}. Las cuentas por pagar están en «Finanzas · Cuentas por pagar».</div>`:'')+indicadoresCobranzaUI(fin,h)+t;
+}
+// Margen bruto por producto (costo estándar) y puente desde la utilidad bruta a precio de lista hasta la real.
+export function margenProductos(fin,h){
+  const e=h.esc,m=fin.margen;if(!m||!m.filas.length)return '';
+  const f=m.filas.map(x=>`<tr><td><b>${e(x.nombre)}</b></td><td class="num">${N(x.cajas)}</td><td class="num">${S(x.ventas)}</td><td class="num">${S(x.costo)}</td><td class="num">${S(x.utilidad)}</td><td class="num">${N(x.margen_pct)} %</td></tr>`).join('');
+  const p=m.puente,paso=(t,v)=>`<tr><td>${e(t)}</td><td class="num">${v?S(v):'—'}</td></tr>`;
+  return `<section class="card ef-panel"><h2>Margen bruto por producto</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Producto</th><th class="num">Cajas</th><th class="num">Ventas netas</th><th class="num">Costo estándar</th><th class="num">Utilidad bruta</th><th class="num">Margen</th></tr></thead><tbody>${f}</tbody>
+    <tfoot><tr class="fila-total"><td>Total</td><td class="num">${N(m.total.cajas)}</td><td class="num">${S(m.total.ventas)}</td><td class="num">${S(m.total.costo)}</td><td class="num">${S(m.total.utilidad)}</td><td class="num">${N(m.total.margen_pct)} %</td></tr></tfoot></table></div>
+    <h3>De la utilidad bruta a precio de lista a la real</h3><div class="table-wrap"><table class="data-table"><tbody><tr class="fila-total"><td>Utilidad bruta a precio de lista y costo estándar</td><td class="num">${S(p.inicio)}</td></tr>${p.pasos.map(x=>paso(x.t,x.v)).join('')}<tr class="fila-total"><td>Utilidad bruta real</td><td class="num">${S(p.fin)}</td></tr></tbody></table></div>
+    <p class="ef-muted">Con un solo periodo con datos no se puede separar volumen de tasa: este puente explica la brecha contra la lista. La variación de precio de insumos viene del kardex (compras a proveedores alternos).</p></section>`;
 }
 function cartera(fin,h){
   const e=h.esc;if(!fin.pedidos.length)return '';
@@ -123,6 +144,13 @@ function contabilidad(fin,h){
     ${tbl('<th>Semana</th><th class="num">Entradas</th><th class="num">Salidas</th><th class="num">Saldo al cierre</th>',semanas.map(w=>`<tr${w.bajo?' class="fila-alerta"':''}><td>${e(w.desde)} → ${e(w.hasta)}</td><td class="num">${M(w.ent)}</td><td class="num">${M(w.sal)}</td><td class="num">${M(w.saldo)}</td></tr>`).join(''))}
     <p class="ef-muted">Parte del efectivo del libro (${M(pr.saldo_inicial_cent)}) y proyecta ${pr.horizonte} días: cobros de las cuentas por cobrar según su vencimiento, pagos a proveedores según el vencimiento de las cuentas por pagar (las vencidas, el primer día), planilla y gastos generales, intereses y el flujo neto del resto del portafolio. Lo vencido por cobrar (${M(pr.vencido_por_cobrar_cent)}) no se proyecta hasta que se cobre. El horizonte y la caja mínima los fija la Jefatura de Finanzas.</p>`:'';
   const cajaF=c.caja_finanzas,dif=cajaF==null?null:Math.round((c.caja_libro-cajaF)*100);
+  const cp=c.conc_proveedores,pf=c.puente_flujo;
+  const controles=`<section class="card ef-panel"><h2>Controles y análisis</h2>
+    <h3>Cuenta 42 contra la lista de cuentas por pagar</h3>${cp?`${ok(cp.cuadra,cp.cuadra?'El libro de proveedores coincide con la lista de cuentas por pagar':'Diferencia de '+M(cp.diferencia_cent)+' entre el libro y la lista')}
+    <div class="table-wrap"><table class="data-table"><tbody><tr><td>Libro: compras de insumos y leche menos pagos (cuenta 42)</td><td class="num">${M(cp.ledger_cent)}</td></tr><tr><td>Lista de cuentas por pagar (saldo)</td><td class="num">${M(cp.cxp_saldo_cent)}</td></tr><tr><td>(−) Anticipos pagados sin factura todavía</td><td class="num">${M(-cp.anticipos_cent)}</td></tr><tr class="fila-total"><td>Diferencia</td><td class="num">${M(cp.diferencia_cent)}</td></tr></tbody></table></div>
+    <p class="ef-muted">No incluye el portafolio de apertura ni los devengos de personal y servicios, que también viven en la 42.</p>`:'<p class="ef-muted">Sin datos.</p>'}
+    <h3>Puente del flujo operativo · mes anterior → periodo actual</h3>${pf?`${pf.sin_periodo_anterior?'<p class="ef-muted">El mes anterior no tiene movimientos: la simulación empezó en este periodo, así que todo el flujo aparece como variación.</p>':''}
+    <div class="table-wrap"><table class="data-table"><tbody><tr class="fila-total"><td>Flujo operativo del mes anterior</td><td class="num">${M(pf.inicio)}</td></tr>${pf.pasos.map(x=>`<tr><td>${e(x.t)}</td><td class="num">${x.v>0?'+':''}${M(x.v)}</td></tr>`).join('')}<tr class="fila-total"><td>Flujo operativo del periodo actual</td><td class="num">${M(pf.fin)}</td></tr></tbody></table></div>`:''}</section>`;
   return `<section class="card ef-panel"><h2>Estados financieros <small>· ${e(c.periodo?.nombre||'')} · derivados del libro diario</small></h2>
     <p class="ef-muted">Se arman solos con los asientos: no hay cifras aparte. Los devengos del mes (planilla, depreciación, intereses, impuesto y el resto del portafolio) se prorratean con el reloj, igual que el P&amp;L gerencial, y el mes anterior se cierra completo.</p>
     <h3>1 · Estado de resultados</h3>${estadoRes}
@@ -131,6 +159,7 @@ function contabilidad(fin,h){
     <h3>4 · Cambios en el patrimonio</h3>${ok(pt.cuadra,pt.cuadra?'Concilia con el patrimonio del balance general':'No concilia con el balance general')}${patr}</section>
     <section class="card ef-panel"><h2>Proyección de caja <small>· ${pr?pr.horizonte:30} días</small></h2>${proy||'<p class="ef-muted">Sin proyección.</p>'}
     ${dif==null?'':`<p class="ef-muted">Conciliación: efectivo del libro ${M(c.caja_libro*100)} · caja de Finanzas ${M(cajaF*100)} · diferencia ${M(dif)}. ${Math.abs(dif)<=100?'✅ Coinciden.':'Revisa los asientos de caja: la diferencia no debería existir salvo redondeos.'}</p>`}</section>
+    ${controles}
     <section class="card ef-panel"><h2>Balance de comprobación <small>· ${c.total_asientos} asientos</small></h2>
     <div class="notice ${b.cuadra?'success':'error'}">${b.cuadra?'✅ Cuadra: total debe = total haber ('+M(b.total_debe_cent)+')':'⛔ Descuadrado: debe '+M(b.total_debe_cent)+' ≠ haber '+M(b.total_haber_cent)}</div>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Cuenta</th><th class="num">Debe</th><th class="num">Haber</th><th class="num">Saldo deudor</th><th class="num">Saldo acreedor</th></tr></thead><tbody>${filas}</tbody><tfoot><tr><th>Totales</th><th class="num">${M(b.total_debe_cent)}</th><th class="num">${M(b.total_haber_cent)}</th><th class="num">${M(b.total_deudor_cent)}</th><th class="num">${M(b.total_acreedor_cent)}</th></tr></tfoot></table></div>

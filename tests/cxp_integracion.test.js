@@ -187,7 +187,20 @@ T('Cuentas por pagar: factura del proveedor con cotejo, pago por lote con topes,
     assert.equal(await ped(50),2,'la baja agrega contra-asientos (costo de ventas y almacén), sin tocar los anteriores');
     // Producción: solo la OP terminada con lote (no la cuarentena ni la futura); el producto terminado entra a costo estándar.
     const D1=(await con(async q=>leerConta(q,FIN,{limite:500}))).diario;
-    const prod=D1.filter(a=>a.tipo==='PRODUCCION');assert.equal(prod.length,1);assert.equal(prod[0].evento,'PROD:OP-T1');
+    // Kardex: la OP-T1 consumió latas al costo promedio de lo comprado (1 000 a S/ 0.25 del proveedor alterno + saldo inicial a S/ 0.31).
+    // El ajuste contra el estándar es un asiento aparte, idempotente, que baja el costo de ventas y el saldo de materiales (25).
+    await cn.query(`UPDATE plan_produccion SET inicio='2026-12-15T12:00:00' WHERE id_plan='OP-T1'`);
+    await cn.query(`UPDATE abas_oc SET recibida_sim='2026-12-15T09:00:00',conformes=1000 WHERE id_oc=$1`,[OCA]);
+    await con(async q=>{await prepararConta(q,esq);await contabilizar(q,FIN);await contabilizar(q,FIN);});
+    const D0=(await con(async q=>leerConta(q,FIN,{limite:500}))).diario,VC=D0.filter(a=>a.evento==='VARC:OP-T1');
+    assert.equal(VC.length,1,'un solo ajuste de variación aunque se contabilice dos veces');
+    const l69=VC[0].lineas.find(l=>l.cuenta==='69'),l25=VC[0].lineas.find(l=>l.cuenta==='25');
+    assert.ok(l69.haber_cent>0&&l25.debe_cent===l69.haber_cent,'costó menos que el estándar: Dr 25 / Cr 69');
+    const cpp=(18000*0.31+1000*0.25)/19000;assert.equal(l69.haber_cent,Math.round((0.31*4800-Math.round(4800*cpp*100)/100)*100),'variación = (estándar − costo promedio) × latas consumidas');
+    const CV=await con(async q=>leerConta(q,FIN));
+    assert.equal(CV.variacion_insumos_cent,-l69.haber_cent,'el libro expone la variación acumulada (negativa = ahorro)');
+    assert.ok(CV.puente_flujo.cuadra&&Number.isFinite(CV.libro_proveedores_cent),'puente de flujo y libro de proveedores disponibles');
+    const prod=D1.filter(a=>a.tipo==='PRODUCCION'&&a.evento.startsWith('PROD:'));assert.equal(prod.length,1);assert.equal(prod[0].evento,'PROD:OP-T1');
     assert.equal(prod[0].lineas.find(l=>l.cuenta==='21').debe_cent,Math.round(100*std.total*100),'producto terminado a costo estándar');
     assert.ok(prod[0].lineas.find(l=>l.cuenta==='79').haber_cent>0,'MOD y CIF se absorben al costo');
     assert.ok((await sal('21')).saldo_deudor_cent!==c21||true);
