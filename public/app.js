@@ -17,7 +17,7 @@ const chatsTransporte=new Map();
 const $ = (sel,root=document) => root.querySelector(sel);
 const $$ = (sel,root=document) => [...root.querySelectorAll(sel)];
 import {nombresProducto,sinPedido,panelSeguimiento,mensajeCambioEntrega,vistaAlmacen,vistaTransporte,vistaMantenimiento,vistaFinanzas,vistaEvidencia,cambioEntregaJefatura,documento,trackerCliente,vistaSeguimientoPersonal} from './recorrido-ui.js?v=ef20';
-import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora,controlesWMS} from './almacen-ui.js?v=ef32';
+import {vistaAlmacenChat,setFiltroInventario,setBusquedaInventario,seleccionarUbicacionWMS,reiniciarInventarioWMS,htmlInventario,htmlBadges,htmlDetalleLote,describirSeleccion,lotesAhora,controlesWMS} from './almacen-ui.js?v=ef33';
 import {montar3D,actualizar3D,vistaCamara,enfocarLote,guia3D} from './almacen-wms3d.js?v=7';
 import {htmlProgramacion,programa,estadoEtapas,alertaTiempo,MSG as MSG_GUIA,nombreProd,faltaTxt,entregas as entregasDe} from './almacen-guia.js?v=3';
 import {fase as faseDe,FASES,guiaActual} from './flujo-pedido.js?v=5';
@@ -819,6 +819,7 @@ function summaryView(q){
   const credito=app.datos.cliente?.creditos?.find(x=>x.estado==='OFERTADO');
   const deliveries=q.entregas?.length?(app.rol==='cliente'?entregasCliente(q.entregas):q.entregas).map(e=>`${(q.items||[]).find(i=>i.id_producto===e.id_producto)?.producto_nombre||q.producto_nombre}: ${e.cajas} cajas · ${day(e.fecha)}${e.origen==='PRODUCCION'?' (producción pendiente QM)':''}`).join(' / '):'Pendiente de acordar';
   const reservadas=q.estado==='CONFIRMADA'?(q.entregas||[]).filter(e=>e.origen==='STOCK').reduce((n,e)=>n+Number(e.cajas||0),0):0;
+  const enCalidad=q.estado==='CONFIRMADA'?(q.entregas||[]).filter(e=>e.origen==='PRODUCCION').reduce((n,e)=>n+Number(e.cajas||0),0):0;
   const pendientes=[];if(!q.direccion_confirmada)pendientes.push('confirmar dirección');if(q.ventana_confirmada===false)pendientes.push('indicar horario de recepción');if(q.forma_pago==='SIN_DEFINIR')pendientes.push('definir pago');if(!q.entrega_aceptada)pendientes.push('aceptar entregas');if(ap)pendientes.push('resolver descuento con Jefatura y cliente');
   const listo=!pendientes.length&&q.estado!=='CONFIRMADA';
   return `<section class="card summary"><div class="summary-header"><h2>▤ Resumen final ${q.estado==='CONFIRMADA'?'del pedido':'de la cotización'} · V${q.version}</h2>${badge(q.estado==='CONFIRMADA'?'CONFIRMADA':pendientes.length?'EN NEGOCIACIÓN':'LISTA PARA CONFIRMAR',q.estado==='CONFIRMADA'||!pendientes.length?'success':'warn')}</div>
@@ -829,7 +830,7 @@ function summaryView(q){
     <div class="kv"><span class="key">Dirección</span><span class="value">${esc((q.direccion||'')+', '+(q.distrito||''))} ${q.direccion_confirmada?'✓':'(por confirmar)'}</span></div>
     ${q.ventana_confirmada!==undefined?`<div class="kv"><span class="key">Horario de recepción</span><span class="value">${q.ventana_desde&&q.ventana_hasta?`${esc(q.ventana_desde)} a ${esc(q.ventana_hasta)} ✓`:'(por indicar)'}</span></div>`:''}
     <div class="kv"><span class="key">Cantidad</span><span class="value">${q.cantidad} cajas</span></div>
-    <div class="kv"><span class="key">${q.estado==='CONFIRMADA'?'Stock reservado para este pedido':'Stock disponible ahora'}</span><span class="value">${q.estado==='CONFIRMADA'?reservadas+' cajas reservadas de lotes liberados':(q.items||[]).map(x=>`${x.producto_nombre}: ${x.disponibilidad?.disponibles??0} cajas`).join(' / ')}</span></div>
+    <div class="kv"><span class="key">${q.estado==='CONFIRMADA'?'Stock reservado para este pedido':'Stock disponible ahora'}</span><span class="value">${q.estado==='CONFIRMADA'?reservadas+' cajas reservadas de lotes liberados'+(enCalidad?' y '+enCalidad+' cajas reservadas en inspección de Calidad o producción (se confirman al liberarse)':''):(q.items||[]).map(x=>`${x.producto_nombre}: ${x.disponibilidad?.disponibles??0} cajas`).join(' / ')}</span></div>
     ${q.estado==='CONFIRMADA'?`<div class="kv"><span class="key">Stock libre tras la reserva</span><span class="value">${(q.items||[]).map(x=>`${x.producto_nombre}: ${x.disponibilidad?.disponibles??0}`).join(' / ')} cajas libres para otros pedidos</span></div>`:''}
     <div class="kv"><span class="key">Descuento aplicado</span><span class="value">${q.descuento_pct}% ${ap?'(solicitud pendiente)':''}</span></div>
     <div class="kv"><span class="key">Pago</span><span class="value">${esc(q.forma_pago==='ANTICIPO'?'Adelanto '+Number(q.porcentaje_anticipo??40)+' %':q.forma_pago.replaceAll('_',' '))}</span></div>
@@ -862,7 +863,7 @@ function stockView(){
   const n=nombresProducto(app.datos.productos),ls=lotesAhora(app.wms,ahoraSim()).filter(l=>Number(l.cajas)>0||l.estado_wms==='EN_RECEPCION').sort((a,b)=>String(a.id_producto).localeCompare(String(b.id_producto))||String(a.id_lote).localeCompare(String(b.id_lote)));
   const EST={LIBERADO:['Liberado','success'],RESERVADO:['Reservado','success'],EN_INSPECCION:['En Calidad','warn'],EN_RECEPCION:['En recepción','warn'],BLOQUEADO:['Bloqueado','error'],DESPACHADO:['Despachado','neutral']};
   const fh=iso=>iso?`${day(String(iso).slice(0,10))} ${String(iso).slice(11,16)}`:'—';
-  const filas=ls.map(l=>{const [t,c]=EST[l.estado_wms]||[l.estado_wms||l.calidad,'neutral'],res=(l.pedidos||[]).reduce((s,x)=>s+Number(x.cajas),0);
+  const filas=ls.map(l=>{const [t,c]=EST[l.estado_wms]||[l.estado_wms||l.calidad,'neutral'],res=(l.pedidos||[]).reduce((s,x)=>s+Number(x.cajas),0)+(Number(l.asignadas)||0);
     return `<tr><td><b>${esc(l.id_lote)}</b><br><small>${esc(l.referencia_op||'')}</small></td><td>${esc(n[l.id_producto]||l.id_producto)}</td><td>${esc(l.almacen||'')}<br><small>${esc(l.posicion||'—')}</small></td><td class="num">${l.cajas}</td><td class="num">${res||'—'}</td><td class="num">${Math.max(0,Number(l.cajas)-res)}</td><td>${badge(t,c)}${l.estado_wms==='EN_INSPECCION'?`<br><small>${l.pct_calidad} %</small>`:''}</td><td>${['EN_INSPECCION','EN_RECEPCION'].includes(l.estado_wms)?fh(l.disponible):'Liberado'}</td><td>${day(l.fecha_vencimiento)}</td></tr>`;}).join('');
   return `${head('◫','Stock y lotes','Mismo inventario que el Almacén (WMS), a la hora de la simulación. El ERP considera disponibles solo los lotes liberados y no reservados.')}
   <div class="table-wrap"><table class="data-table"><thead><tr><th>Lote</th><th>Producto</th><th>Almacén · posición</th><th class="num">Cajas</th><th class="num">Reservadas</th><th class="num">Libres</th><th>Estado</th><th>Liberación estimada</th><th>Vencimiento</th></tr></thead><tbody>${filas||'<tr><td colspan="9">Cargando inventario del almacén…</td></tr>'}</tbody></table></div>
