@@ -1,6 +1,6 @@
 // Ficha de 4 líneas que se muestra arriba de cada agente: qué recibe, qué regla aplica, qué entrega y qué decide una persona.
 // Responde al criterio «cómo actúan los agentes» del examen final. Los textos resumen reglas que ya aplica la app
-// (README, FLUJO_PC4.md, FINAL_GE703.md); si cambia una regla, se actualiza aquí.
+// (README, GUIA_EXAMEN_FINAL.md, CASO_EXAMEN_ALAMEDA.md); si cambia una regla, se actualiza aquí.
 const FICHAS={
   ag_orquestador:{
     nombre:'Orquestador / CEO',

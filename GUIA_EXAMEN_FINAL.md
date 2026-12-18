@@ -27,21 +27,24 @@ Otros archivos útiles: `public/agente-ficha.js` (textos de esos recuadros), `sq
 **Datos sintéticos:** clientes, RUC, direcciones, precios, conductor, vehículos y cuentas son de demostración. Productos: `PRD-001` leche UHT, `PRD-002` leche evaporada, `PRD-003` leche fresca. Cliente base: Comercial La Alameda (`CLI-LA-001`), crédito de ejemplo S/ 30 000 a 30 días. Moneda S/, IGV 18 %.
 Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 
-**Caso sugerido para el video** (el grupo debe confirmarlo): un pedido B2B recorrido de punta a punta. En cualquier pantalla, el botón **⏭ Siguiente acción** (arriba) adelanta el reloj simulado hasta el próximo paso del pedido y abre la pantalla del agente que lo atiende. Cada pantalla muestra arriba «👉 lo que toca ahora» y, si hay que esperar, hasta qué hora. Con dos entregas, Almacén, Transporte y Finanzas muestran una pestaña por entrega.
-1. **Cliente / Comercial:** pulsar *Nueva simulación*; en el chat pedir «Necesito 300 cajas de leche UHT». El agente indica 250 libres y 50 previstas por producción; acordar dos entregas; solicitar 8 % de descuento (lo aprueba Jefatura Comercial); elegir *Crédito aprobado* y confirmar el pedido.
-2. **Orquestador / CEO:** elegir el pedido; la tarjeta *Caso del examen* muestra en qué agente va y cuál es la siguiente tarea.
-3. **Calidad (Almacén) / Producción / Mantenimiento:** si la entrega necesita cajas producidas, Calidad las libera con el botón «Liberar» del inventario cuando termina el análisis. El plan de producción respeta las paradas de Mantenimiento: por eso la máquina disponible define cuándo puede producirse cada orden.
-4. **Almacén:** picking lote por lote (en el chat: «Encontré 80 cajas»), luego packing y embalaje («Packing y embalaje terminados»).
-5. **Transporte:** elegir el camión, la tripulación (con o sin ayudante) y la ruta.
-6. **Almacén:** revisar y confirmar el plan de carga y la guía de remisión («Confirmo el PC y la guía»); al terminar de cargar, «Carga terminada». El camión sale.
-7. **Transporte:** tránsito con hora estimada de llegada; cuando el camión llega, «Entrega terminada» (o «Entrega y pago recibidos» si es al contado). Así se registra la constancia de entrega (POD) con nombre y hora.
-8. **Finanzas:** al registrar la entrega aceptada se emite la factura de lo entregado y nace la cuenta por cobrar. En Finanzas, dentro de «+ Más detalle · operación del pedido», la tarjeta «Decisión de facturación» muestra la regla, los datos consultados, el impacto en caja y quién autoriza. En un pedido a crédito, *Siguiente acción* simula el pago del cliente (10 días después).
-9. **Repetir 4 a 8 para la entrega 2** (o mostrarla ya hecha, ver sección 3).
-10. **Evidencia:** bitácora y documentos del pedido (pedido, plan de carga, guía, constancia de entrega, factura).
+**Caso del examen** (único; detalle completo, cifras y explicación de cada agente en [CASO_EXAMEN_ALAMEDA.md](CASO_EXAMEN_ALAMEDA.md)): Comercial La Alameda pide **300 cajas de leche entera UHT para el 22/12/2026, a crédito**, en su dirección predeterminada (Av. de la Cultura 808, Santa Anita) con ventana de **09:00 a 13:00** y **8 % de descuento**. El agente ofrece tres alternativas y el cliente elige la **A: 290 cajas el 22/12 y 10 cajas el 28/12**, con la misma dirección y ventana para ambas entregas. Total S/ 19 540,80 con IGV (FAC-001 S/ 18 889,44 y FAC-002 S/ 651,36).
 
-**Para no pasar de 5 minutos:** preparar el pedido antes de grabar, mostrar en vivo solo una entrega con *Siguiente acción* y explicar la otra desde el Orquestador (proceso por entregas, documentos y bitácora).
+En cualquier pantalla, el botón **⏭ Siguiente acción** (arriba) adelanta el reloj simulado hasta el próximo paso del pedido y abre la pantalla del agente que lo atiende. Cada pantalla muestra arriba «👉 lo que toca ahora» y, si hay que esperar, hasta qué hora. Con dos entregas, Almacén, Transporte y Finanzas muestran una pestaña por entrega.
+1. **Cliente / Comercial:** *Nueva simulación*, elegir La Alameda y escribir «Necesito 300 cajas de leche entera UHT para el 22 de diciembre». El agente explica por qué hay 290 listas (250 en almacén + 40 en Calidad hasta el 20/12) y por qué las 10 restantes llegan el 28/12 (orden de producción del 20/12 + 72 h de Calidad + feriados y fin de semana), y propone A, B y C. Responder «A», «Quiero pagar a crédito», «Solicito 8 % de descuento».
+2. **Jefatura Comercial:** aprobar el 8 % (el agente solo llega a 5 %). En el chat: «Acepto el descuento», «Sí» (dirección registrada), «Para todas», «De 9:00 a 13:00», «Solo para este pedido», «Vale para las dos» y «Confirmo el pedido».
+3. **Orquestador / CEO:** elegir el pedido; la tarjeta *Caso del examen* muestra en qué agente va y cuál es la siguiente tarea.
+4. **Calidad (Almacén) / Producción / Mantenimiento:** Calidad libera `LOT-UHT-02` (40 cajas) el 20/12 y `LOT-UHT-03` el 23/12 con el botón «Liberar» del inventario. El plan de producción respeta las paradas de Mantenimiento (por ejemplo, la llenadora aséptica UHT-07 los miércoles).
+5. **Almacén:** picking lote por lote («Encontré 250 cajas», «Encontré 40 cajas»), packing y embalaje en staging («Packing y embalaje terminados»).
+6. **Transporte:** elegir el camión (VEH-02), la tripulación y la ruta (R1).
+7. **Almacén:** «Confirmo el PC y la guía» y, al terminar la carga (08:39), «Carga terminada». El camión sale.
+8. **Transporte:** llega a las 09:00; escribir el nombre de quien recibe en *Constancia de entrega (POD)* y pulsar «Entrega terminada».
+9. **Finanzas:** la tarjeta «Decisión de facturación» indica PUEDE_FACTURARSE (tramo pactado); una persona pulsa *Autorizar y emitir factura* (FAC-001). Nace la cuenta por cobrar a 30 días.
+10. **Repetir 4 a 9 para la entrega 2** (28/12, 10 cajas, FAC-002). Después, *Siguiente acción* simula los abonos del cliente hasta saldar el pedido.
+11. **Evidencia:** bitácora y documentos del pedido (pedido, plan de carga, guías, constancias de entrega, facturas y cobros).
 
-**Alternativa corta** (precarga el pedido hasta la salida del camión): `?escenario=s15-normal&vista=personal` y pulsar *Preparar caso S15 · 100 cajas* (100 cajas UHT, total S/ 7 080 con IGV). Su variante `s15-excepcion` muestra la factura bloqueada por falta de aceptación. Pasos en `ESCENARIO_3_S15_FACTURA_SIN_ACEPTACION.md`.
+**Para no pasar de 5 minutos:** preparar el pedido antes de grabar, mostrar en vivo solo la entrega 1 con *Siguiente acción* y explicar la entrega 2 desde el Orquestador (proceso por entregas, documentos y bitácora).
+
+**Fechas:** las cifras del caso se obtienen iniciando la simulación el 18/12/2026. Si se inicia otro día, el inventario y el plan de producción de la demo se desplazan con esa fecha y cambian las fechas ofrecidas; la lógica es la misma (ver la sección 11 de `CASO_EXAMEN_ALAMEDA.md`).
 
 ## 3. Cómo revisar el caso
 
@@ -49,7 +52,7 @@ Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 2. En **CEO / Orquestador** elegir el pedido: ver la tarjeta del caso, el proceso por entregas y los pendientes. Documentos y Bitácora están en paneles plegables.
 3. Con *⏭ Siguiente acción* recorrer el pedido paso a paso, o abrir cada agente del menú y revisar su recuadro «ℹ Qué hace este agente» y su pantalla.
 4. Verificar que las cifras coinciden entre agentes (cajas, importes, fechas) y en **Evidencia**.
-5. Reproducir: *Nueva simulación* y repetir los pasos de la sección 2. Las pruebas automáticas se ejecutan con `npm test` (455 pruebas al 17/12/2026: 454 pasan y 1 se omite) y `npm run check`.
+5. Reproducir: *Nueva simulación* y repetir los pasos de la sección 2. Las pruebas automáticas se ejecutan con `npm test` (476 pruebas al 18/12/2026, todas pasan) y `npm run check`.
 
 ## 4. Requisitos y acceso
 
@@ -87,5 +90,5 @@ Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 
 ## 7. Documentos del repositorio
 
-**Vigentes para el examen:** `README.md`, esta guía, `AUDITORIA_EXAMEN_FINAL.md`, `FINAL_GE703.md` (alcance por fase), `FLUJO_PC4.md` (recorrido posterior al pedido), `ESCENARIO_3_S15_FACTURA_SIN_ACEPTACION.md`, `ESCENARIO_2_FINANZAS.md`, `CUENTAS_POR_PAGAR.md`, `CONTABILIDAD.md`, `CASUISTICAS_PAGO_FACTURACION.md`.
-**Historial de PC3 / PC4 y pruebas internas:** `ENTREGA_DOCENTE.md` (entrega de la PC3), `PRUEBAS_PC3.md`, `FLUJO_DEL_AGENTE.md`, `VALIDACION_FINAL_GE703.md`, `PRUEBAS_FALLAS_ALMACEN.md`, `PRUEBAS_ROBUSTEZ_COMERCIAL.md`, `PRUEBA_FECHAS_PERSONALIZADAS.md`, `PRUEBA_RELOJ_Y_PICKING.md`. Se conservan como respaldo; algunos citan enlaces de PC3 que ya no son los del examen.
+**Para el examen:** `README.md`, esta guía, `CASO_EXAMEN_ALAMEDA.md` (el caso completo y el papel de cada agente), `CASUISTICAS_PAGO_FACTURACION.md` (reglas de pago y facturación), `CUENTAS_POR_PAGAR.md` (proveedores y cotejo a tres vías) y `CONTABILIDAD.md` (módulo contable de Finanzas).
+**Revisiones internas del grupo** (no son parte del caso): `AUDITORIA_EXAMEN_FINAL.md`, `AUDITORIA_AGENTES_VS_PROFESOR.md`, `DIAGNOSTICO_PROFUNDO.md`.

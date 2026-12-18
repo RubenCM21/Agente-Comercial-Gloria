@@ -62,7 +62,7 @@ const acciones={
   tms_confirmar_docs:x=>({...comunes(x),id_guia:x.id_guia?id(x.id_guia,'Guía'):null,observacion:String(x.observacion||'').slice(0,300)}),
   tms_observar_docs:x=>({...comunes(x),observacion:String(x.observacion||'').slice(0,300)}),
   tms_entrega:x=>({...comunes(x),id_guia:x.id_guia?id(x.id_guia,'Guía'):null,recibido_por:x.recibido_por,hora:x.hora}),
-  cobro_credito:x=>({...comunes(x)}),
+  cobro_credito:x=>({...comunes(x),saldar:x.saldar===true}),
   falla_integracion:x=>({...comunes(x)}),
   restablecer_integracion:x=>({...comunes(x)}),
   tms_rutas:x=>({...comunes(x),alternativas:Array.isArray(x.alternativas)?x.alternativas:[]}),

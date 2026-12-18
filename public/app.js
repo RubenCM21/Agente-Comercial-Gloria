@@ -107,10 +107,14 @@ async function siguienteAccion(){
   let f=faseDe(app.recorrido||rec,ahoraSim(),{wms:app.wms});
   if(f.k==='COMPLETO'){fin.tab='pedido';toast(rec.pedido.forma_pago==='CONTADO'?'Pedido entregado y pagado por completo.':'Pedido entregado y cobrado por completo.');return elegirVista('ag_finanzas');}
   if(f.k==='COBRO'){
-    // Cada «Siguiente acción» aplica un abono del cliente (a los 15 días y al vencimiento).
-    const dia=new Date(Date.parse(ahoraSim().slice(0,10)+'T00:00:00Z')+15*864e5).toISOString().slice(0,10);
-    await cambiarHora('hasta:'+dia+'T10:00');
-    const d=await api('/api/recorrido',{method:'POST',body:{accion:'cobro_credito',id_pedido:p.id_pedido}});app.recorrido=d.seguimiento;
+    // Cada «Siguiente acción» aplica un abono del cliente: 50 % del saldo 15 días después; lo que queda, al vencimiento.
+    // Si el abono siguiente caería después del vencimiento, el cliente salda esa factura el día que vence (sin mora).
+    const hoyS=ahoraSim().slice(0,10);let dia=new Date(Date.parse(hoyS+'T00:00:00Z')+15*864e5).toISOString().slice(0,10),saldar=false;
+    const abierta=(rec.cuentas_por_cobrar||[]).filter(c=>Number(c.saldo)>0.009).sort((x,y)=>String(x.vencimiento).localeCompare(String(y.vencimiento)))[0];
+    const vence=abierta?.vencimiento?String(abierta.vencimiento).slice(0,10):null;
+    if(vence&&vence<=dia){dia=vence>hoyS?vence:hoyS;saldar=true;}
+    if(ahoraSim()<dia+'T10:00')await cambiarHora('hasta:'+dia+'T10:00');
+    const d=await api('/api/recorrido',{method:'POST',body:{accion:'cobro_credito',id_pedido:p.id_pedido,saldar}});app.recorrido=d.seguimiento;
     fin.tab='pedido';await cargarFinanzas();toast(`${dia.slice(8,10)}/${dia.slice(5,7)} · ${d.resultado.mensaje}`);return elegirVista('ag_finanzas');}
   if(f.espera)await cambiarHora('hasta:'+f.espera.hasta);
   f=faseDe(app.recorrido,ahoraSim(),{wms:app.wms})||f;
@@ -414,11 +418,11 @@ async function tickGuia(){
     else{st.fase='CERRANDO';app.busy=true;
       try{const d=await api('/api/recorrido',{method:'POST',body:{accion:'chat_almacen',id_pedido:idp,mensaje:'Confirmar picking'}});app.recorrido=d.seguimiento;
         const ok=d.seguimiento.cifras.preparado>rec.cifras.preparado||!!d.seguimiento.carga_pendiente;
-        c.mensajes.push({rol:'agente',texto:ok?MSG_GUIA.fin():'⛔ '+d.resultado.mensaje});
-        if(ok){st.fase='PACKING';st.pack_ini=ahoraSim();c.mensajes.push({rol:'agente',texto:MSG_GUIA.inicioPack(p.min.packing,new Date((Date.parse(st.pack_ini.slice(0,16)+':00Z')/60000+p.min.packing)*60000).toISOString())});}else st.fase='ESPERA';}
-      catch(e){c.mensajes.push({rol:'agente',texto:'No pude cerrar el picking: '+e.message});st.fase='ESPERA';}finally{app.busy=false;}cambio=true;}}
+        c.mensajes.push({rol:'agente',texto:ok?MSG_GUIA.fin():'⛔ '+d.resultado.mensaje+' Vuelve a confirmar las cajas lote por lote.'});
+        if(ok){st.fase='PACKING';st.pack_ini=ahoraSim();c.mensajes.push({rol:'agente',texto:MSG_GUIA.inicioPack(p.min.packing,new Date((Date.parse(st.pack_ini.slice(0,16)+':00Z')/60000+p.min.packing)*60000).toISOString())});}else{st.fase='ESPERA';st.idx=0;st.cum={};st.cargados=0;}}
+      catch(e){c.mensajes.push({rol:'agente',texto:'No pude cerrar el picking: '+e.message});st.fase='ESPERA';st.idx=Math.min(st.idx,lots.length-1);}finally{app.busy=false;}cambio=true;}}
   setContextoChips({guia:st.fase==='ESPERA'?{fase:'ESPERA',cajas:lots[st.idx]?.cajas}:{fase:st.fase}});
-  if(cambio&&!document.activeElement?.matches?.('textarea,input'))render();
+  if(cambio&&!(document.activeElement?.matches?.('textarea,input')&&document.activeElement.value))render();
 }
 setInterval(()=>{tickGuia().catch(()=>{});},1000);
 // Respuesta de Sebastián dentro del picking guiado: cantidad encontrada o fin del packing.
@@ -483,7 +487,7 @@ function estadoPagoHtml(rec){
   const cxcDe=fa=>(rec.cuentas_por_cobrar||[]).find(c=>c.id_factura===fa.id);
   const facts=(rec.facturas||[]).map(fa=>{const c=cxcDe(fa),pag=c&&Number(c.saldo)<=0;return `<li><b>${esc(fa.numero)}</b><span>${money(fa.total)}</span>${pag?badge('Pagada','success'):badge(`Pendiente${c?.vencimiento?` · vence ${fdm(c.vencimiento)}`:''}`,'warn')}</li>`;}).join('');
   const ban=f?.k==='COMPLETO'?'<div class="flujo-fin"><b>✅ PEDIDO ENTREGADO Y PAGADO</b><span>Todas las entregas se hicieron y el cliente pagó el total.</span></div>'
-    :f?.k==='COBRO'?`<div class="flujo-ahora"><b>💳 Pedido entregado · pago a crédito pendiente (${rec.cliente?.plazo_credito_dias||30} días)</b><span class="flujo-espera">Aún no hay pagos. Cada <b>⏭ Siguiente acción</b> simula un abono del cliente (50 % del saldo, 15 días después) con su referencia de pago.</span></div>`
+    :f?.k==='COBRO'?`<div class="flujo-ahora"><b>💳 Pedido entregado · pago a crédito pendiente (${rec.cliente?.plazo_credito_dias||30} días)</b><span class="flujo-espera">Aún no hay pagos. Cada <b>⏭ Siguiente acción</b> simula un abono del cliente (50 % del saldo 15 días después; el resto, al vencimiento) con su referencia de pago.</span></div>`
     :E.lista.some(x=>x.estado==='ENTREGADA')?`<div class="flujo-fin"><b>✅ ENTREGA ${E.lista.filter(x=>x.estado==='ENTREGADA').length} FINALIZADA</b><span>${(rec.facturas||[]).length>=E.lista.filter(x=>x.estado==='ENTREGADA').length?(contado?'Factura autorizada y pago al contado confirmado.':'Factura autorizada; nació la cuenta por cobrar a crédito.'):'Falta que Finanzas autorice la factura de lo entregado (abajo, «Autorizar y emitir factura»).'} Pulsa ⏭ Siguiente acción para seguir con la entrega ${E.actual?.n||''}.</span></div>`:'';
   return `<section class="card flujo-top fin-estado"><h2>Pedido #${esc(String(rec.pedido.id_pedido).slice(0,8).toUpperCase())} · ${esc(rec.cliente?.razon_social||'')} · ${contado?'al contado':'a crédito'}</h2>${ban}
     <div class="fin-estado-grid"><ul>${E.lista.map(x=>`<li><b>Entrega ${x.n}</b><span>${fdm(x.fecha)} · ${x.cajas} cajas</span>${x.estado==='ENTREGADA'?badge('Entregada','success'):badge('Pendiente','neutral')}</li>`).join('')}</ul><ul>${facts||'<li class="ef-muted">Aún sin facturas.</li>'}</ul></div></section>`;

@@ -77,3 +77,11 @@ test('Excepción 2 (R3): falla TMS → ERP bloquea la factura hasta que Sistemas
   s=await R.seguimiento(r,'p',A);assert.equal(s.decision_factura.estado,'PUEDE_FACTURARSE');
   await assert.rejects(()=>R.restablecerIntegracion(r,A),/nada que sincronizar/);
 });
+
+test('a crédito, al vencimiento el cliente salda todo el saldo de la factura en un solo abono',async()=>{
+  const {r,g}=await entregado('CREDITO');
+  await entregaTMS(r,{...A,id_guia:g.id,hora:'10:30',recibido_por:'Ana Torres'});
+  await autorizarFactura(r,{...A,autoriza:true});
+  const a1=await cobroCredito(r,{...A,hoy:'2027-01-21',saldar:true});
+  assert.equal(a1.monto,21240);assert.equal(a1.saldo_pedido,0);
+});

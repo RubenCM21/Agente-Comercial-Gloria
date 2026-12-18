@@ -11,7 +11,7 @@ export function chipsHtml(sugs,attr,h,{destino}={}){
 export function sugerenciasAlmacen(rec){
   const r=[],t=rec?.orquestacion?.codigo,G=CTX.guia;
   // Picking guiado: solo lo que corresponde al paso actual.
-  if(G?.fase==='ESPERA')return [{texto:`Encontré ${G.cajas} cajas`,tipo:'confirmar',detalle:'Escribe la cantidad exacta si es otra'},{texto:'Encontré  cajas',tipo:'completar'},{texto:'¿Dónde están los lotes?',tipo:'pregunta'}];
+  if(G?.fase==='ESPERA')return [...(Number(G.cajas)>0?[{texto:`Encontré ${G.cajas} cajas`,tipo:'confirmar',detalle:'Escribe la cantidad exacta si es otra'}]:[]),{texto:'Encontré  cajas',tipo:'completar'},{texto:'¿Dónde están los lotes?',tipo:'pregunta'}];
   if(G?.fase==='CONFIRMAR')return [{texto:'Packing y embalaje terminados',tipo:'confirmar'}];
   if(['IR','CERRANDO','PACKING'].includes(G?.fase))return [{texto:'¿Cómo va el avance?',tipo:'pregunta'}];
   const gC=(rec?.guias||[]).find(z=>z.estado==='EMITIDA'&&z.transporte?.paradas&&!z.transporte.carga_confirmada_sim);
