@@ -24,7 +24,7 @@ Prototipo académico con **datos sintéticos**.
 
 Los agentes del menú *Agentes* (Comercial, Almacén, Transporte, Mantenimiento y Finanzas), Evidencia y el Orquestador muestran arriba un recuadro plegable **«ℹ Qué hace este agente»**: qué recibe, qué regla aplica, qué entrega y qué decide una persona.
 
-Otros archivos útiles: `public/agente-ficha.js` (textos de esos recuadros), `sql/` (base de datos y datos de prueba), `tests/` (pruebas automáticas), `AUDITORIA_EXAMEN_FINAL.md` (revisión previa al examen).
+Otros archivos útiles: `public/agente-ficha.js` (textos de esos recuadros), `sql/` (base de datos y datos de prueba), `tests/` (pruebas automáticas).
 
 ## 2. Caso y datos de prueba
 
@@ -101,4 +101,3 @@ En cualquier pantalla, el botón **⏭ Siguiente acción** (arriba) adelanta el 
 ## 8. Documentos del repositorio
 
 **Para el examen:** `README.md`, esta guía, `CASO_EXAMEN_ALAMEDA.md` (el caso completo y el papel de cada agente), `CASUISTICAS_PAGO_FACTURACION.md` (reglas de pago y facturación), `CUENTAS_POR_PAGAR.md` (proveedores y cotejo a tres vías) y `CONTABILIDAD.md` (módulo contable de Finanzas).
-**Revisiones internas del grupo** (no son parte del caso): `AUDITORIA_EXAMEN_FINAL.md`, `AUDITORIA_AGENTES_VS_PROFESOR.md`, `DIAGNOSTICO_PROFUNDO.md`.
