@@ -63,10 +63,10 @@ git('archive','--format=zip','--prefix='+nombre+'/','-o',destino,'HEAD');
 const kb=Math.round(statSync(destino).size/1024);
 const commit=git('rev-parse','--short','HEAD').trim();
 
-const esperados=['GUIA_EXAMEN_FINAL.md','README.md','public/agente-ficha.js','public/orquestador2-ui.js','lib/orquestador.js','sql/01_esquema.sql','tests/transporte_ef.test.js'];
+const esperados=['GUIA_EXAMEN_FINAL.md','README.md','CASO_EXAMEN_ALAMEDA.md','public/agente-ficha.js','public/orquestador2-ui.js','lib/orquestador.js','sql/01_esquema.sql','tests/transporte_ef.test.js'];
 const faltan=esperados.filter(f=>!archivos.includes(f));
 console.log(`ZIP creado: ${destino}\n  ${archivos.length} archivos · ${kb} KB · commit ${commit}`);
 console.log('  Sin node_modules ni archivos .env. Revisión de claves: sin hallazgos.');
 if(faltan.length)console.log('  ATENCIÓN: faltan archivos esperados: '+faltan.join(', '));
 if(!existsSync(destino))process.exit(1);
-console.log('\nRecuerda completar en GUIA_EXAMEN_FINAL.md el grupo, la empresa y los integrantes antes de entregar,\ny subir a Uni Virtual también el video (.mp4) y el informe (.pdf).');
+console.log('\nRecuerda subir a Uni Virtual también el video (.mp4) y el informe (.pdf).');

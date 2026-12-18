@@ -1,7 +1,11 @@
 # Guía del paquete de agentes — Examen final GE703
 
 Sistema integrado de agentes para **Comercial La Alameda S.A.C.** y su cadena con Gloria (lácteos B2B): comercial, abastecimiento y producción, almacén, transporte, mantenimiento y finanzas, coordinados por un **Orquestador / CEO**.
-Prototipo académico con **datos sintéticos**. Grupo: `[Gx]` · Empresa: `[completar]` · Integrantes: `[completar]`.
+Prototipo académico con **datos sintéticos**.
+
+- **Grupo:** G6 · **Empresa:** Gloria S.A. (lácteos, venta B2B a mayoristas) · **Curso:** GE703 Sistemas Integrados Empresariales, UNI FIIS, 2026-2
+- **Integrantes:** Cardenas Lujan Sebastian Victor · Condori Mamani Ruben Alcides · Espinoza Esteban Sleyther Sthiber · Ibarra Julcahuanca Delia Elizabeth · Vasquez Garcia D’Llamila Katherine · Cuestas Espinoza Monica Isabel
+- **Caso del examen:** [CASO_EXAMEN_ALAMEDA.md](CASO_EXAMEN_ALAMEDA.md)
 
 > Esta guía responde a la sección 9 de la plantilla del informe (índice de archivos, caso y datos, cómo revisar, requisitos, limitaciones). Si algo de esta guía no coincide con la aplicación, vale la aplicación.
 
@@ -24,7 +28,7 @@ Otros archivos útiles: `public/agente-ficha.js` (textos de esos recuadros), `sq
 
 ## 2. Caso y datos de prueba
 
-**Datos sintéticos:** clientes, RUC, direcciones, precios, conductor, vehículos y cuentas son de demostración. Productos: `PRD-001` leche UHT, `PRD-002` leche evaporada, `PRD-003` leche fresca. Cliente base: Comercial La Alameda (`CLI-LA-001`), crédito de ejemplo S/ 30 000 a 30 días. Moneda S/, IGV 18 %.
+**Datos sintéticos:** clientes, RUC, direcciones, precios, conductor, vehículos y cuentas son de demostración, armados tomando como referencia la operación de Gloria (productos lácteos, centros de acopio, planta, líneas de producción); no son datos reales de la empresa. Productos: `PRD-001` leche UHT, `PRD-002` leche evaporada, `PRD-003` leche fresca. Cliente base: Comercial La Alameda (`CLI-LA-001`), crédito de ejemplo S/ 30 000 a 30 días. Moneda S/, IGV 18 %.
 Se cargan con `sql/02_datos_demo.sql` y los escenarios `sql/05_*` y `sql/06_*`.
 
 **Caso del examen** (único; detalle completo, cifras y explicación de cada agente en [CASO_EXAMEN_ALAMEDA.md](CASO_EXAMEN_ALAMEDA.md)): Comercial La Alameda pide **300 cajas de leche entera UHT para el 22/12/2026, a crédito**, en su dirección predeterminada (Av. de la Cultura 808, Santa Anita) con ventana de **09:00 a 13:00** y **8 % de descuento**. El agente ofrece tres alternativas y el cliente elige la **A: 290 cajas el 22/12 y 10 cajas el 28/12**, con la misma dirección y ventana para ambas entregas. Total S/ 19 540,80 con IGV (FAC-001 S/ 18 889,44 y FAC-002 S/ 651,36).
@@ -52,7 +56,7 @@ En cualquier pantalla, el botón **⏭ Siguiente acción** (arriba) adelanta el 
 2. En **CEO / Orquestador** elegir el pedido: ver la tarjeta del caso, el proceso por entregas y los pendientes. Documentos y Bitácora están en paneles plegables.
 3. Con *⏭ Siguiente acción* recorrer el pedido paso a paso, o abrir cada agente del menú y revisar su recuadro «ℹ Qué hace este agente» y su pantalla.
 4. Verificar que las cifras coinciden entre agentes (cajas, importes, fechas) y en **Evidencia**.
-5. Reproducir: *Nueva simulación* y repetir los pasos de la sección 2. Las pruebas automáticas se ejecutan con `npm test` (476 pruebas al 18/12/2026, todas pasan) y `npm run check`.
+5. Reproducir: *Nueva simulación* y repetir los pasos de la sección 2. Las pruebas automáticas se ejecutan con `npm test` (476 pruebas al 18/12/2026: 474 pasan y 2 se omiten) y `npm run check`.
 
 ## 4. Requisitos y acceso
 
@@ -88,7 +92,13 @@ En cualquier pantalla, el botón **⏭ Siguiente acción** (arriba) adelanta el 
 - El **cobro a crédito** se simula con *Siguiente acción* (el cliente paga 10 días después); no hay pasarela ni banco.
 - La **contabilidad** (`CONTABILIDAD.md`) calcula asientos y estados con las operaciones de la demo; es un modelo de demostración, no un cierre contable real.
 
-## 7. Documentos del repositorio
+## 7. Fuentes y uso de IA
+
+- **Reglas del negocio:** materiales del curso GE703 (S9 a S14: activos y mantenimiento, cadena de suministro, logística, finanzas operativas y gerenciales) adaptados a Gloria. No se usaron datos internos de la empresa. Las rutas y tiempos de viaje usan Google Maps (servicio público).
+- **IA dentro del sistema:** DeepSeek (primero) y Groq (respaldo) solo interpretan y redactan los mensajes del chat. Stock, precios, crédito, fechas y aprobaciones los calcula el sistema o los decide una persona. Si ninguna IA responde, el chat pasa a reglas guiadas.
+- **IA en el desarrollo:** el grupo usó asistentes de IA (Claude Code) para revisar el código, auditarlo frente a S13/S14 y redactar documentación; el grupo revisó el resultado.
+
+## 8. Documentos del repositorio
 
 **Para el examen:** `README.md`, esta guía, `CASO_EXAMEN_ALAMEDA.md` (el caso completo y el papel de cada agente), `CASUISTICAS_PAGO_FACTURACION.md` (reglas de pago y facturación), `CUENTAS_POR_PAGAR.md` (proveedores y cotejo a tres vías) y `CONTABILIDAD.md` (módulo contable de Finanzas).
 **Revisiones internas del grupo** (no son parte del caso): `AUDITORIA_EXAMEN_FINAL.md`, `AUDITORIA_AGENTES_VS_PROFESOR.md`, `DIAGNOSTICO_PROFUNDO.md`.
